@@ -6,3 +6,5 @@ Pruebas: `npm install`, `npm run check`, `npm run build`. Pendiente: validación
 
 
 El medidor y la calibración usan la entrada previa al gate. La forma de onda de nuevas tomas se calcula directamente del PCM. La detección tonal usa Worker con fallback síncrono. Preferencias validadas; monitor desactivado al iniciar para evitar feedback.
+
+Pruebas de integración: `npm run build`, `npx playwright install chromium`, `npm run test:browser`. Chromium usa micrófono simulado para verificar grabación en los tres modos, formato WAV, audio no vacío y restauración tras recargar. Esto no sustituye pruebas con micrófonos físicos ni escucha de calidad.

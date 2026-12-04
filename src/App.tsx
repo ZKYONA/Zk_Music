@@ -646,7 +646,7 @@ export default function App() {
 
             <label className="control">
               <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
-              <select value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
+              <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
                 <option value="mix">Mezcla estéreo · voz + beat</option>
                 <option value="vocal">Voz procesada estéreo · sin beat</option>
                 <option value="dry">Entrada directa mono · sin efectos ZK</option>
