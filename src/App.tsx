@@ -78,6 +78,9 @@ export default function App() {
 
   if (!engineRef.current) {
     engineRef.current = new AudioEngine(initialProfile);
+    engineRef.current.setVoiceCharacter(savedPreferences.voiceCharacter ?? "natural");
+    void engineRef.current.setEnhancementMode(savedPreferences.enhancement ?? "flagship");
+    void engineRef.current.setInputDevice(savedPreferences.inputDeviceId ?? "");
   }
 
   const [profile, setProfile] = useState<PerformanceProfile>(

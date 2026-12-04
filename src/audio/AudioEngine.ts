@@ -1,3 +1,4 @@
+import { detectPitchYin } from "./zk-next/pitch";
 import { recordPcm, type Capture } from "./zk-next/recorder";
 import { wavBlob, attenuatePeak } from "./zk-next/pcm";
 import {
@@ -149,125 +150,6 @@ function audioBufferToWav(buffer: AudioBuffer): Blob {
   return new Blob([bytes], { type: "audio/wav" });
 }
 
-const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-
-function detectPitchYin(
-  samples: Float32Array,
-  sampleRate: number,
-): PitchReading | null {
-  let mean = 0;
-  let energy = 0;
-
-  for (const sample of samples) {
-    mean += sample;
-  }
-  mean /= samples.length;
-
-  for (const sample of samples) {
-    const centered = sample - mean;
-    energy += centered * centered;
-  }
-
-  const rms = Math.sqrt(energy / samples.length);
-  if (rms < 0.008) return null;
-
-  const minFrequency = 65;
-  const maxFrequency = 1100;
-  const minTau = Math.max(2, Math.floor(sampleRate / maxFrequency));
-  const maxTau = Math.min(
-    samples.length - 2,
-    Math.floor(sampleRate / minFrequency),
-  );
-
-  if (maxTau <= minTau) return null;
-
-  const difference = new Float32Array(maxTau + 1);
-
-  for (let tau = 1; tau <= maxTau; tau += 1) {
-    let sum = 0;
-    const limit = samples.length - tau;
-
-    for (let index = 0; index < limit; index += 1) {
-      const delta =
-        (samples[index] - mean) - (samples[index + tau] - mean);
-      sum += delta * delta;
-    }
-
-    difference[tau] = sum;
-  }
-
-  let runningSum = 0;
-  difference[0] = 1;
-
-  for (let tau = 1; tau <= maxTau; tau += 1) {
-    runningSum += difference[tau];
-    difference[tau] =
-      runningSum === 0 ? 1 : (difference[tau] * tau) / runningSum;
-  }
-
-  const threshold = 0.16;
-  let bestTau = -1;
-
-  for (let tau = minTau; tau <= maxTau; tau += 1) {
-    if (difference[tau] < threshold) {
-      while (
-        tau + 1 <= maxTau &&
-        difference[tau + 1] < difference[tau]
-      ) {
-        tau += 1;
-      }
-      bestTau = tau;
-      break;
-    }
-  }
-
-  if (bestTau < 0) {
-    let bestValue = 1;
-    for (let tau = minTau; tau <= maxTau; tau += 1) {
-      if (difference[tau] < bestValue) {
-        bestValue = difference[tau];
-        bestTau = tau;
-      }
-    }
-
-    if (bestTau < 0 || bestValue > 0.28) return null;
-  }
-
-  const previous = difference[Math.max(minTau, bestTau - 1)];
-  const current = difference[bestTau];
-  const next = difference[Math.min(maxTau, bestTau + 1)];
-  const denominator = previous - 2 * current + next;
-  const shift =
-    Math.abs(denominator) > 1e-9
-      ? 0.5 * (previous - next) / denominator
-      : 0;
-  const refinedTau = Math.max(minTau, bestTau + shift);
-  const frequency = sampleRate / refinedTau;
-
-  if (
-    !Number.isFinite(frequency) ||
-    frequency < minFrequency ||
-    frequency > maxFrequency
-  ) {
-    return null;
-  }
-
-  const midiFloat = 69 + 12 * Math.log2(frequency / 440);
-  const midi = Math.round(midiFloat);
-  const noteIndex = ((midi % 12) + 12) % 12;
-  const octave = Math.floor(midi / 12) - 1;
-  const cents = Math.max(-50, Math.min(50, (midiFloat - midi) * 100));
-  const confidence = Math.max(0, Math.min(1, 1 - current));
-
-  return {
-    frequency,
-    midi,
-    note: NOTE_NAMES[noteIndex],
-    octave,
-    cents,
-    confidence,
-  };
-}
 
 export class AudioEngine {
   private profile: PerformanceProfile;
@@ -304,6 +186,10 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private pitchAnalyser: AnalyserNode | null = null;
+  private pitchWorker: Worker | null = null;
+  private pitchWorkerUnavailable = false;
+  private pitchPending = false;
+  private cachedPitch: PitchReading | null = null;
   private pitchSink: GainNode | null = null;
   private mixBus: GainNode | null = null;
   private beatBuffer: AudioBuffer | null = null;
@@ -970,12 +856,25 @@ export class AudioEngine {
   }
 
   getPitchReading(): PitchReading | null {
-    if (!this.pitchAnalyser || !this.context) return null;
-
+    if (!this.pitchAnalyser || !this.context || !this.micStream?.getAudioTracks().some(track => track.readyState === "live")) return null;
+    if (!this.pitchWorker && !this.pitchWorkerUnavailable) {
+      try {
+        this.pitchWorker = new Worker(new URL("./zk-next/pitch.worker.ts", import.meta.url), {type:"module"});
+        this.pitchWorker.onmessage = (event:MessageEvent<PitchReading|null>) => {
+          this.cachedPitch=event.data; this.pitchPending=false;
+        };
+        this.pitchWorker.onerror = () => {
+          this.pitchWorker?.terminate();this.pitchWorker=null;this.pitchPending=false;this.pitchWorkerUnavailable=true;this.cachedPitch=null;
+        };
+      } catch { this.pitchWorkerUnavailable=true; }
+    }
+    if (this.pitchPending) return this.cachedPitch;
     const values = new Float32Array(this.pitchAnalyser.fftSize);
     this.pitchAnalyser.getFloatTimeDomainData(values);
-
-    return detectPitchYin(values, this.context.sampleRate);
+    if (!this.pitchWorker) return detectPitchYin(values, this.context.sampleRate);
+    this.pitchPending=true;
+    this.pitchWorker.postMessage({samples:values,sampleRate:this.context.sampleRate},[values.buffer]);
+    return this.cachedPitch;
   }
 
   getInputMetrics(): InputMetrics {
@@ -1006,6 +905,10 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.pitchWorker?.terminate();
+    this.pitchWorker=null;
+    this.pitchPending=false;
+    this.cachedPitch=null;
     this.capture?.abort();
     this.capture = null;
     this.stopBeat();
