@@ -13,6 +13,7 @@ import {
 import {
   AudioEngine,
   type AmbienceSettings,
+  type CaptureMode,
   type PitchReading,
   type VocalFxSettings,
 } from "./audio/AudioEngine";
@@ -109,7 +110,7 @@ export default function App() {
   const [bpm, setBpm] = useState(savedPreferences.bpm ?? 120);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [vocalOnly, setVocalOnly] = useState(false);
+  const [captureMode, setCaptureMode] = useState<CaptureMode>("mix");
   const recordingLock = useRef(false);
   const stopLock = useRef(false);
   const [monitor, setMonitor] = useState(savedPreferences.monitor ?? false);
@@ -182,15 +183,17 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       try {
         const stored = await listStoredTakes();
+        if (cancelled) return;
         const restored = stored.map((take) => {
           const url = URL.createObjectURL(take.blob);
           takeUrlsRef.current.add(url);
           return { ...take, url };
         });
-        setTakes(restored);
+        setTakes(current => [...current, ...restored.filter(take => !current.some(item => item.id === take.id))]);
         if (restored.length > 0) {
           setStatus(`${restored.length} toma${restored.length === 1 ? "" : "s"} restaurada${restored.length === 1 ? "" : "s"} localmente.`);
         }
@@ -198,6 +201,7 @@ export default function App() {
         // IndexedDB may be unavailable in restricted/private browser modes.
       }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -222,6 +226,7 @@ export default function App() {
       if (timestamp - lastMeter < 50) return;
       lastMeter = timestamp;
       const metrics = engineRef.current?.getInputMetrics();
+      setMicReady(engineRef.current?.hasLiveMicrophone() ?? false);
       setLevel(metrics?.level ?? 0);
       setPeak(metrics?.peak ?? 0);
       setClipping(metrics?.clipping ?? false);
@@ -289,16 +294,16 @@ export default function App() {
         inputDeviceId &&
         nextDevices.find((device) => device.deviceId === inputDeviceId);
 
-      if (savedDevice) {
-        await engineRef.current?.setInputDevice(savedDevice.deviceId);
-        return;
-      }
+      if (savedDevice) return;
 
       if (nextDevices.length > 0) {
         const preferred =
           nextDevices.find((device) => device.deviceId === "default") ??
           nextDevices[0];
-        setInputDeviceId(preferred.deviceId);
+        if (!recordingLock.current) {
+          await engineRef.current?.setInputDevice(preferred.deviceId);
+          setInputDeviceId(preferred.deviceId);
+        }
       }
     } catch {
       setInputDevices([]);
@@ -365,21 +370,18 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const session = await engineRef.current!.startTake(true, vocalOnly);
+      const session = await engineRef.current!.startTake(true, captureMode);
       setMicReady(true);
       setRecording(true);
       setBusy(false);
-      setStatus(vocalOnly ? "Grabando voz procesada en WAV…" : "Grabando mezcla en WAV…");
-      const blob = await session.result;
+      setStatus(captureMode === "mix" ? "Grabando mezcla en WAV…" : captureMode === "dry" ? "Grabando entrada directa en WAV…" : "Grabando voz procesada en WAV…");
+      const {blob, analysis} = await session.result;
       setRecording(false);
       setBusy(true);
-      let analysis = { duration: 0, peaks: Array<number>(96).fill(0) };
-      try { analysis = await engineRef.current!.analyzeTake(blob); }
-      catch { setError("No se pudo generar la forma de onda; la toma se conserva."); }
       const url = URL.createObjectURL(blob);
       takeUrlsRef.current.add(url);
       const take: RecordedTake = {
-        id: crypto.randomUUID(), name: `Toma ${takes.length + 1}`, url,
+        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : "Directa"}`, url,
         type: blob.type, createdAt: Date.now(), duration: analysis.duration,
         peaks: analysis.peaks, blob,
       };
@@ -642,9 +644,14 @@ export default function App() {
               }
             />
 
-            <label className="toggle-row">
-              <input type="checkbox" checked={vocalOnly} disabled={recording || busy} onChange={event => setVocalOnly(event.target.checked)} />
-              <span>Grabar solo voz procesada</span><small>El beat se escucha, pero no se incluye en el WAV. Límite: 3 min por toma.</small>
+            <label className="control">
+              <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
+              <select value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
+                <option value="mix">Mezcla estéreo · voz + beat</option>
+                <option value="vocal">Voz procesada estéreo · sin beat</option>
+                <option value="dry">Entrada directa mono · sin efectos ZK</option>
+              </select>
+              <small>El beat sigue audible. Máximo 3 min por toma. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
             </label>
             <div className="transport">
               <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating}>

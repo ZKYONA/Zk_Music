@@ -62,3 +62,20 @@ export function attenuatePeak(take:PcmTake, ceilingDb=-1):PcmTake {
   if(peak>ceiling) for(const channel of take.channels) for(let i=0;i<channel.length;i++) channel[i]*=ceiling/peak;
   return take;
 }
+
+/** Peak envelope calculated directly from source PCM, without decoding an exported file. */
+export function analyzePcm(take:PcmTake, points=96):{duration:number;peaks:number[]} {
+  const frames=validatePcm(take);
+  const count=Number.isFinite(points)?Math.max(24,Math.min(240,Math.floor(points))):96;
+  const peaks=Array<number>(count).fill(0);
+  for(let p=0;p<count;p++){
+    const start=Math.floor(p*frames/count),end=Math.floor((p+1)*frames/count);
+    let peak=0;
+    for(const channel of take.channels)for(let i=start;i<end;i++){
+      if(Number.isFinite(channel[i]))peak=Math.max(peak,Math.abs(channel[i]));
+    }
+    peaks[p]=Math.min(1,peak);
+  }
+  const max=Math.max(0.0001,...peaks);
+  return {duration:frames/take.sampleRate,peaks:peaks.map(p=>p/max)};
+}

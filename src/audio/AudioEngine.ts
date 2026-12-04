@@ -1,6 +1,6 @@
 import { detectPitchYin } from "./zk-next/pitch";
 import { recordPcm, type Capture } from "./zk-next/recorder";
-import { wavBlob, attenuatePeak } from "./zk-next/pcm";
+import { wavBlob, attenuatePeak, analyzePcm } from "./zk-next/pcm";
 import {
   PERFORMANCE_PROFILES,
   type PerformanceProfile,
@@ -29,6 +29,8 @@ export interface AmbienceSettings {
   delayMs: number;
   feedback: number;
 }
+
+export type CaptureMode = "mix" | "vocal" | "dry";
 
 export interface TakeAnalysis {
   duration: number;
@@ -185,6 +187,7 @@ export class AudioEngine {
   private limiter: DynamicsCompressorNode | null = null;
   private master: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private inputAnalyser: AnalyserNode | null = null;
   private pitchAnalyser: AnalyserNode | null = null;
   private pitchWorker: Worker | null = null;
   private pitchWorkerUnavailable = false;
@@ -217,6 +220,7 @@ export class AudioEngine {
     this.profile = profile;
     if (this.analyser) {
       this.analyser.fftSize = PERFORMANCE_PROFILES[profile].analyserFftSize;
+      if (this.inputAnalyser) this.inputAnalyser.fftSize = this.analyser.fftSize;
     }
   }
 
@@ -342,13 +346,16 @@ export class AudioEngine {
       this.pitchSink = this.context.createGain();
       this.pitchSink.gain.value = 0;
       this.pitchAnalyser.connect(this.pitchSink).connect(this.context.destination);
+      this.inputAnalyser = this.context.createAnalyser();
+      this.inputAnalyser.fftSize = config.analyserFftSize;
+      this.inputAnalyser.connect(this.pitchSink);
 
       this.mixBus = this.context.createGain();
       this.beatGain = this.context.createGain();
       this.beatGain.gain.value = this.beatLevel;
 
       try {
-        await this.context.audioWorklet.addModule("/worklets/noise-gate.js");
+        await this.context.audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/noise-gate.js`);
         this.noiseGate = new AudioWorkletNode(this.context, "zk-noise-gate");
         this.noiseGate.connect(this.highPass!);
         this.noiseGate.connect(this.pitchAnalyser!);
@@ -436,6 +443,7 @@ export class AudioEngine {
     try {
       if (this.context !== context || context.state === "closed") throw new Error("El motor se cerró.");
       source = context.createMediaStreamSource(stream);
+      source.connect(this.inputAnalyser!);
       if (this.noiseGate) source.connect(this.noiseGate);
       else { source.connect(this.highPass!); source.connect(this.pitchAnalyser!); }
     } catch (error) {
@@ -453,6 +461,8 @@ export class AudioEngine {
       }
     }, { once: true });
   }
+
+  hasLiveMicrophone(): boolean { return this.micStream?.getAudioTracks().some(track => track.readyState === "live") ?? false; }
 
   async listInputDevices(): Promise<MediaDeviceInfo[]> {
     if (!navigator.mediaDevices?.enumerateDevices) return [];
@@ -617,7 +627,7 @@ export class AudioEngine {
   async calibrateRoom(durationMs = 1200): Promise<number> {
     await this.enableMicrophone();
 
-    if (!this.analyser || !this.context) {
+    if (!this.inputAnalyser || !this.context) {
       throw new Error("No se pudo iniciar la calibración de ambiente.");
     }
 
@@ -625,8 +635,8 @@ export class AudioEngine {
     const readings: number[] = [];
 
     while (performance.now() - startedAt < durationMs) {
-      const values = new Float32Array(this.analyser.fftSize);
-      this.analyser.getFloatTimeDomainData(values);
+      const values = new Float32Array(this.inputAnalyser.fftSize);
+      this.inputAnalyser.getFloatTimeDomainData(values);
 
       let sum = 0;
       for (const value of values) {
@@ -768,7 +778,7 @@ export class AudioEngine {
     }
   }
 
-  async startTake(playBeat = true, vocalOnly = false): Promise<{ result: Promise<Blob> }> {
+  async startTake(playBeat = true, mode: CaptureMode = "mix"): Promise<{ result: Promise<{blob: Blob; analysis: TakeAnalysis}> }> {
     if (this.capture || this.startingTake) throw new Error("Ya hay una grabación activa.");
     this.startingTake = true;
     let capture: Capture | undefined;
@@ -776,14 +786,16 @@ export class AudioEngine {
       await this.enableMicrophone();
       const context = this.context!;
       this.stopBeat();
-      capture = await recordPcm(context, vocalOnly ? this.master! : this.mixBus!, {
-        channels: 2, maxSeconds: 180,
+      const tap = mode === "dry" ? this.micSource! : mode === "vocal" ? this.master! : this.mixBus!;
+      capture = await recordPcm(context, tap, {
+        channels: mode === "dry" ? 1 : 2, maxSeconds: 180,
       });
       this.capture = capture;
       const current = capture;
       const result = current.result.then(take => {
         if (!take.channels[0].length) throw new Error("La toma está vacía.");
-        return wavBlob(attenuatePeak(take, -1));
+        const normalized = mode === "dry" ? take : attenuatePeak(take, -1);
+        return {blob: wavBlob(normalized), analysis: analyzePcm(normalized)};
       }).finally(() => {
         if (this.capture === current) {
           this.capture = null;
@@ -878,12 +890,12 @@ export class AudioEngine {
   }
 
   getInputMetrics(): InputMetrics {
-    if (!this.analyser) {
+    if (!this.inputAnalyser) {
       return { level: 0, peak: 0, clipping: false };
     }
 
-    const values = new Float32Array(this.analyser.fftSize);
-    this.analyser.getFloatTimeDomainData(values);
+    const values = new Float32Array(this.inputAnalyser.fftSize);
+    this.inputAnalyser.getFloatTimeDomainData(values);
 
     let sum = 0;
     let peak = 0;
@@ -920,6 +932,7 @@ export class AudioEngine {
       this.context = null;
       this.contextTask = null;
       this.analyser = null;
+      this.inputAnalyser = null;
       this.pitchAnalyser = null;
     }
   }
