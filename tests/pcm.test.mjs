@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {wav24,mixTracks,validatePcm} from '../build/pcm.js';
+const take=(values,sampleRate=48000)=>({sampleRate,channels:[Float32Array.from(values)]});
+test('24-bit WAV header and exact signed PCM endpoints',()=>{const b=wav24(take([-1,0,1])); const d=new DataView(b); assert.equal(b.byteLength,54);assert.equal(d.getUint32(4,true),46);assert.equal(d.getUint16(34,true),24);assert.equal(d.getUint32(40,true),9);assert.deepEqual([...new Uint8Array(b,44,9)],[0,0,128,0,0,0,255,255,127]);});
+test('interleaves stereo and handles NaN',()=>{const b=wav24({sampleRate:44100,channels:[Float32Array.of(1),Float32Array.of(NaN)]});assert.deepEqual([...new Uint8Array(b,44)],[255,255,127,0,0,0]);});
+test('mix attenuation prevents sample clipping',()=>{const m=mixTracks([{take:take([0.9])},{take:take([0.9])}]);assert.ok(m.peakBefore>1.7);assert.ok(Math.abs(m.take.channels[0][0]-10**(-1/20))<1e-6);assert.ok(m.attenuationDb<0);});
+test('offsets and stereo duplication',()=>{const m=mixTracks([{take:take([0.2])},{take:take([0.3]),offsetFrames:2}],0);assert.equal(m.take.channels[0].length,3);assert.equal(m.take.channels[0][1],0);assert.deepEqual(m.take.channels[0],m.take.channels[1]);});
+test('does not boost quiet signals or mutate inputs',()=>{const a=take([0.1]);const m=mixTracks([{take:a}]);assert.equal(m.attenuationDb,0);assert.equal(m.take.channels[0][0],a.channels[0][0]);assert.notEqual(m.take.channels[0],a.channels[0]);});
+test('rejects incompatible samples and channel lengths',()=>{assert.throws(()=>mixTracks([{take:take([0],48000)},{take:take([0],44100)}]));assert.throws(()=>validatePcm({sampleRate:48000,channels:[Float32Array.of(0),Float32Array.of(0,1)]}));});
