@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "check": "tsc --noEmit",
-    "preview": "vite preview"
+    "check": "tsc -b --pretty false && npm test",
+    "preview": "vite preview",
+    "test": "tsc --strict --target ES2022 --module ESNext --outDir .test-build src/audio/zk-next/pcm.ts && node --test tests/pcm.test.mjs && node --check src/audio/zk-next/pcm.worklet.js"
   },
   "dependencies": {
     "react": "^19.0.0",

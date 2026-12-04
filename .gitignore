@@ -8,3 +8,5 @@ dist/
 !.env.example
 coverage/
 src-tauri/target/
+.test-build/
+*.tsbuildinfo

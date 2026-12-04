@@ -1,5 +1,5 @@
 import type {PcmTake} from './pcm';
-import workletUrl from './pcm.worklet.js?url';
+import workletUrl from './pcm.worklet.js?url&no-inline';
 export interface Capture { result:Promise<PcmTake>; stop():Promise<PcmTake>; abort():void }
 const registered=new WeakMap<AudioContext,Promise<void>>();
 async function ensureWorklet(ctx:AudioContext){

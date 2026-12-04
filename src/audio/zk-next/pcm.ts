@@ -48,3 +48,17 @@ export function mixTracks(tracks:MixTrack[], ceilingDb=-1):{take:PcmTake; peakBe
   if(scale<1) for(const ch of channels) for(let i=0;i<ch.length;i++) ch[i]*=scale;
   return {take:{sampleRate:sr,channels},peakBefore:peak,attenuationDb:20*Math.log10(scale)};
 }
+
+/** Attenuates only if necessary, preserving mono/stereo layout. Mutates the captured take. */
+export function attenuatePeak(take:PcmTake, ceilingDb=-1):PcmTake {
+  validatePcm(take);
+  if (!Number.isFinite(ceilingDb) || ceilingDb>0 || ceilingDb< -60) throw new Error('Techo inválido');
+  let peak=0;
+  for (const channel of take.channels) for(let i=0;i<channel.length;i++){
+    if(!Number.isFinite(channel[i])) channel[i]=0;
+    peak=Math.max(peak,Math.abs(channel[i]));
+  }
+  const ceiling=10**(ceilingDb/20);
+  if(peak>ceiling) for(const channel of take.channels) for(let i=0;i<channel.length;i++) channel[i]*=ceiling/peak;
+  return take;
+}

@@ -105,6 +105,10 @@ export default function App() {
   const [metronome, setMetronome] = useState(savedPreferences.metronome ?? false);
   const [bpm, setBpm] = useState(savedPreferences.bpm ?? 120);
   const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [vocalOnly, setVocalOnly] = useState(false);
+  const recordingLock = useRef(false);
+  const stopLock = useRef(false);
   const [monitor, setMonitor] = useState(savedPreferences.monitor ?? false);
   const [calibrating, setCalibrating] = useState(false);
   const [takes, setTakes] = useState<RecordedTake[]>([]);
@@ -209,7 +213,11 @@ export default function App() {
 
   useEffect(() => {
     let frame = 0;
+    let lastMeter = 0;
     const tick = (timestamp: number) => {
+      frame = requestAnimationFrame(tick);
+      if (timestamp - lastMeter < 50) return;
+      lastMeter = timestamp;
       const metrics = engineRef.current?.getInputMetrics();
       setLevel(metrics?.level ?? 0);
       setPeak(metrics?.peak ?? 0);
@@ -220,7 +228,6 @@ export default function App() {
         lastPitchUpdateRef.current = timestamp;
       }
 
-      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -350,60 +357,54 @@ export default function App() {
   }
 
   async function startRecording() {
+    if (recordingLock.current || calibrating) return;
+    recordingLock.current = true;
+    setBusy(true);
     setError("");
     try {
-      await engineRef.current?.startTake(true);
+      const session = await engineRef.current!.startTake(true, vocalOnly);
       setMicReady(true);
       setRecording(true);
-      setStatus(beatName ? "Grabando voz + beat localmente…" : "Grabando voz localmente…");
+      setBusy(false);
+      setStatus(vocalOnly ? "Grabando voz procesada en WAV…" : "Grabando mezcla en WAV…");
+      const blob = await session.result;
+      setRecording(false);
+      setBusy(true);
+      let analysis = { duration: 0, peaks: Array<number>(96).fill(0) };
+      try { analysis = await engineRef.current!.analyzeTake(blob); }
+      catch { setError("No se pudo generar la forma de onda; la toma se conserva."); }
+      const url = URL.createObjectURL(blob);
+      takeUrlsRef.current.add(url);
+      const take: RecordedTake = {
+        id: crypto.randomUUID(), name: `Toma ${takes.length + 1}`, url,
+        type: blob.type, createdAt: Date.now(), duration: analysis.duration,
+        peaks: analysis.peaks, blob,
+      };
+      setTakes(current => [take, ...current]);
+      const { url: _url, ...storedTake } = take;
+      try {
+        await putStoredTake(storedTake);
+        setStatus("Toma WAV de 24 bits guardada localmente.");
+      } catch {
+        setStatus("Toma disponible en esta sesión; descarga el archivo antes de cerrar.");
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo iniciar la grabación.");
+      setError(reason instanceof Error ? reason.message : "No se pudo completar la grabación.");
+    } finally {
+      setRecording(false);
+      setBusy(false);
+      recordingLock.current = false;
+      stopLock.current = false;
     }
   }
 
   async function stopRecording() {
-    setError("");
-    try {
-      const blob = await engineRef.current!.stopTake();
-      const analysis = await engineRef.current!.analyzeTake(blob);
-      const url = URL.createObjectURL(blob);
-      takeUrlsRef.current.add(url);
-
-      const createdAt = Date.now();
-      const take: RecordedTake = {
-        id: crypto.randomUUID(),
-        name: `Toma ${takes.length + 1}`,
-        url,
-        type: blob.type || "audio/webm",
-        createdAt,
-        duration: analysis.duration,
-        peaks: analysis.peaks,
-        blob,
-      };
-
-      setTakes((current) => [take, ...current]);
-
-      const storedTake: StoredTake = {
-        id: take.id,
-        name: take.name,
-        type: take.type,
-        createdAt: take.createdAt,
-        duration: take.duration,
-        peaks: take.peaks,
-        blob: take.blob,
-      };
-
-      try {
-        await putStoredTake(storedTake);
-        setStatus("Toma guardada localmente.");
-      } catch {
-        setStatus("Toma guardada en esta sesión; el navegador no permitió persistirla.");
-      }
-
-      setRecording(false);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo cerrar la toma.");
-    }
+    if (stopLock.current || !recordingLock.current) return;
+    stopLock.current = true;
+    setBusy(true);
+    try { await engineRef.current!.stopTake(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo cerrar la toma."); }
+    finally { stopLock.current = false; }
   }
 
   async function selectEnhancement(mode: VoiceEnhancementMode) {
@@ -490,6 +491,9 @@ export default function App() {
   }
 
   function deleteTake(id: string) {
+    const timer = renameTimersRef.current.get(id);
+    if (timer !== undefined) window.clearTimeout(timer);
+    renameTimersRef.current.delete(id);
     setTakes((current) => {
       const target = current.find((take) => take.id === id);
       if (target) {
@@ -506,7 +510,7 @@ export default function App() {
   }
 
   function downloadTake(take: RecordedTake) {
-    const extension = take.type.includes("mp4") ? "m4a" : "webm";
+    const extension = take.type.includes("wav") ? "wav" : take.type.includes("mp4") ? "m4a" : "webm";
     const anchor = document.createElement("a");
     anchor.href = take.url;
     anchor.download = `${take.name.trim() || "zk-music-take"}.${extension}`;
@@ -601,6 +605,7 @@ export default function App() {
               <input
                 type="file"
                 accept="audio/*"
+                disabled={recording || busy}
                 onChange={(event) => void importBeat(event.target.files?.[0])}
               />
               <span className="drop-icon">＋</span>
@@ -618,7 +623,7 @@ export default function App() {
               inputDevices={inputDevices}
               selectedInputDeviceId={inputDeviceId}
               onInputDeviceChange={(deviceId) => void changeInputDevice(deviceId)}
-              inputDeviceDisabled={recording}
+              inputDeviceDisabled={recording || busy || calibrating}
             />
 
             <PitchMonitor reading={pitchReading} active={micReady} />
@@ -634,28 +639,32 @@ export default function App() {
               }
             />
 
+            <label className="toggle-row">
+              <input type="checkbox" checked={vocalOnly} disabled={recording || busy} onChange={event => setVocalOnly(event.target.checked)} />
+              <span>Grabar solo voz procesada</span><small>El beat se escucha, pero no se incluye en el WAV. Límite: 3 min por toma.</small>
+            </label>
             <div className="transport">
-              <button className="ghost-button" onClick={enableMic}>
+              <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating}>
                 {micReady ? "Mic listo" : "Activar mic"}
               </button>
-              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording}>
+              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording || busy}>
                 ▶ Beat
               </button>
               <button
                 className="ghost-button"
                 onClick={stopBeat}
-                disabled={!beatName}
+                disabled={!beatName || busy}
                 aria-label="Detener beat"
               >
                 ■
               </button>
 
               {!recording ? (
-                <button className="record-button" onClick={startRecording}>
+                <button className="record-button" onClick={startRecording} disabled={busy || calibrating}>
                   <span /> Grabar
                 </button>
               ) : (
-                <button className="record-button recording" onClick={stopRecording}>
+                <button className="record-button recording" onClick={stopRecording} disabled={busy}>
                   <span /> Detener
                 </button>
               )}
@@ -695,7 +704,7 @@ export default function App() {
                   key={id}
                   className={`profile-option ${profile === id ? "selected" : ""}`}
                   onClick={() => setProfile(id)}
-                  disabled={recording}
+                  disabled={recording || busy || calibrating}
                 >
                   <div>
                     <strong>{PERFORMANCE_PROFILES[id].label}</strong>
@@ -725,7 +734,7 @@ export default function App() {
                   key={mode}
                   className={"preset-button " + (enhancement === mode ? "selected-preset" : "")}
                   onClick={() => void selectEnhancement(mode)}
-                  disabled={recording}
+                  disabled={recording || busy || calibrating}
                 >
                   <strong>{item.name}</strong>
                   <small>{item.description}</small>
@@ -738,7 +747,7 @@ export default function App() {
             <button
               className="primary-button"
               onClick={() => void calibrateRoom()}
-              disabled={recording || calibrating}
+              disabled={recording || busy || calibrating}
             >
               {calibrating ? "Calibrando…" : "Calibrar sala"}
             </button>
