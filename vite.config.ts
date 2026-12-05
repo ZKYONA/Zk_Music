@@ -1,13 +1,15 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 
 function offlineStudio():Plugin{
  return {
   name:"zk-offline-studio",apply:"build",enforce:"post",
   generateBundle(_options,bundle){
    const names=[...new Set(["index.html","manifest.webmanifest","icons/zk-192.png","icons/zk-512.png","worklets/noise-gate.js",...Object.keys(bundle).filter(n=>!n.endsWith(".map"))])].sort();
-   const hash=createHash("sha256").update(JSON.stringify(names));
+   const hash=createHash("sha256").update("zk-sw-v1").update(JSON.stringify(names));
+   for(const file of ["manifest.webmanifest","icons/zk-192.png","icons/zk-512.png","worklets/noise-gate.js"])hash.update(readFileSync(new URL(`./public/${file}`,import.meta.url)));
    for(const item of Object.values(bundle)){hash.update(item.type==="chunk"?item.code:item.source);}
    const version=hash.digest("hex").slice(0,16);
    const source=`
