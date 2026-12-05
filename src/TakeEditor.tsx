@@ -42,6 +42,14 @@ export function TakeEditor({take,onClose,onSave}:Props){
         <label className="control"><span><strong>Reducción máxima</strong><output>{options.noise.reductionDb} dB</output></span><input aria-label="Reducción máxima de ruido" type="range" min={0} max={24} step={1} value={options.noise.reductionDb} disabled={busy} onChange={e=>set("noise",{...options.noise!,reductionDb:+e.target.value})}/></label>
       </div>}
     </section>
+    <section className="correction-controls" aria-label="Armonía vocal">
+      <label className="toggle-row"><input type="checkbox" checked={!!options.harmony} disabled={busy} onChange={e=>set("harmony",e.target.checked?{semitones:7,mix:30,double:false}:undefined)}/><span>Armonía y doblaje experimental</span><small>Transposición de una voz secundaria en intervalos fijos. No sigue automáticamente la escala ni conserva formantes. Úsala sobre una voz aislada.</small></label>
+      {options.harmony&&<div className="controls-grid">
+        <label className="control"><span><strong>Intervalo</strong></span><select aria-label="Intervalo de armonía" disabled={busy} value={options.harmony.semitones} onChange={e=>set("harmony",{...options.harmony!,semitones:+e.target.value})}>{[[-12,"Octava inferior"],[-7,"Quinta inferior"],[-5,"Cuarta inferior"],[-4,"Tercera mayor inferior"],[-3,"Tercera menor inferior"],[0,"Unísono"],[3,"Tercera menor superior"],[4,"Tercera mayor superior"],[5,"Cuarta superior"],[7,"Quinta superior"],[12,"Octava superior"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="control"><span><strong>Mezcla de armonía</strong><output>{options.harmony.mix}%</output></span><input aria-label="Mezcla de armonía" type="range" min={0} max={100} step={1} value={options.harmony.mix} disabled={busy} onChange={e=>set("harmony",{...options.harmony!,mix:+e.target.value})}/></label>
+        <label className="toggle-row"><input type="checkbox" disabled={busy} checked={options.harmony.double} onChange={e=>set("harmony",{...options.harmony!,double:e.target.checked})}/><span>Doblaje con modulación corta</span></label>
+      </div>}
+    </section>
     <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setOptions(defaults);setDirty(true);}}>Restablecer</button><button className="ghost-button" disabled={busy||!valid} onClick={()=>void render(false)}>Preescuchar edición</button><button className="primary-button" disabled={busy||!valid} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar copia WAV"}</button></div>
     {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Previsualización anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ${preview.analysis.duration.toFixed(2)} s`}</small></div>}
     {error&&<p role="alert">{error}</p>}
