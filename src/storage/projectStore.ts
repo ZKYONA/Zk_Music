@@ -8,7 +8,7 @@ function open():Promise<IDBDatabase>{
     if(!("indexedDB" in window)){reject(new Error("Almacenamiento no disponible."));return;}
     const req=indexedDB.open(DATABASE,1);
     req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE);};
-    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error??new Error("No se pudo abrir el proyecto."));
+    req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};req.onerror=()=>reject(req.error??new Error("No se pudo abrir el proyecto."));
     req.onblocked=()=>reject(new Error("Cierra otra pestaña de ZK Music e inténtalo de nuevo."));
   });
 }
@@ -30,46 +30,67 @@ export function validateProject(value:unknown):MixProject{
   if(bytes>128*1024*1024)throw new Error("El proyecto supera 128 MiB.");
   return p;
 }
-export async function saveProject(project:MixProject):Promise<void>{
-  validateProject(project);const db=await open();
-  try{const tx=db.transaction(STORE,"readwrite");const completion=done(tx);tx.objectStore(STORE).put(project,project.id??KEY);await completion;}
-  finally{db.close();}
+// Persist plain ArrayBuffers instead of browser-specific Blob backing files.
+// The previous Blob representation is still readable; no destructive migration.
+export async function packProject(project:MixProject){
+ const p=validateProject(project);
+ const tracks=await Promise.all(p.tracks.map(async({blob,...track})=>({...track,bytes:await blob.arrayBuffer(),mime:blob.type})));
+ return {...p,storageFormat:2 as const,tracks};
+}
+export function unpackProject(value:unknown):MixProject{
+ if(!value||typeof value!=="object")throw new Error("Proyecto inválido.");
+ const p=value as Awaited<ReturnType<typeof packProject>>;
+ if(p.storageFormat!==2)return validateProject(value);
+ if(!Array.isArray(p.tracks)||p.tracks.length>8)throw new Error("Proyecto incompatible.");
+ let size=0;
+ for(const track of p.tracks){
+  if(!track||!(track.bytes instanceof ArrayBuffer)||typeof track.mime!=="string")throw new Error("Audio local inválido.");
+  size+=track.bytes.byteLength;
+ }
+ if(size>128*1024*1024)throw new Error("El proyecto supera 128 MiB.");
+ const {storageFormat:_,tracks,...metadata}=p;
+ return validateProject({...metadata,tracks:tracks.map(({bytes,mime,...track})=>({...track,blob:new Blob([bytes],{type:mime})}))});
+}
+let writes:Promise<unknown>=Promise.resolve();
+function queue<T>(fn:()=>Promise<T>):Promise<T>{const next=writes.then(fn,fn);writes=next.catch(()=>{});return next;}
+async function mutate(operation:(store:IDBObjectStore)=>void){
+ const db=await open();
+ try{
+  const tx=db.transaction(STORE,"readwrite"),completion=done(tx);
+  try{operation(tx.objectStore(STORE));}catch(error){try{tx.abort();}catch{}await completion.catch(()=>{});throw error;}
+  await completion;
+ }finally{db.close();}
+}
+export function saveProject(project:MixProject):Promise<void>{
+ return queue(async()=>{const packed=await packProject(project);await mutate(store=>{store.put(packed,project.id??KEY);});});
 }
 export async function loadProject(id=KEY):Promise<MixProject|null>{
-  const db=await open();
-  try{const tx=db.transaction(STORE,"readonly");const completion=done(tx);
-    const read=new Promise<unknown>((resolve,reject)=>{const req=tx.objectStore(STORE).get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
-    const [value]=await Promise.all([read,completion]);return value===undefined?null:{...validateProject(value),id};
-  }finally{db.close();}
+ await writes;const db=await open();
+ try{const tx=db.transaction(STORE,"readonly"),completion=done(tx);
+  const read=new Promise<unknown>((resolve,reject)=>{const req=tx.objectStore(STORE).get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  const [value]=await Promise.all([read,completion]);return value===undefined?null:{...unpackProject(value),id};
+ }finally{db.close();}
 }
 export async function listProjects():Promise<ProjectSummary[]>{
-  const db=await open();
-  try{
-    const tx=db.transaction(STORE,"readonly"),completion=done(tx);
-    const summaries=await new Promise<ProjectSummary[]>((resolve,reject)=>{
-      const rows:ProjectSummary[]=[],req=tx.objectStore(STORE).openCursor();
-      req.onsuccess=()=>{const cursor=req.result;if(!cursor){resolve(rows);return;}
-        try{if(cursor.key===RECOVERY_KEY){cursor.continue();return;}const p=validateProject(cursor.value);rows.push({id:String(cursor.key),name:p.name,updatedAt:p.updatedAt,trackCount:p.tracks.length});}catch{}
-        cursor.continue();
-      };req.onerror=()=>reject(req.error);
-    });
-    await completion;return summaries.sort((a,b)=>b.updatedAt-a.updatedAt);
-  }finally{db.close();}
+ await writes;const db=await open();
+ try{
+  const tx=db.transaction(STORE,"readonly"),completion=done(tx);
+  const read=new Promise<ProjectSummary[]>((resolve,reject)=>{
+   const rows:ProjectSummary[]=[],req=tx.objectStore(STORE).openCursor();
+   req.onsuccess=()=>{const cursor=req.result;if(!cursor){resolve(rows);return;}
+    if(cursor.key!==RECOVERY_KEY){const p=cursor.value;
+     if(p&&p.version===1&&typeof p.name==="string"&&Number.isFinite(p.updatedAt)&&Array.isArray(p.tracks)&&p.tracks.length<=8)rows.push({id:String(cursor.key),name:p.name,updatedAt:p.updatedAt,trackCount:p.tracks.length});
+    }cursor.continue();
+   };req.onerror=()=>reject(req.error);
+  });
+  const [rows]=await Promise.all([read,completion]);return rows.sort((a,b)=>b.updatedAt-a.updatedAt);
+ }finally{db.close();}
 }
-export async function deleteProject(id:string):Promise<void>{
-  const db=await open();
-  try{const tx=db.transaction(STORE,"readwrite"),completion=done(tx);tx.objectStore(STORE).delete(id);await completion;}
-  finally{db.close();}
-}
-
-/** Recovery is a separate snapshot, never overwrites a named project. */
-export async function saveRecovery(project:MixProject):Promise<void>{
- const snapshot={...project,id:undefined};validateProject(snapshot);const db=await open();
- try{const tx=db.transaction(STORE,"readwrite"),completion=done(tx);tx.objectStore(STORE).put(snapshot,RECOVERY_KEY);await completion;}
- finally{db.close();}
+export function deleteProject(id:string):Promise<void>{return queue(()=>mutate(store=>{store.delete(id);}));}
+export function saveRecovery(project:MixProject):Promise<void>{
+ return queue(async()=>{const packed=await packProject({...project,id:undefined});await mutate(store=>{store.put(packed,RECOVERY_KEY);});});
 }
 export async function loadRecovery():Promise<MixProject|null>{
- const p=await loadProject(RECOVERY_KEY);
- return p?{...p,id:undefined}:null;
+ const p=await loadProject(RECOVERY_KEY);return p?{...p,id:undefined}:null;
 }
 export async function clearRecovery():Promise<void>{await deleteProject(RECOVERY_KEY);}

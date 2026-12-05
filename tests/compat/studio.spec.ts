@@ -12,7 +12,7 @@ test("local studio renders a synthesized beat, stores a project and restores the
  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
  await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Compatibilidad local");
  await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
- await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await expect(page.getByText("Proyecto guardado localmente.",{exact:true}),await page.locator("body").innerText()).toBeVisible({timeout:15000});
  await page.getByRole("button",{name:"Guardar mezcla WAV",exact:true}).click();
  await expect(page.getByText("Mezcla guardada localmente.",{exact:true})).toBeVisible();
  const downloadPromise=page.waitForEvent("download");

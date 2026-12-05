@@ -70,9 +70,9 @@ export function MixStudio({takes,onSave,onClose}:Props){
   async function projectAction(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
-      if(save){const p=currentProject();await saveProject(p);setProjectId(p.id);setSelectedProject(p.id);setProjectList(await listProjects());setProjectDirty(false);try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}setProjectMessage("Proyecto guardado localmente.");}
+      if(save){const p=currentProject();await saveProject(p);setProjectId(p.id);setSelectedProject(p.id);setProjectDirty(false);try{setProjectList(await listProjects());}catch{setRecoveryState("Proyecto guardado; no se pudo actualizar la lista.");}try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}setProjectMessage("Proyecto guardado localmente.");}
       else{const p=await loadProject(selectedProject||undefined);if(!p){setProjectMessage("No hay un proyecto guardado.");return;}applyProject(p);setProjectMessage("Proyecto restaurado.");}
-    }catch(e){setError(e instanceof Error?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
+    }catch(e){setError(e instanceof Error||e instanceof DOMException?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
   }
   function newProject(){
     if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;

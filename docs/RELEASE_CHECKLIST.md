@@ -28,3 +28,5 @@ A green build is necessary, not sufficient for professional audio release.
 ## Known limits
 
 Not a certified DAW; pitch correction lacks formant preservation. PWA is not an EXE/APK. Recovery snapshot is debounced and browser-local, not a durable backup. No unsupported claim of universal browser compatibility.
+
+Storage compatibility: new IndexedDB writes store audio as ArrayBuffer records, while reads accept older Blob records. Named project and recovery writes are serialized. Browser storage quota and eviction remain possible; external backups are required.

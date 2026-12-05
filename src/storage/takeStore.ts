@@ -19,6 +19,20 @@ export function validStoredTake(value:unknown):value is StoredTake{
  return typeof t.id==="string"&&t.id.length>0&&t.id.length<=128&&typeof t.name==="string"&&typeof t.type==="string"&&Number.isFinite(t.createdAt)&&Number.isFinite(t.duration)&&t.duration>=0&&Array.isArray(t.peaks)&&t.peaks.length<=240&&t.peaks.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&t.blob instanceof Blob;
 }
 
+export async function packTake(take:StoredTake){
+ if(!validStoredTake(take)||take.blob.size>128*1024*1024)throw new Error("Toma inválida o demasiado grande.");
+ const {blob,...metadata}=take;return {...metadata,storageFormat:2 as const,bytes:await blob.arrayBuffer(),mime:blob.type};
+}
+export function unpackTake(value:unknown):StoredTake|null{
+ if(validStoredTake(value))return value;
+ if(!value||typeof value!=="object")return null;
+ const p=value as Awaited<ReturnType<typeof packTake>>;
+ if(p.storageFormat!==2||!(p.bytes instanceof ArrayBuffer)||p.bytes.byteLength>128*1024*1024||typeof p.mime!=="string")return null;
+ const {bytes,mime,storageFormat:_,...metadata}=p;
+ const take={...metadata,blob:new Blob([bytes],{type:mime})};
+ return validStoredTake(take)?take:null;
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   if (!("indexedDB" in window)) {
     return Promise.reject(new Error("IndexedDB no está disponible en este navegador."));
@@ -70,7 +84,7 @@ export async function listStoredTakes(): Promise<StoredTake[]> {
     });
 
     const [items]=await Promise.all([read,completion]);
-    return items.filter(validStoredTake).sort((a, b) => b.createdAt - a.createdAt);
+    return items.map(unpackTake).filter((t):t is StoredTake=>t!==null).sort((a, b) => b.createdAt - a.createdAt);
   } finally {
     database.close();
   }
@@ -85,7 +99,7 @@ async function mutate(operation:(store:IDBObjectStore)=>void):Promise<void>{
 }
 export function putStoredTake(take:StoredTake):Promise<void>{
  if(!validStoredTake(take))return Promise.reject(new Error("Toma inválida."));
- return queueWrite(()=>mutate(store=>{store.put(take);}));
+ return queueWrite(async()=>{const packed=await packTake(take);await mutate(store=>{store.put(packed);});});
 }
 export function deleteStoredTake(id:string):Promise<void>{return queueWrite(()=>mutate(store=>{store.delete(id);}));}
 export function clearStoredTakes():Promise<void>{return queueWrite(()=>mutate(store=>{store.clear();}));}
