@@ -5,7 +5,7 @@ A green build is necessary, not sufficient for professional audio release.
 ## Automated release gate
 
 - TypeScript and all DSP/data unit tests
-- Dependency audit (high/critical gate; report and generated lockfile retained)
+- Dependency audit (high/critical gate; report and committed lockfile retained)
 - Recording/WAV export network-request regression test
 - Production build
 - Chromium recording with simulated microphone (all capture modes)
@@ -25,7 +25,7 @@ A green build is necessary, not sufficient for professional audio release.
 4. Mastering: compare LUFS/inter-sample peak estimates against a calibrated reference meter; verify clipping and dynamic response.
 5. Storage pressure: fill local quota, interrupt during recording and save, verify original remains downloadable and recovery is clearly described.
 6. Accessibility: keyboard focus, screen reader, touch targets, contrast and narrow layout.
-7. Security: review dependency lock/reproducibility, vulnerabilities, hosted HTTPS and content security policy, no network upload.
+7. Security: review dependency update policy, vulnerabilities, hosted HTTPS and content security policy, no network upload.
 
 ## Known limits
 
@@ -36,3 +36,5 @@ Storage compatibility: new IndexedDB writes store audio as ArrayBuffer records, 
 Capture recovery also handles a failed stop message, physical device-ended events, and failed encoder workers. Large PCM buffers above 48 MiB use the synchronous encoder to avoid a duplicate worker input allocation; this can briefly block the interface. The browser test injects a failed worker postMessage and verifies a downloadable WAV.
 
 Portable backups use ZKMIX002 with per-track SHA-256 integrity checks. Legacy ZKMIX001 remains readable without integrity verification. Checksums detect accidental corruption of audio; they are not digital signatures or proof of authenticity. Hashing reads one audio blob at a time.
+
+The initial package-lock.json is recovered byte-for-byte from the successful CI run 47549027079. Reported SHA-256: `47a4e2c05e5b2b06c9c40b3127e9ff1f83782877a63006725b5f45d32bf22837`. CI now requires npm ci. Registry integrity hashes are checked by npm; the same versions are installed on subsequent builds.

@@ -22,19 +22,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
-          else
-            npm install --no-audit --no-fund
-          fi
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
 
-      - name: Record public registry lockfile for initial repository pinning
-        run: |
-          if ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
-            node scripts/emit-public-lock.mjs
-          fi
+      - name: Verify lockfile unchanged by installation
+        run: git diff --exit-code -- package-lock.json
 
       - name: Audit production and development dependencies
         run: npm audit --audit-level=high --json > dependency-audit.json
