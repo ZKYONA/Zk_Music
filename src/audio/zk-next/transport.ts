@@ -1,0 +1,89 @@
+import type {StudioTrack} from "./mixClient";
+
+interface Voice { source:AudioBufferSourceNode; gain:GainNode; left:GainNode; right:GainNode; nodes:AudioNode[] }
+/** Schedules all sources on one audio clock. Preview is pre-master, with fixed headroom. */
+export class MixTransport {
+  private context:AudioContext|null=null;
+  private master:GainNode|null=null;
+  private voices=new Map<string,Voice>();
+  private buffers=new Map<Blob,AudioBuffer>();
+  private generation=0;
+  private anchor=0;
+  private position=0;
+  private duration=0;
+  private running=false;
+
+  get playing(){return this.running;}
+  get time(){return this.running&&this.context?Math.min(this.duration,Math.max(this.position,this.position+this.context.currentTime-this.anchor)):this.position;}
+
+  private clear(){
+    for(const v of this.voices.values()){
+      try{v.source.stop();}catch{}
+      for(const n of v.nodes)n.disconnect();
+    }
+    this.voices.clear();
+  }
+  async play(tracks:StudioTrack[],from:number):Promise<boolean>{
+    this.pause();
+    const token=this.generation;
+    if(!tracks.length)throw new Error("Añade pistas para reproducir.");
+    if(tracks.length>8||tracks.reduce((n,t)=>n+t.blob.size,0)>128*1024*1024)throw new Error("El proyecto supera el límite de memoria.");
+    const ctx=this.context??(this.context=new AudioContext({latencyHint:"interactive",sampleRate:48000}));
+    if(!this.master){
+      this.master=ctx.createGain();
+      // Preview headroom is separate from offline export.
+      this.master.gain.value=.7;
+      const compressor=ctx.createDynamicsCompressor();
+      compressor.threshold.value=-3;compressor.knee.value=0;compressor.ratio.value=20;compressor.attack.value=.003;compressor.release.value=.08;
+      this.master.connect(compressor).connect(ctx.destination);
+    }
+    await ctx.resume();
+    if(token!==this.generation)return false;
+    const wanted=new Set(tracks.map(t=>t.blob));
+    for(const b of this.buffers.keys())if(!wanted.has(b))this.buffers.delete(b);
+    let bytes=0;
+    for(const t of tracks){
+      let b=this.buffers.get(t.blob);
+      if(!b){b=await ctx.decodeAudioData(await t.blob.arrayBuffer());if(token!==this.generation)return false;}
+      bytes+=b.length*b.numberOfChannels*4;
+      if(bytes>128*1024*1024||b.duration+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
+      this.buffers.set(t.blob,b);
+    }
+    this.duration=Math.max(...tracks.map(t=>t.offset+(this.buffers.get(t.blob)?.duration??t.duration)));
+    this.position=Math.max(0,Math.min(this.duration,from));
+    if(this.position>=this.duration)this.position=0;
+    this.anchor=ctx.currentTime+.04;
+    try{
+      for(const t of tracks){
+        const buffer=this.buffers.get(t.blob)!;
+        const offset=Math.max(0,this.position-t.offset);
+        if(offset>=buffer.duration)continue;
+        const source=ctx.createBufferSource();source.buffer=buffer;
+        const gain=ctx.createGain();const left=ctx.createGain(),right=ctx.createGain();
+        const merger=ctx.createChannelMerger(2);
+        const nodes:AudioNode[]=[source,gain,left,right,merger];
+        source.connect(gain);
+        if(buffer.numberOfChannels===1){gain.connect(left);gain.connect(right);}
+        else{const split=ctx.createChannelSplitter(buffer.numberOfChannels);gain.connect(split);split.connect(left,0);split.connect(right,1);nodes.push(split);}
+        left.connect(merger,0,0);right.connect(merger,0,1);merger.connect(this.master);
+        this.voices.set(t.id,{source,gain,left,right,nodes});
+        source.start(this.anchor+Math.max(0,t.offset-this.position),offset);
+      }
+      this.running=true;this.update(tracks,true);return true;
+    }catch(error){this.pause();throw error;}
+  }
+  update(tracks:StudioTrack[],immediate=false){
+    const ctx=this.context;if(!ctx)return;
+    const solo=tracks.some(t=>t.solo&&!t.mute);
+    for(const t of tracks){
+      const v=this.voices.get(t.id);if(!v)continue;
+      const value=t.mute||(solo&&!t.solo)?0:10**(t.gainDb/20);
+      const set=(p:AudioParam,x:number)=>immediate?p.setValueAtTime(x,ctx.currentTime):p.setTargetAtTime(x,ctx.currentTime,.015);
+      set(v.gain.gain,value);set(v.left.gain,1-Math.max(0,t.pan));set(v.right.gain,1+Math.min(0,t.pan));
+    }
+  }
+  pause(){this.position=this.time;this.running=false;this.generation++;this.clear();}
+  stop(){this.pause();this.position=0;}
+  seek(seconds:number){this.pause();this.position=Math.max(0,seconds);}
+  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
+}

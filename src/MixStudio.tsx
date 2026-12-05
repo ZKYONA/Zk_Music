@@ -1,3 +1,4 @@
+import {StudioTransport} from "./StudioTransport";
 import type {MasterTarget} from "./audio/zk-next/mastering";
 import {loadProject,saveProject} from "./storage/projectStore";
 import {useEffect,useRef,useState} from "react";
@@ -6,6 +7,10 @@ import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next
 interface Props {takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
 export function MixStudio({takes,onSave,onClose}:Props){
   const [tracks,setTracks]=useState<StudioTrack[]>([]);
+  const [playhead,setPlayhead]=useState(0);
+  const [playing,setPlaying]=useState(false);
+  const [snap,setSnap]=useState(true);
+  const drag=useRef<{id:string;x:number;offset:number;width:number;span:number}|null>(null);
   const [master,setMaster]=useState<MasterTarget>("off");
   const [projectName,setProjectName]=useState("Mi proyecto");
   const [projectMessage,setProjectMessage]=useState("");
@@ -49,21 +54,34 @@ export function MixStudio({takes,onSave,onClose}:Props){
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
   const total=Math.max(1,...tracks.map(t=>t.offset+t.duration));
+  const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
-    <div className="panel-heading"><div><p className="eyebrow">05 · MEZCLA OFFLINE</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
+    <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
     <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas.</p>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
     {projectMessage&&<p role="status">{projectMessage}</p>}
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
       <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
+    <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying}/>
+    <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>
+    <label className="toggle-row"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/><span>Ajustar desplazamiento a 0,1 s</span></label>
     {tracks.map((t,i)=><article key={t.id} className="mix-track">
       <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
-      <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}><span style={{left:`${t.offset/total*100}%`,width:`${t.duration/total*100}%`,opacity:t.mute ? .25 : 1}}/></div>
+      <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}>
+        <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-t.duration)} aria-valuenow={t.offset} aria-disabled={busy||playing}
+          className="timeline-clip" style={{left:`${t.offset/timelineSpan*100}%`,width:`${t.duration/timelineSpan*100}%`,opacity:t.mute ? .25 : 1}}
+          onPointerDown={e=>{if(busy||playing)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:t.id,x:e.clientX,offset:t.offset,width:e.currentTarget.parentElement!.getBoundingClientRect().width,span:timelineSpan};}}
+          onPointerMove={e=>{const d=drag.current;if(!d||d.id!==t.id)return;const raw=d.offset+(e.clientX-d.x)/Math.max(1,d.width)*d.span;const value=snap?Math.round(raw*10)/10:Math.round(raw*100)/100;update(t.id,{offset:Math.max(0,Math.min(300-t.duration,value))});}}
+          onPointerUp={()=>{drag.current=null;setTracks(old=>[...old]);}} onPointerCancel={()=>{drag.current=null;setTracks(old=>[...old]);}}
+          onKeyDown={e=>{if(busy||playing||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();update(t.id,{offset:Math.max(0,Math.min(300-t.duration,Math.round((t.offset+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?1:.1))*100)/100))});}}>
+          <small>{t.name}</small>
+        </span><i className="timeline-playhead" style={{left:`${Math.min(100,playhead/timelineSpan*100)}%`}}/>
+      </div>
       <div className="controls-grid">
         <label className="control"><span><strong>Volumen</strong><output>{t.gainDb} dB</output></span><input type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={busy} onChange={e=>update(t.id,{gainDb:+e.target.value})}/></label>
         <label className="control"><span><strong>Panorámica</strong><output>{t.pan===0?"Centro":t.pan<0?`L ${Math.round(-t.pan*100)}`:`R ${Math.round(t.pan*100)}`}</output></span><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={busy} onChange={e=>update(t.id,{pan:+e.target.value})}/></label>
-        <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-t.duration)} step={.01} value={t.offset} disabled={busy} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-t.duration,+e.target.value||0))})}/></label>
+        <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-t.duration)} step={.01} value={t.offset} disabled={busy||playing} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-t.duration,+e.target.value||0))})}/></label>
       </div>
     </article>)}
     <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo y ajuste de sonoridad con techo de pico de muestra -1 dBFS. El objetivo puede no alcanzarse sin saturar. No es true peak ni IA.</small></label>
