@@ -17,7 +17,7 @@ Local-first music studio for recording, vocal processing, non-destructive editin
 ## Development (Node 22)
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm run check
 npm run build
@@ -49,3 +49,7 @@ The installation panel reports service-worker control and network status, provid
 ## Local portable distribution
 
 After a successful CI run, download the local studio artifact, extract all files and run `Iniciar ZK Music.cmd` on Windows (requires Node.js 22+, no npm install). Open `http://127.0.0.1:4173/`. On macOS/Linux run `node scripts/serve-studio.mjs`. Server binds only to loopback and serves enumerated build files with a restrictive CSP. All browser CI tests use this server. This is a portable web package, not a native executable or signed installer. Keep the same origin and back up .zkmix projects.
+
+## Windows x64 standalone portable package
+
+The Windows CI job downloads the tested web build, bundles the official Node 22.23.5 x64 runtime and its license, then runs the Chromium browser suite against that packaged runtime before publishing it. If the job succeeds, download the `zk-music-windows-x64-*` artifact and extract it. No separately installed Node.js is needed; a compatible browser is still required. This is not a native DAW executable or signed installer. The Linux/macOS portable package still requires Node.

@@ -14,3 +14,4 @@ playwright-report/
 test-results/
 dependency-audit.json
 portable/
+portable-windows/
