@@ -1,9 +1,13 @@
+import {loadProject,saveProject} from "./storage/projectStore";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
 interface Props {takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
 export function MixStudio({takes,onSave,onClose}:Props){
   const [tracks,setTracks]=useState<StudioTrack[]>([]);
+  const [projectName,setProjectName]=useState("Mi proyecto");
+  const [projectMessage,setProjectMessage]=useState("");
+  const [projectDirty,setProjectDirty]=useState(false);
   const [selected,setSelected]=useState("");
   const [preview,setPreview]=useState<RenderedMix|null>(null);
   const [url,setUrl]=useState("");
@@ -12,10 +16,17 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const [error,setError]=useState("");
   const lock=useRef(false);
   useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
-  function add(items:{name:string;blob:Blob;duration:number}[]){
-    setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({...t,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);
+  async function projectAction(save:boolean){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      if(save){await saveProject({version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks});setProjectDirty(false);setProjectMessage("Proyecto guardado localmente.");}
+      else{const p=await loadProject();if(!p){setProjectMessage("No hay un proyecto guardado.");return;}setTracks(p.tracks);setProjectName(p.name);setPreview(null);setDirty(true);setProjectDirty(false);setProjectMessage("Proyecto restaurado.");}
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
   }
-  function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);}
+  function add(items:{name:string;blob:Blob;duration:number}[]){
+    setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({...t,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
+  }
+  function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);setProjectDirty(true);}
   async function importFiles(files:FileList|null){
     if(!files||lock.current)return;lock.current=true;setBusy(true);setError("");
     try{
@@ -37,14 +48,16 @@ export function MixStudio({takes,onSave,onClose}:Props){
   }
   const total=Math.max(1,...tracks.map(t=>t.offset+t.duration));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
-    <div className="panel-heading"><div><p className="eyebrow">05 · MEZCLA OFFLINE</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar mezclador</button></div>
+    <div className="panel-heading"><div><p className="eyebrow">05 · MEZCLA OFFLINE</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
     <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas.</p>
+    <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
+    {projectMessage&&<p role="status">{projectMessage}</p>}
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
       <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
     {tracks.map((t,i)=><article key={t.id} className="mix-track">
-      <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);}}>×</button></div></div>
-      <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}><span style={{left:`${t.offset/total*100}%`,width:`${t.duration/total*100}%`,opacity:t.mute?.25:1}}/></div>
+      <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
+      <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}><span style={{left:`${t.offset/total*100}%`,width:`${t.duration/total*100}%`,opacity:t.mute ? .25 : 1}}/></div>
       <div className="controls-grid">
         <label className="control"><span><strong>Volumen</strong><output>{t.gainDb} dB</output></span><input type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={busy} onChange={e=>update(t.id,{gainDb:+e.target.value})}/></label>
         <label className="control"><span><strong>Panorámica</strong><output>{t.pan===0?"Centro":t.pan<0?`L ${Math.round(-t.pan*100)}`:`R ${Math.round(t.pan*100)}`}</output></span><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={busy} onChange={e=>update(t.id,{pan:+e.target.value})}/></label>

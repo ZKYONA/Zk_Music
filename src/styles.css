@@ -1012,3 +1012,4 @@ nav { display: grid; gap: 8px; }
 .mix-track-title button[aria-pressed=true]{border-color:#a78bfa;color:#c4b5fd}
 .mix-timeline{position:relative;height:24px;background:rgba(0,0,0,.22);border-radius:6px;overflow:hidden;margin:10px 0}.mix-timeline span{position:absolute;top:4px;bottom:4px;background:linear-gradient(90deg,#7c3aed,#a78bfa);border-radius:4px}
 .mix-track input[type=number]{max-width:100%;width:100%;color:inherit;background:transparent;border:1px solid rgba(167,139,250,.3);border-radius:6px;padding:6px}
+.mix-project-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:12px}.mix-project-bar .control{flex:1;min-width:150px}.mix-project-bar input{width:100%;min-width:0;padding:8px;color:inherit;border-radius:7px;background:transparent;border:1px solid rgba(167,139,250,.3)}

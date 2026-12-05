@@ -523,7 +523,7 @@ export default function App() {
     setTakes(current=>[take,...current]);const {url:_url,...stored}=take;
     try{await putStoredTake(stored);setStatus("Mezcla guardada localmente.");}
     catch{setStatus("Mezcla disponible en esta sesión; descarga antes de cerrar.");}
-    setMixOpen(false);
+    // Keep the arrangement open after exporting, so it can be saved as a project.
   }
 
   function deleteTake(id: string) {
@@ -587,7 +587,7 @@ export default function App() {
           <button className="nav-item active" aria-current="page">Estudio</button>
           <button className="nav-item" disabled>Instrumentos <small>pronto</small></button>
           <button className="nav-item" disabled>Master IA <small>pronto</small></button>
-          <button className="nav-item" disabled>Proyectos <small>pronto</small></button>
+          <button className="nav-item" disabled={recording || busy || !!editingTake} onClick={()=>setMixOpen(true)}>Proyectos <small>local</small></button>
         </nav>
 
         <section className="privacy-card">

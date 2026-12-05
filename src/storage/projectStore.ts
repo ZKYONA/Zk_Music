@@ -1,0 +1,37 @@
+import type {StudioTrack} from "../audio/zk-next/mixClient";
+export interface MixProject {version:1;name:string;updatedAt:number;tracks:StudioTrack[]}
+const DATABASE="zk-music-projects", STORE="drafts", KEY="current";
+function open():Promise<IDBDatabase>{
+  return new Promise((resolve,reject)=>{
+    if(!("indexedDB" in window)){reject(new Error("Almacenamiento no disponible."));return;}
+    const req=indexedDB.open(DATABASE,1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE);};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error??new Error("No se pudo abrir el proyecto."));
+    req.onblocked=()=>reject(new Error("Cierra otra pestaña de ZK Music e inténtalo de nuevo."));
+  });
+}
+function done(tx:IDBTransaction):Promise<void>{return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error("No se pudo guardar."));tx.onabort=()=>reject(tx.error??new Error("Transacción cancelada."));});}
+export function validateProject(value:unknown):MixProject{
+  if(!value||typeof value!=="object")throw new Error("Proyecto inválido.");
+  const p=value as MixProject;
+  if(p.version!==1||typeof p.name!=="string"||p.name.length>120||!Number.isFinite(p.updatedAt)||!Array.isArray(p.tracks)||p.tracks.length>8)throw new Error("Proyecto incompatible.");
+  let bytes=0;const ids=new Set<string>();
+  for(const t of p.tracks){
+    if(!t||typeof t.id!=="string"||ids.has(t.id)||typeof t.name!=="string"||!(t.blob instanceof Blob)||!Number.isFinite(t.duration)||t.duration<=0||t.duration>300||!Number.isFinite(t.offset)||t.offset<0||t.offset+t.duration>300.01||!Number.isFinite(t.gainDb)||t.gainDb< -36||t.gainDb>12||!Number.isFinite(t.pan)||Math.abs(t.pan)>1||typeof t.mute!=="boolean"||typeof t.solo!=="boolean")throw new Error("Pista de proyecto inválida.");
+    ids.add(t.id);bytes+=t.blob.size;
+  }
+  if(bytes>128*1024*1024)throw new Error("El proyecto supera 128 MiB.");
+  return p;
+}
+export async function saveProject(project:MixProject):Promise<void>{
+  validateProject(project);const db=await open();
+  try{const tx=db.transaction(STORE,"readwrite");const completion=done(tx);tx.objectStore(STORE).put(project,KEY);await completion;}
+  finally{db.close();}
+}
+export async function loadProject():Promise<MixProject|null>{
+  const db=await open();
+  try{const tx=db.transaction(STORE,"readonly");const completion=done(tx);
+    const read=new Promise<unknown>((resolve,reject)=>{const req=tx.objectStore(STORE).get(KEY);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+    const [value]=await Promise.all([read,completion]);return value===undefined?null:validateProject(value);
+  }finally{db.close();}
+}

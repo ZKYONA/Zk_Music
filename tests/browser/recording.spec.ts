@@ -62,8 +62,16 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await page.getByLabel("Importar pistas",{exact:true}).setInputFiles([{name:"voz.wav",mimeType:"audio/wav",buffer:b},{name:"beat.wav",mimeType:"audio/wav",buffer:b}]);
  await expect(page.getByText("1. voz.wav",{exact:true})).toBeVisible();
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
+ await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Proyecto prueba");
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
+ await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Guardar mezcla WAV",exact:true}).click();
  await expect(page.getByText("Mezcla guardada localmente.",{exact:true})).toBeVisible();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
  await page.reload();await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await expect(page.getByText("Proyecto restaurado.",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Proyecto prueba");
+ await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
 });

@@ -24,7 +24,7 @@ export async function renderStudioMix(tracks:StudioTrack[]):Promise<RenderedMix>
     function finish(error?:Error,result?:RenderedMix){clearTimeout(timeout);worker.terminate();if(error)reject(error);else resolve(result!);}
     worker.onmessage=event=>{const d=event.data;if(!d.ok){finish(new Error(d.error));return;}finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats,attenuationDb:d.attenuationDb});};
     worker.onerror=()=>finish(new Error("No se pudo renderizar la mezcla."));
-    try{worker.postMessage(entries,entries.flatMap(t=>t.take.channels.map(c=>c.buffer)));}
+    try{worker.postMessage(entries,entries.flatMap(t=>t.take.channels.map(c=>c.buffer as ArrayBuffer)));}
     catch(error){finish(error instanceof Error?error:new Error(String(error)));}
   });
 }
