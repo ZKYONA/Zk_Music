@@ -636,6 +636,55 @@ export default function App() {
               </div>
             </div>
 
+            <div className="record-command-deck">
+            <div className="transport recording-transport">
+              <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating || mixOpen}>
+                {micReady ? "Desactivar mic" : "Activar mic"}
+              </button>
+              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording || busy || mixOpen}>
+                ▶ Beat
+              </button>
+              <button
+                className="ghost-button"
+                onClick={stopBeat}
+                disabled={!beatName || busy}
+                aria-label="Detener beat"
+              >
+                ■
+              </button>
+
+              {!recording ? (
+                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake || mixOpen}>
+                  <span /> Grabar
+                </button>
+              ) : (
+                <button className="record-button recording" onClick={stopRecording} disabled={busy}>
+                  <span /> Detener
+                </button>
+              )}
+            </div>
+
+            <label className="control">
+              <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
+              <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
+                <option value="mix">Mezcla estéreo · voz + beat</option>
+                <option value="vocal">Voz procesada estéreo · sin beat</option>
+                <option value="dry">Entrada directa mono · sin efectos ZK</option>
+              </select>
+              <small>El beat sigue audible. Máximo 3 min por toma. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
+            </label>
+            <label className="toggle-row">
+              <input
+                type="checkbox"
+                checked={monitor}
+                disabled={mixOpen}
+                onChange={(event) => setMonitor(event.target.checked)}
+              />
+              <span>Monitorear mi voz</span>
+              <small>Usa audífonos para evitar feedback.</small>
+            </label>
+
+            </div>
             <label className="drop-zone">
               <input
                 type="file"
@@ -683,53 +732,11 @@ export default function App() {
                 {micReady&&!engineRef.current?.correctionAvailable()&&<small role="status">Corrección tonal no disponible en este navegador.</small>}
               </div>}
             </section>
-            <label className="control">
-              <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
-              <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
-                <option value="mix">Mezcla estéreo · voz + beat</option>
-                <option value="vocal">Voz procesada estéreo · sin beat</option>
-                <option value="dry">Entrada directa mono · sin efectos ZK</option>
-              </select>
-              <small>El beat sigue audible. Máximo 3 min por toma. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
-            </label>
-            <div className="transport">
-              <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating || mixOpen}>
-                {micReady ? "Desactivar mic" : "Activar mic"}
-              </button>
-              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording || busy || mixOpen}>
-                ▶ Beat
-              </button>
-              <button
-                className="ghost-button"
-                onClick={stopBeat}
-                disabled={!beatName || busy}
-                aria-label="Detener beat"
-              >
-                ■
-              </button>
+            {!mixOpen && <button className="ghost-button studio-launch" disabled={recording || busy || !!editingTake} onClick={openMixer}>Abrir mezclador multipista</button>}
+          </article>
 
-              {!recording ? (
-                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake || mixOpen}>
-                  <span /> Grabar
-                </button>
-              ) : (
-                <button className="record-button recording" onClick={stopRecording} disabled={busy}>
-                  <span /> Detener
-                </button>
-              )}
-            </div>
-
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={monitor}
-                disabled={mixOpen}
-                onChange={(event) => setMonitor(event.target.checked)}
-              />
-              <span>Monitorear mi voz</span>
-              <small>Usa audífonos para evitar feedback.</small>
-            </label>
-
+          <div className="record-side">
+            <article className="panel recording-library">
             <div className="studio-anchor" id="studio-takes"><TakeLibrary
               takes={takes}
               onRename={renameTake}
@@ -739,11 +746,8 @@ export default function App() {
               onDownloadWav={(take) => void downloadWavTake(take)}
               onDelete={deleteTake}
             /></div>
-            {editingTake && <TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> }
-            {!mixOpen && <button className="ghost-button studio-launch" disabled={recording || busy || !!editingTake} onClick={openMixer}>Abrir mezclador multipista</button>}
-          </article>
-
-          <article className="panel profile-panel studio-anchor" id="studio-performance">
+            </article>
+            <article className="panel profile-panel studio-anchor" id="studio-performance">
             <div className="panel-heading">
               <div>
                 <p className="eyebrow">MOTOR</p>
@@ -768,8 +772,10 @@ export default function App() {
                 </button>
               ))}
             </div>
-          </article>
+            </article>
+          </div>
         </section>
+        {editingTake && <div className="panel editor-workspace"><TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> </div>}
 
         {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio takes={takes} navigation={mixNavigation} onSave={saveMix} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
 

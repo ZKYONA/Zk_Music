@@ -1171,3 +1171,22 @@ nav { display: grid; gap: 8px; }
 .mix-track:focus{outline:2px solid #d0a0ff;outline-offset:2px}
 @media(max-width:520px){.mixer-desk{padding:8px}.desk-arrangement{padding:5px}.desk-ruler,.desk-lane{grid-template-columns:minmax(65px,82px) minmax(0,1fr);gap:4px}.desk-ruler>div small:nth-child(2n){display:none}.desk-channel-bank{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-fader-block{height:115px}.sakura-studio input.desk-fader{height:115px}}
 @media(prefers-reduced-motion:reduce){.desk-meter i{transition:none}}
+/* Recording actions stay near the top; the library and engine occupy a separate column. */
+.sakura-studio .hero-grid{align-items:start;grid-template-columns:minmax(0,1.7fr) minmax(270px,.9fr);gap:14px}
+.record-side{display:grid;gap:14px;min-width:0;align-content:start}
+.record-command-deck{display:grid;gap:10px;padding:10px 12px 12px;margin:0 0 12px;border-radius:12px;border:1px solid #57446d;background:linear-gradient(120deg,#29213e,#1a172b)}
+.sakura-studio .recording-transport{margin:0;justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.sakura-studio .recording-transport .record-button{margin-left:auto;min-height:48px;min-width:112px;border:1px solid #f49db0;border-radius:12px;background:linear-gradient(140deg,#e84b78,#b82a59);box-shadow:0 3px 16px #e34b6740}
+.sakura-studio .recording-transport .record-button.recording{background:linear-gradient(140deg,#bd2a49,#872a53)}
+.record-command-deck>.control{padding:8px 0 0;background:transparent;border:0}
+.record-command-deck .toggle-row{margin:0}
+.recording-library .take-library{margin:0;padding:0;border:0;background:transparent}
+.recording-library .take-list{grid-template-columns:minmax(0,1fr)}
+.recording-library .take-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.recording-library .take-actions{display:flex;flex-wrap:wrap;gap:5px}
+.recording-library audio{max-width:100%;width:100%}
+.recording-library .take-card input{max-width:100%;min-width:0}
+.sakura-studio .drop-zone{min-height:105px;margin:0 0 10px}
+.editor-workspace{margin:14px 0;min-width:0}
+@media(max-width:980px){.sakura-studio .hero-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.record-command-deck{padding:8px}.sakura-studio .recording-transport .record-button{margin-left:0;flex:1 1 110px}.sakura-studio .hero-grid{gap:12px}}

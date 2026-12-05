@@ -10,6 +10,8 @@ test("studio menu navigates real tools and produces actual UI screenshots",async
  await expect(page.getByRole("button",{name:"Mezclador 8 pistas · EQ y dinámica"})).toBeVisible();
  await expect(menu.getByRole("button",{name:"Grabación PCM",exact:true})).toHaveAttribute("aria-current","location");
  await mkdir("ui-preview",{recursive:true});
+ await expect(page.getByRole("button",{name:"Grabar",exact:true})).toBeInViewport();
+ await expect(page.locator(".recording-library")).toBeInViewport();
  await page.screenshot({path:"ui-preview/01-menu-desktop.png",animations:"disabled"});
  await menu.getByRole("button",{name:"Beat Lab MIDI",exact:true}).click();
  await expect(page.getByRole("button",{name:"Kick paso 1",exact:true})).toBeVisible();
