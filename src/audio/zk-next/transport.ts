@@ -24,7 +24,7 @@ export class MixTransport {
   private clear(){
     for(const v of this.voices.values()){
       try{v.source.stop();}catch{}
-      for(const n of v.nodes){n.disconnect();if(n instanceof AudioWorkletNode)n.port.close();}
+      for(const n of v.nodes){n.disconnect();if(typeof AudioWorkletNode!=="undefined"&&n instanceof AudioWorkletNode)n.port.close();}
     }
     this.voices.clear();
   }

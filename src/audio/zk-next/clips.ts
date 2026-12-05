@@ -36,3 +36,9 @@ export function applyClipFades(channels:Float32Array[],sampleRate:number,fadeIn=
  const points=fadeEnvelope(channels[0].length/sampleRate,fadeIn,fadeOut);
  for(const channel of channels)for(let i=0;i<channel.length;i++)channel[i]*=envelopeAt(points,i/sampleRate);
 }
+
+/** Shared export length, including silent tracks and one frame of rounding headroom. */
+export function exportTimelineFrames(seconds:number,sampleRate=48000):number{
+ if(!Number.isFinite(seconds)||seconds<=0||seconds>300+1e-9||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw new Error("Duración de exportación inválida.");
+ return Math.ceil(Math.min(300,seconds)*sampleRate)+1;
+}

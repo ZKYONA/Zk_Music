@@ -27,17 +27,18 @@ export function wav24(take: PcmTake): ArrayBuffer {
 export function wavBlob(take:PcmTake):Blob { return new Blob([wav24(take)],{type:'audio/wav'}); }
 export interface MixTrack { take:PcmTake; gainDb?:number; offsetFrames?:number; pan?:number }
 /** Offline stereo mix with optional peak attenuation, NOT a true-peak limiter. */
-export function mixTracks(tracks:MixTrack[], ceilingDb=-1):{take:PcmTake; peakBefore:number; attenuationDb:number} {
+export function mixTracks(tracks:MixTrack[], ceilingDb=-1, minimumFrames=0):{take:PcmTake; peakBefore:number; attenuationDb:number} {
   if (!tracks.length) throw new Error('Sin pistas');
   if (!Number.isFinite(ceilingDb) || ceilingDb > 0 || ceilingDb < -60) throw new Error('Techo inválido');
   const sr = tracks[0].take.sampleRate;
-  let length=0;
+  if(!Number.isSafeInteger(minimumFrames)||minimumFrames<0||minimumFrames>sr*300+1)throw new Error('Longitud de exportación inválida');
+  let length=minimumFrames;
   for(const t of tracks){
     const n=validatePcm(t.take), off=t.offsetFrames??0, gain=t.gainDb??0, pan=t.pan??0;
     if(t.take.sampleRate!==sr || !Number.isSafeInteger(off) || off<0 || !Number.isFinite(gain) || gain>24 || gain< -120 || !Number.isFinite(pan) || Math.abs(pan)>1) throw new Error('Pista incompatible');
     length=Math.max(length,off+n);
   }
-  if(length>sr*300 || length*8>128*1024*1024) throw new Error('Mezcla supera el límite de 5 minutos o 128 MiB');
+  if(length>sr*300+(minimumFrames>0?1:0) || length*8>128*1024*1024) throw new Error('Mezcla supera el límite de 5 minutos o 128 MiB');
   const channels=[new Float32Array(length),new Float32Array(length)];
   for(const t of tracks){
     const off=t.offsetFrames??0, g=10**((t.gainDb??0)/20),pan=t.pan??0;

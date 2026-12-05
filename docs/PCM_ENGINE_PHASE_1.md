@@ -51,3 +51,5 @@ EQ por pista: tres bandas de campana fijas (150 Hz, 1 kHz, 6 kHz, ±12 dB) y pas
 Organización de pistas: renombrar, duplicar y mover arriba/abajo con historial; la copia conserva recortes, EQ y audio, usa nuevo identificador y no hereda solo. Divisiones y duplicaciones respetan límites de ocho pistas y 128 MiB de archivos. Guardar copia crea otro proyecto con identificador nuevo, sin sobrescribir el original.
 
 Compresor por pista: detector de pico estéreo enlazado, umbral -60 a 0 dBFS, ratio 1–20, ataque 1–100 ms, liberación 20–500 ms y makeup 0–12 dB. Un módulo JS compartido entre AudioWorklet de preescucha y Worker de render. Sin lookahead ni garantía de limitación de picos; estado reiniciado al buscar. No se aplica a stems pre-EQ. Se conservan ajustes en proyectos y respaldos.
+
+Mezcla y stems comparten longitud de exportación a 48 kHz: se conserva la cola de silencio de pistas silenciadas o excluidas por solo. Un frame adicional cubre redondeo. Se rechaza audio cuya longitud decodificada excede la línea de tiempo calculada. Los proyectos completamente silenciados siguen mostrando un error en lugar de exportar un archivo vacío.

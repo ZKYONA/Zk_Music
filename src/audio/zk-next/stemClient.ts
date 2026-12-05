@@ -1,12 +1,12 @@
 import type {StudioTrack} from "./mixClient";
-import {clipRange} from "./clips";
+import {clipRange,exportTimelineFrames} from "./clips";
 export async function exportStem(track:StudioTrack,totalSeconds:number):Promise<Blob>{
  if(!Number.isFinite(totalSeconds)||totalSeconds<=0||totalSeconds>300.0001||track.blob.size>128*1024*1024)throw new Error("Proyecto demasiado grande.");
  const ctx=new OfflineAudioContext(2,1,48000),b=await ctx.decodeAudioData(await track.blob.arrayBuffer());
  if(b.length*b.numberOfChannels*4>128*1024*1024)throw new Error("Audio decodificado demasiado grande.");
  const range=clipRange(track,b.duration,b.sampleRate),offset=Math.round(track.offset*48000);
  // One shared extra frame accommodates rounding of independently resampled clips.
- const total=Math.ceil(totalSeconds*48000)+1;
+ const total=exportTimelineFrames(totalSeconds);
  if(offset+range.last-range.first>total)throw new Error("La duración del audio no coincide con el proyecto.");
  const channels=Array.from({length:Math.min(2,b.numberOfChannels)},(_,c)=>b.getChannelData(c).slice(range.first,range.last));
  const worker=new Worker(new URL("./stem.worker.ts",import.meta.url),{type:"module"});
