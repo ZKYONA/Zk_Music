@@ -161,7 +161,11 @@ export function MixStudio({takes,onSave,onClose}:Props){
         <label className="control"><span><strong>Recorte inicial</strong><output>{(t.trimStart??0).toFixed(2)} s</output></span><input aria-label={`Recorte inicial pista ${i+1}`} type="number" min={0} max={Math.max(0,(t.trimEnd??t.duration)-.01)} step={.01} value={t.trimStart??0} disabled={busy||playing} onChange={e=>update(t.id,{trimStart:Math.max(0,Math.min((t.trimEnd??t.duration)-.01,+e.target.value||0))})}/></label>
         <label className="control"><span><strong>Recorte final</strong><output>{(t.trimEnd??t.duration).toFixed(2)} s</output></span><input aria-label={`Recorte final pista ${i+1}`} type="number" min={Math.min(t.duration,(t.trimStart??0)+.01)} max={Math.min(t.duration,300-t.offset+(t.trimStart??0))} step={.01} value={t.trimEnd??t.duration} disabled={busy||playing} onChange={e=>update(t.id,{trimEnd:Math.max(Math.min(t.duration,(t.trimStart??0)+.01),Math.min(t.duration,300-t.offset+(t.trimStart??0),+e.target.value||0))})}/></label>
         <button className="ghost-button" disabled={busy||playing||tracks.length>=8||playhead<=t.offset+.01||playhead>=t.offset+clipLength(t)-.01} onClick={()=>splitTrack(t)}>Dividir en cursor</button>
-        <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{trimStart:undefined,trimEnd:undefined,offset:Math.min(t.offset,300-t.duration)})}>Restaurar clip</button>
+        <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{trimStart:undefined,trimEnd:undefined,fadeIn:undefined,fadeOut:undefined,offset:Math.min(t.offset,300-t.duration)})}>Restaurar clip</button>
+      </div>
+      <div className="clip-edit-row">
+        {(["fadeIn","fadeOut"] as const).map(key=><label className="control" key={key}><span><strong>{key==="fadeIn"?"Fundido entrada":"Fundido salida"}</strong><output>{(t[key]??0).toFixed(2)} s</output></span><input aria-label={`${key==="fadeIn"?"Fundido entrada":"Fundido salida"} pista ${i+1}`} type="number" min={0} max={5} step={.01} value={t[key]??0} disabled={busy||playing} onChange={e=>update(t.id,{[key]:Math.max(0,Math.min(5,+e.target.value||0))})}/></label>)}
+        <small>Los fundidos se ajustan al largo del clip si se superponen.</small>
       </div>
       <div className="controls-grid">
         <label className="control"><span><strong>Volumen</strong><output>{t.gainDb} dB</output></span><input type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={busy} onChange={e=>update(t.id,{gainDb:+e.target.value})}/></label>

@@ -1,4 +1,4 @@
-import {clipRange} from "./clips";
+import {clipRange,fadeEnvelope,envelopeAt} from "./clips";
 import type {StudioTrack} from "./mixClient";
 
 interface Voice { source:AudioBufferSourceNode; gain:GainNode; left:GainNode; right:GainNode; nodes:AudioNode[] }
@@ -62,15 +62,19 @@ export class MixTransport {
         const offset=Math.max(0,this.position-t.offset);
         if(offset>=range.length)continue;
         const source=ctx.createBufferSource();source.buffer=buffer;
-        const gain=ctx.createGain();const left=ctx.createGain(),right=ctx.createGain();
+        const gain=ctx.createGain(),fade=ctx.createGain();const left=ctx.createGain(),right=ctx.createGain();
         const merger=ctx.createChannelMerger(2);
-        const nodes:AudioNode[]=[source,gain,left,right,merger];
-        source.connect(gain);
+        const nodes:AudioNode[]=[source,fade,gain,left,right,merger];
+        source.connect(fade).connect(gain);
+        const startAt=this.anchor+Math.max(0,t.offset-this.position);
+        const envelope=fadeEnvelope(range.length,t.fadeIn,t.fadeOut);
+        fade.gain.setValueAtTime(envelopeAt(envelope,offset),startAt);
+        for(const point of envelope)if(point.time>offset)fade.gain.linearRampToValueAtTime(point.value,startAt+point.time-offset);
         if(buffer.numberOfChannels===1){gain.connect(left);gain.connect(right);}
         else{const split=ctx.createChannelSplitter(buffer.numberOfChannels);gain.connect(split);split.connect(left,0);split.connect(right,1);nodes.push(split);}
         left.connect(merger,0,0);right.connect(merger,0,1);merger.connect(this.master);
         this.voices.set(t.id,{source,gain,left,right,nodes});
-        source.start(this.anchor+Math.max(0,t.offset-this.position),range.first/buffer.sampleRate+offset,range.length-offset);
+        source.start(startAt,range.first/buffer.sampleRate+offset,range.length-offset);
       }
       this.running=true;this.update(tracks,true);return true;
     }catch(error){this.pause();throw error;}
