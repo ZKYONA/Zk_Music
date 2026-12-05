@@ -52,3 +52,18 @@ test("edits a recording and preserves the original",async({page})=>{
  await page.reload();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(2);
 });
+
+test("renders two imported tracks into a persisted WAV mix",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ const frames=24000,b=Buffer.alloc(44+frames*2);
+ b.write("RIFF");b.writeUInt32LE(b.length-8,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(48000,24);b.writeUInt32LE(96000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(frames*2,40);
+ for(let i=0;i<frames;i++)b.writeInt16LE(Math.round(5000*Math.sin(2*Math.PI*220*i/48000)),44+i*2);
+ await page.getByLabel("Importar pistas",{exact:true}).setInputFiles([{name:"voz.wav",mimeType:"audio/wav",buffer:b},{name:"beat.wav",mimeType:"audio/wav",buffer:b}]);
+ await expect(page.getByText("1. voz.wav",{exact:true})).toBeVisible();
+ await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Guardar mezcla WAV",exact:true}).click();
+ await expect(page.getByText("Mezcla guardada localmente.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
+ await page.reload();await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
+});

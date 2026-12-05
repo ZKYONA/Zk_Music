@@ -25,7 +25,7 @@ export function wav24(take: PcmTake): ArrayBuffer {
   return buf;
 }
 export function wavBlob(take:PcmTake):Blob { return new Blob([wav24(take)],{type:'audio/wav'}); }
-export interface MixTrack { take:PcmTake; gainDb?:number; offsetFrames?:number }
+export interface MixTrack { take:PcmTake; gainDb?:number; offsetFrames?:number; pan?:number }
 /** Offline stereo mix with optional peak attenuation, NOT a true-peak limiter. */
 export function mixTracks(tracks:MixTrack[], ceilingDb=-1):{take:PcmTake; peakBefore:number; attenuationDb:number} {
   if (!tracks.length) throw new Error('Sin pistas');
@@ -33,15 +33,15 @@ export function mixTracks(tracks:MixTrack[], ceilingDb=-1):{take:PcmTake; peakBe
   const sr = tracks[0].take.sampleRate;
   let length=0;
   for(const t of tracks){
-    const n=validatePcm(t.take), off=t.offsetFrames??0, gain=t.gainDb??0;
-    if(t.take.sampleRate!==sr || !Number.isSafeInteger(off) || off<0 || !Number.isFinite(gain) || gain>24 || gain< -120) throw new Error('Pista incompatible');
+    const n=validatePcm(t.take), off=t.offsetFrames??0, gain=t.gainDb??0, pan=t.pan??0;
+    if(t.take.sampleRate!==sr || !Number.isSafeInteger(off) || off<0 || !Number.isFinite(gain) || gain>24 || gain< -120 || !Number.isFinite(pan) || Math.abs(pan)>1) throw new Error('Pista incompatible');
     length=Math.max(length,off+n);
   }
-  if(length>sr*600) throw new Error('Mezcla supera el límite de 10 minutos');
+  if(length>sr*300 || length*8>128*1024*1024) throw new Error('Mezcla supera el límite de 5 minutos o 128 MiB');
   const channels=[new Float32Array(length),new Float32Array(length)];
   for(const t of tracks){
-    const off=t.offsetFrames??0, g=10**((t.gainDb??0)/20);
-    for(let c=0;c<2;c++) {const src=t.take.channels[c]??t.take.channels[0]; for(let i=0;i<src.length;i++) if(Number.isFinite(src[i])) channels[c][off+i]+=src[i]*g;}
+    const off=t.offsetFrames??0, g=10**((t.gainDb??0)/20),pan=t.pan??0;
+    for(let c=0;c<2;c++) {const src=t.take.channels[c]??t.take.channels[0];const balance=c===0?1-Math.max(0,pan):1+Math.min(0,pan); for(let i=0;i<src.length;i++) if(Number.isFinite(src[i])) channels[c][off+i]+=src[i]*g*balance;}
   }
   let peak=0; for(const ch of channels) for(const x of ch) { if(!Number.isFinite(x)) throw new Error('Desbordamiento de mezcla'); peak=Math.max(peak,Math.abs(x)); }
   const ceiling=10**(ceilingDb/20), scale=peak>ceiling?ceiling/peak:1;

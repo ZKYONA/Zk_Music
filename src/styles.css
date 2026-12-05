@@ -1005,3 +1005,10 @@ nav { display: grid; gap: 8px; }
 .editor-preview {display:grid;gap:8px;margin-top:12px}
 .editor-preview audio {width:100%}
 .correction-controls{margin:12px 0;padding:12px;border:1px solid rgba(167,139,250,.22);border-radius:12px}.correction-controls .controls-grid{margin-top:10px}
+.mix-studio{margin-top:1rem;min-width:0}.mix-studio .panel-heading{flex-wrap:wrap}
+.mix-add{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0}.mix-add .control{flex:1;min-width:130px}.mix-add input[type=file]{max-width:100%}
+.mix-track{padding:12px;border:1px solid rgba(167,139,250,.2);border-radius:12px;margin:10px 0;min-width:0}
+.mix-track-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.mix-track-title strong{overflow-wrap:anywhere}.mix-track-title>div{display:flex;gap:4px}
+.mix-track-title button[aria-pressed=true]{border-color:#a78bfa;color:#c4b5fd}
+.mix-timeline{position:relative;height:24px;background:rgba(0,0,0,.22);border-radius:6px;overflow:hidden;margin:10px 0}.mix-timeline span{position:absolute;top:4px;bottom:4px;background:linear-gradient(90deg,#7c3aed,#a78bfa);border-radius:4px}
+.mix-track input[type=number]{max-width:100%;width:100%;color:inherit;background:transparent;border:1px solid rgba(167,139,250,.3);border-radius:6px;padding:6px}

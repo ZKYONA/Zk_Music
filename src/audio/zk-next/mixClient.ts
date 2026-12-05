@@ -1,0 +1,30 @@
+import type {MixTrack} from "./pcm";
+import type {EditedAudio} from "./editClient";
+export interface StudioTrack {id:string;name:string;blob:Blob;gainDb:number;pan:number;offset:number;mute:boolean;solo:boolean;duration:number}
+export interface RenderedMix extends EditedAudio {attenuationDb:number}
+export async function renderStudioMix(tracks:StudioTrack[]):Promise<RenderedMix>{
+  const solo=tracks.some(t=>t.solo&&!t.mute);
+  const active=tracks.filter(t=>!t.mute&&(!solo||t.solo));
+  if(!active.length)throw new Error("No hay pistas audibles.");
+  if(active.length>8||active.reduce((sum,t)=>sum+t.blob.size,0)>128*1024*1024)throw new Error("Demasiados archivos para mezclar.");
+  const context=new OfflineAudioContext(2,1,48000);
+  const entries:MixTrack[]=[];let bytes=0;
+  for(const t of active){
+    if(!Number.isFinite(t.offset)||t.offset<0||t.offset>300)throw new Error("Desplazamiento inválido.");
+    const b=await context.decodeAudioData(await t.blob.arrayBuffer());
+    const n=Math.min(2,b.numberOfChannels);
+    bytes+=b.length*n*4;
+    if(bytes>128*1024*1024||b.duration+t.offset>300)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
+    const channels=Array.from({length:n},(_,i)=>new Float32Array(b.getChannelData(i)));
+    entries.push({take:{sampleRate:b.sampleRate,channels},gainDb:t.gainDb,pan:t.pan,offsetFrames:Math.round(t.offset*b.sampleRate)});
+  }
+  const worker=new Worker(new URL("./mix.worker.ts",import.meta.url),{type:"module"});
+  return new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>finish(new Error("Tiempo de mezcla excedido.")),60000);
+    function finish(error?:Error,result?:RenderedMix){clearTimeout(timeout);worker.terminate();if(error)reject(error);else resolve(result!);}
+    worker.onmessage=event=>{const d=event.data;if(!d.ok){finish(new Error(d.error));return;}finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats,attenuationDb:d.attenuationDb});};
+    worker.onerror=()=>finish(new Error("No se pudo renderizar la mezcla."));
+    try{worker.postMessage(entries,entries.flatMap(t=>t.take.channels.map(c=>c.buffer)));}
+    catch(error){finish(error instanceof Error?error:new Error(String(error)));}
+  });
+}

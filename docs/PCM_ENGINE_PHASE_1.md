@@ -11,3 +11,5 @@ Pruebas de integración: `npm run build`, `npx playwright install chromium`, `np
 
 ## Editor y corrección tonal experimental
 Editor no destructivo: recorte, fades, ganancia, normalización por pico, preview y guardado de copia WAV. Procesamiento en Worker. La corrección tonal usa YIN, objetivo de escala, ratio ajustado y línea de retardo de dos ventanas en AudioWorklet; no conserva formantes y puede introducir artefactos/latencia. Desactivada por defecto. Si dejan de llegar estimaciones, el ratio vuelve a 1. La captura directa evita estos efectos. Se requieren pruebas perceptuales antes de declararla profesional.
+
+Mezcla offline: hasta 8 tomas o archivos, ganancia, balance estéreo, desplazamiento, mute y solo, preview y copia WAV a 48 kHz. El arreglo de pistas no se guarda todavía como proyecto; se conserva únicamente la mezcla exportada. No incluye alineación automática ni reproducción multipista en vivo.

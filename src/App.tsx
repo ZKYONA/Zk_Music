@@ -1,3 +1,5 @@
+import {MixStudio} from "./MixStudio";
+import type {RenderedMix} from "./audio/zk-next/mixClient";
 import {DEFAULT_CORRECTION,type CorrectionSettings} from "./audio/zk-next/correction";
 import { TakeEditor } from "./TakeEditor";
 import type { EditedAudio } from "./audio/zk-next/editClient";
@@ -120,6 +122,7 @@ export default function App() {
   const [calibrating, setCalibrating] = useState(false);
   const [takes, setTakes] = useState<RecordedTake[]>([]);
   const [editingId,setEditingId] = useState<string|null>(null);
+  const [mixOpen,setMixOpen]=useState(false);
   const editingTake = takes.find(take=>take.id===editingId);
   const takeUrlsRef = useRef(new Set<string>());
   const renameTimersRef = useRef(new Map<string, number>());
@@ -514,6 +517,15 @@ export default function App() {
     setEditingId(null);
   }
 
+  async function saveMix(result:RenderedMix) {
+    const url=URL.createObjectURL(result.blob);takeUrlsRef.current.add(url);
+    const take:RecordedTake={id:crypto.randomUUID(),name:"Mezcla "+new Date().toLocaleTimeString("es-CL"),url,type:result.blob.type,createdAt:Date.now(),duration:result.analysis.duration,peaks:result.analysis.peaks,blob:result.blob};
+    setTakes(current=>[take,...current]);const {url:_url,...stored}=take;
+    try{await putStoredTake(stored);setStatus("Mezcla guardada localmente.");}
+    catch{setStatus("Mezcla disponible en esta sesión; descarga antes de cerrar.");}
+    setMixOpen(false);
+  }
+
   function deleteTake(id: string) {
     if(editingId===id)setEditingId(null);
     const timer = renameTimersRef.current.get(id);
@@ -699,7 +711,7 @@ export default function App() {
               </button>
 
               {!recording ? (
-                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake}>
+                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake || mixOpen}>
                   <span /> Grabar
                 </button>
               ) : (
@@ -723,12 +735,14 @@ export default function App() {
               takes={takes}
               onRename={renameTake}
               onEdit={id=>setEditingId(id)}
-              editDisabled={recording || busy}
+              editDisabled={recording || busy || mixOpen}
               onDownload={downloadTake}
               onDownloadWav={(take) => void downloadWavTake(take)}
               onDelete={deleteTake}
             />
             {editingTake && <TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> }
+            {!mixOpen && <button className="ghost-button" disabled={recording || busy || !!editingTake} onClick={()=>setMixOpen(true)}>Abrir mezclador multipista</button>}
+            {mixOpen && <MixStudio takes={takes} onSave={saveMix} onClose={()=>setMixOpen(false)}/>}
           </article>
 
           <article className="panel profile-panel">

@@ -1,0 +1,58 @@
+import {useEffect,useRef,useState} from "react";
+import type {RecordedTake} from "./TakeLibrary";
+import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
+interface Props {takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
+export function MixStudio({takes,onSave,onClose}:Props){
+  const [tracks,setTracks]=useState<StudioTrack[]>([]);
+  const [selected,setSelected]=useState("");
+  const [preview,setPreview]=useState<RenderedMix|null>(null);
+  const [url,setUrl]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [dirty,setDirty]=useState(true);
+  const [error,setError]=useState("");
+  const lock=useRef(false);
+  useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
+  function add(items:{name:string;blob:Blob;duration:number}[]){
+    setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({...t,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);
+  }
+  function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);}
+  async function importFiles(files:FileList|null){
+    if(!files||lock.current)return;lock.current=true;setBusy(true);setError("");
+    try{
+      const items=[];let bytes=tracks.reduce((s,t)=>s+t.blob.size,0);
+      for(const file of Array.from(files).slice(0,Math.max(0,8-tracks.length))){
+        bytes+=file.size;if(bytes>128*1024*1024)throw new Error("Límite de archivos: 128 MiB.");
+        const b=await new OfflineAudioContext(1,1,48000).decodeAudioData(await file.arrayBuffer());
+        if(b.duration>300)throw new Error("Cada pista debe durar menos de 5 minutos.");
+        items.push({name:file.name,blob:file,duration:b.duration});
+      }
+      add(items);
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo importar.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function render(save:boolean){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");
+    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks);setPreview(result);setDirty(false);if(save)await onSave(result);}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
+  }
+  const total=Math.max(1,...tracks.map(t=>t.offset+t.duration));
+  return <section className="panel mix-studio" aria-label="Mezclador multipista">
+    <div className="panel-heading"><div><p className="eyebrow">05 · MEZCLA OFFLINE</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar mezclador</button></div>
+    <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas.</p>
+    <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
+      <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
+    {tracks.map((t,i)=><article key={t.id} className="mix-track">
+      <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);}}>×</button></div></div>
+      <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}><span style={{left:`${t.offset/total*100}%`,width:`${t.duration/total*100}%`,opacity:t.mute?.25:1}}/></div>
+      <div className="controls-grid">
+        <label className="control"><span><strong>Volumen</strong><output>{t.gainDb} dB</output></span><input type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={busy} onChange={e=>update(t.id,{gainDb:+e.target.value})}/></label>
+        <label className="control"><span><strong>Panorámica</strong><output>{t.pan===0?"Centro":t.pan<0?`L ${Math.round(-t.pan*100)}`:`R ${Math.round(t.pan*100)}`}</output></span><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={busy} onChange={e=>update(t.id,{pan:+e.target.value})}/></label>
+        <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-t.duration)} step={.01} value={t.offset} disabled={busy} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-t.duration,+e.target.value||0))})}/></label>
+      </div>
+    </article>)}
+    <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button></div>
+    {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
+}
