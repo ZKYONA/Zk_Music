@@ -12,6 +12,7 @@ A green build is necessary, not sufficient for professional audio release.
 - Sequencer and timeline
 - Offline startup and worker assets
 - Compact viewport smoke test
+- Firefox and WebKit synthetic beat, offline render, WAV download and project restoration (no physical microphone test)
 - Publish the built artifact only after all checks pass
 
 ## Manual release gate (not completed by CI)

@@ -11,7 +11,7 @@ permissions:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -36,6 +36,12 @@ jobs:
 
       - name: Browser recording smoke tests
         run: npm run test:browser
+
+      - name: Install Firefox and WebKit for compatibility tests
+        run: npx playwright install --with-deps firefox webkit
+
+      - name: Cross-engine studio smoke tests
+        run: npm run test:compat
 
       - name: Upload browser failure diagnostics
         if: failure()

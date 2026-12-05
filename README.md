@@ -21,8 +21,9 @@ npm install
 npm run dev
 npm run check
 npm run build
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm run test:browser
+npm run test:compat
 ```
 
 Use localhost or HTTPS for microphone capture and AudioWorklets. Browser tests use a simulated microphone. The production build is in dist/.
