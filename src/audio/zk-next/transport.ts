@@ -1,3 +1,4 @@
+import compressorUrl from "./track-compressor.worklet.js?url&no-inline";
 import {eqCoefficients} from "./trackEq";
 import {clipRange,fadeEnvelope,envelopeAt} from "./clips";
 import type {StudioTrack} from "./mixClient";
@@ -9,6 +10,7 @@ export class MixTransport {
   private master:GainNode|null=null;
   private voices=new Map<string,Voice>();
   private buffers=new Map<Blob,AudioBuffer>();
+  private compressorModule:Promise<void>|null=null;
   private generation=0;
   private anchor=0;
   private position=0;
@@ -22,7 +24,7 @@ export class MixTransport {
   private clear(){
     for(const v of this.voices.values()){
       try{v.source.stop();}catch{}
-      for(const n of v.nodes)n.disconnect();
+      for(const n of v.nodes){n.disconnect();if(n instanceof AudioWorkletNode)n.port.close();}
     }
     this.voices.clear();
   }
@@ -42,6 +44,10 @@ export class MixTransport {
     }
     await ctx.resume();
     if(token!==this.generation)return false;
+    if(tracks.some(t=>t.compressor)){
+      this.compressorModule??=ctx.audioWorklet.addModule(compressorUrl).catch(e=>{this.compressorModule=null;throw e;});
+      await this.compressorModule;if(token!==this.generation)return false;
+    }
     const wanted=new Set(tracks.map(t=>t.blob));
     for(const b of this.buffers.keys())if(!wanted.has(b))this.buffers.delete(b);
     let bytes=0;
@@ -69,6 +75,7 @@ export class MixTransport {
         source.connect(fade);
         let tail:AudioNode=fade;
         for(const {a,b} of eqCoefficients(t.eq,ctx.sampleRate)){const filter=ctx.createIIRFilter(b,a);tail.connect(filter);tail=filter;nodes.push(filter);}
+        if(t.compressor){const count=Math.min(2,buffer.numberOfChannels);const dynamics=new AudioWorkletNode(ctx,"zk-track-compressor",{numberOfInputs:1,numberOfOutputs:1,channelCount:count,channelCountMode:"explicit",channelInterpretation:"discrete",outputChannelCount:[count],processorOptions:t.compressor});tail.connect(dynamics);tail=dynamics;nodes.push(dynamics);}
         tail.connect(gain);
         const startAt=this.anchor+Math.max(0,t.offset-this.position);
         const envelope=fadeEnvelope(range.length,t.fadeIn,t.fadeOut);
@@ -96,5 +103,5 @@ export class MixTransport {
   pause(){this.position=this.time;this.running=false;this.generation++;this.clear();}
   stop(){this.pause();this.position=0;}
   seek(seconds:number){this.pause();this.position=Math.max(0,seconds);}
-  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
+  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;this.compressorModule=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
 }
