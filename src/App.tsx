@@ -1,3 +1,10 @@
+import {StudioMenu,type StudioPage} from "./StudioMenu";
+import {InstallStudio} from "./InstallStudio";
+import {MixStudio} from "./MixStudio";
+import type {RenderedMix} from "./audio/zk-next/mixClient";
+import {DEFAULT_CORRECTION,type CorrectionSettings} from "./audio/zk-next/correction";
+import { TakeEditor } from "./TakeEditor";
+import type { EditedAudio } from "./audio/zk-next/editClient";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RecordingControls } from "./RecordingControls";
 import { PitchMonitor } from "./PitchMonitor";
@@ -13,6 +20,7 @@ import {
 import {
   AudioEngine,
   type AmbienceSettings,
+  type CaptureMode,
   type PitchReading,
   type VocalFxSettings,
 } from "./audio/AudioEngine";
@@ -78,6 +86,9 @@ export default function App() {
 
   if (!engineRef.current) {
     engineRef.current = new AudioEngine(initialProfile);
+    engineRef.current.setVoiceCharacter(savedPreferences.voiceCharacter ?? "natural");
+    void engineRef.current.setEnhancementMode(savedPreferences.enhancement ?? "flagship");
+    void engineRef.current.setInputDevice(savedPreferences.inputDeviceId ?? "");
   }
 
   const [profile, setProfile] = useState<PerformanceProfile>(
@@ -105,11 +116,24 @@ export default function App() {
   const [metronome, setMetronome] = useState(savedPreferences.metronome ?? false);
   const [bpm, setBpm] = useState(savedPreferences.bpm ?? 120);
   const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [captureMode, setCaptureMode] = useState<CaptureMode>("mix");
+  const recordingLock = useRef(false);
+  const stopLock = useRef(false);
   const [monitor, setMonitor] = useState(savedPreferences.monitor ?? false);
   const [calibrating, setCalibrating] = useState(false);
   const [takes, setTakes] = useState<RecordedTake[]>([]);
+  const [editingId,setEditingId] = useState<string|null>(null);
+  const [mixOpen,setMixOpen]=useState(false);
+  const [activePage,setActivePage]=useState<StudioPage>("record");
+  const [mixNavigation,setMixNavigation]=useState<{page:"mix"|"beat"|"projects";request:number}>({page:"mix",request:0});
+  const navigationSequence=useRef(0);
+  const mixRegion=useRef<HTMLDivElement|null>(null);
+  const recordRegion=useRef<HTMLElement|null>(null);
+  const editingTake = takes.find(take=>take.id===editingId);
   const takeUrlsRef = useRef(new Set<string>());
   const renameTimersRef = useRef(new Map<string, number>());
+  const deletingTakesRef=useRef(new Set<string>());
   const lastPitchUpdateRef = useRef(0);
   const [level, setLevel] = useState(0);
   const [peak, setPeak] = useState(0);
@@ -119,8 +143,12 @@ export default function App() {
   const [tuning, setTuning] = useState<TuningSettings>(
     savedPreferences.tuning ?? DEFAULT_TUNING,
   );
+  const [correction,setCorrection]=useState<CorrectionSettings>(DEFAULT_CORRECTION);
   const [status, setStatus] = useState("Listo para crear.");
   const [error, setError] = useState("");
+
+  useEffect(()=>{engineRef.current?.setCorrection(correction,tuning);},[correction,tuning]);
+  useEffect(()=>{if(mixOpen&&mixNavigation.page==="mix")mixRegion.current?.scrollIntoView({block:"start",behavior:"instant"});},[mixOpen,mixNavigation]);
 
   useEffect(() => {
     engineRef.current?.setProfile(profile);
@@ -175,15 +203,17 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       try {
         const stored = await listStoredTakes();
+        if (cancelled) return;
         const restored = stored.map((take) => {
           const url = URL.createObjectURL(take.blob);
           takeUrlsRef.current.add(url);
           return { ...take, url };
         });
-        setTakes(restored);
+        setTakes(current => [...current, ...restored.filter(take => !current.some(item => item.id === take.id))]);
         if (restored.length > 0) {
           setStatus(`${restored.length} toma${restored.length === 1 ? "" : "s"} restaurada${restored.length === 1 ? "" : "s"} localmente.`);
         }
@@ -191,6 +221,7 @@ export default function App() {
         // IndexedDB may be unavailable in restricted/private browser modes.
       }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -209,8 +240,13 @@ export default function App() {
 
   useEffect(() => {
     let frame = 0;
+    let lastMeter = 0;
     const tick = (timestamp: number) => {
+      frame = requestAnimationFrame(tick);
+      if (timestamp - lastMeter < 50) return;
+      lastMeter = timestamp;
       const metrics = engineRef.current?.getInputMetrics();
+      setMicReady(engineRef.current?.hasLiveMicrophone() ?? false);
       setLevel(metrics?.level ?? 0);
       setPeak(metrics?.peak ?? 0);
       setClipping(metrics?.clipping ?? false);
@@ -220,7 +256,6 @@ export default function App() {
         lastPitchUpdateRef.current = timestamp;
       }
 
-      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -279,16 +314,16 @@ export default function App() {
         inputDeviceId &&
         nextDevices.find((device) => device.deviceId === inputDeviceId);
 
-      if (savedDevice) {
-        await engineRef.current?.setInputDevice(savedDevice.deviceId);
-        return;
-      }
+      if (savedDevice) return;
 
       if (nextDevices.length > 0) {
         const preferred =
           nextDevices.find((device) => device.deviceId === "default") ??
           nextDevices[0];
-        setInputDeviceId(preferred.deviceId);
+        if (!recordingLock.current) {
+          await engineRef.current?.setInputDevice(preferred.deviceId);
+          setInputDeviceId(preferred.deviceId);
+        }
       }
     } catch {
       setInputDevices([]);
@@ -307,9 +342,24 @@ export default function App() {
     }
   }
 
+  function navigate(page:StudioPage){
+    if(page==="mix"||page==="beat"||page==="projects"){
+      if(recording||busy||editingTake)return;
+      engineRef.current?.stopBeat();engineRef.current?.setMonitor(false);setMonitor(false);
+      setActivePage(page);setMixNavigation({page,request:++navigationSequence.current});setMixOpen(true);
+      return;
+    }
+    setActivePage(page);
+    const ids:Record<string,string>={record:"studio-record",takes:"studio-takes",voice:"studio-voice",performance:"studio-performance"};
+    document.getElementById(ids[page])?.scrollIntoView({block:"start",behavior:"instant"});
+  }
+  function openMixer(){navigate("mix");}
   async function enableMic() {
     setError("");
     try {
+      if(engineRef.current?.hasLiveMicrophone()){
+        engineRef.current.disableMicrophone();setMicReady(false);setMonitor(false);setStatus("Micrófono desconectado.");return;
+      }
       await engineRef.current?.enableMicrophone();
       setMicReady(true);
       await refreshInputDevices();
@@ -350,60 +400,51 @@ export default function App() {
   }
 
   async function startRecording() {
+    if (recordingLock.current || calibrating) return;
+    recordingLock.current = true;
+    setBusy(true);
     setError("");
     try {
-      await engineRef.current?.startTake(true);
+      const session = await engineRef.current!.startTake(true, captureMode);
       setMicReady(true);
       setRecording(true);
-      setStatus(beatName ? "Grabando voz + beat localmente…" : "Grabando voz localmente…");
+      setBusy(false);
+      setStatus(captureMode === "mix" ? "Grabando mezcla en WAV…" : captureMode === "dry" ? "Grabando entrada directa en WAV…" : "Grabando voz procesada en WAV…");
+      const {blob, analysis, interrupted} = await session.result;
+      setRecording(false);
+      setBusy(true);
+      const url = URL.createObjectURL(blob);
+      takeUrlsRef.current.add(url);
+      const take: RecordedTake = {
+        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : "Directa"}${interrupted?" · Parcial":""}`, url,
+        type: blob.type, createdAt: Date.now(), duration: analysis.duration,
+        peaks: analysis.peaks, blob,
+      };
+      setTakes(current => [take, ...current]);
+      const { url: _url, ...storedTake } = take;
+      try {
+        await putStoredTake(storedTake);
+        setStatus(interrupted?"Toma parcial WAV guardada localmente. "+interrupted:"Toma WAV de 24 bits guardada localmente.");
+      } catch {
+        setStatus("Toma disponible en esta sesión; descarga el archivo antes de cerrar.");
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo iniciar la grabación.");
+      setError(reason instanceof Error ? reason.message : "No se pudo completar la grabación.");
+    } finally {
+      setRecording(false);
+      setBusy(false);
+      recordingLock.current = false;
+      stopLock.current = false;
     }
   }
 
   async function stopRecording() {
-    setError("");
-    try {
-      const blob = await engineRef.current!.stopTake();
-      const analysis = await engineRef.current!.analyzeTake(blob);
-      const url = URL.createObjectURL(blob);
-      takeUrlsRef.current.add(url);
-
-      const createdAt = Date.now();
-      const take: RecordedTake = {
-        id: crypto.randomUUID(),
-        name: `Toma ${takes.length + 1}`,
-        url,
-        type: blob.type || "audio/webm",
-        createdAt,
-        duration: analysis.duration,
-        peaks: analysis.peaks,
-        blob,
-      };
-
-      setTakes((current) => [take, ...current]);
-
-      const storedTake: StoredTake = {
-        id: take.id,
-        name: take.name,
-        type: take.type,
-        createdAt: take.createdAt,
-        duration: take.duration,
-        peaks: take.peaks,
-        blob: take.blob,
-      };
-
-      try {
-        await putStoredTake(storedTake);
-        setStatus("Toma guardada localmente.");
-      } catch {
-        setStatus("Toma guardada en esta sesión; el navegador no permitió persistirla.");
-      }
-
-      setRecording(false);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo cerrar la toma.");
-    }
+    if (stopLock.current || !recordingLock.current) return;
+    stopLock.current = true;
+    setBusy(true);
+    try { await engineRef.current!.stopTake(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo cerrar la toma."); }
+    finally { stopLock.current = false; }
   }
 
   async function selectEnhancement(mode: VoiceEnhancementMode) {
@@ -457,56 +498,56 @@ export default function App() {
   }
 
   function renameTake(id: string, name: string) {
-    setTakes((current) => {
-      const next = current.map((take) => (take.id === id ? { ...take, name } : take));
-      const target = next.find((take) => take.id === id);
-
-      const existingTimer = renameTimersRef.current.get(id);
-      if (existingTimer !== undefined) {
-        window.clearTimeout(existingTimer);
-      }
-
-      if (target) {
-        const timer = window.setTimeout(() => {
-          renameTimersRef.current.delete(id);
-          void putStoredTake({
-            id: target.id,
-            name: target.name,
-            type: target.type,
-            createdAt: target.createdAt,
-            duration: target.duration,
-            peaks: target.peaks,
-            blob: target.blob,
-          }).catch(() => {
-            // Keep the in-memory rename even if persistence is unavailable.
-          });
-        }, 450);
-
-        renameTimersRef.current.set(id, timer);
-      }
-
-      return next;
-    });
+    if(deletingTakesRef.current.has(id))return;
+    const target=takes.find(t=>t.id===id);if(!target)return;
+    const next={...target,name:name.slice(0,180)};
+    setTakes(current=>current.map(t=>t.id===id?{...t,name:next.name}:t));
+    const previous=renameTimersRef.current.get(id);if(previous!==undefined)window.clearTimeout(previous);
+    const timer=window.setTimeout(()=>{
+      renameTimersRef.current.delete(id);
+      if(deletingTakesRef.current.has(id))return;
+      const {url:_url,...stored}=next;
+      void putStoredTake(stored).catch(()=>setError("No se pudo guardar el nuevo nombre de la toma."));
+    },450);
+    renameTimersRef.current.set(id,timer);
   }
 
-  function deleteTake(id: string) {
-    setTakes((current) => {
-      const target = current.find((take) => take.id === id);
-      if (target) {
-        URL.revokeObjectURL(target.url);
-        takeUrlsRef.current.delete(target.url);
-      }
-      return current.filter((take) => take.id !== id);
-    });
+  async function saveEditedTake(result:EditedAudio) {
+    if(!editingTake) return;
+    const url=URL.createObjectURL(result.blob);takeUrlsRef.current.add(url);
+    const take:RecordedTake={id:crypto.randomUUID(),name:editingTake.name+" · Editada",url,type:result.blob.type,createdAt:Date.now(),duration:result.analysis.duration,peaks:result.analysis.peaks,blob:result.blob};
+    setTakes(current=>[take,...current]);
+    const {url:_url,...stored}=take;
+    try{await putStoredTake(stored);setStatus("Copia editada guardada localmente.");}
+    catch{setStatus("Copia disponible en esta sesión; descarga antes de cerrar.");}
+    setEditingId(null);
+  }
 
-    void deleteStoredTake(id).catch(() => {
-      // The in-memory take is already removed.
-    });
-    setStatus("Toma eliminada del almacenamiento local.");
+  async function saveMix(result:RenderedMix) {
+    const url=URL.createObjectURL(result.blob);takeUrlsRef.current.add(url);
+    const take:RecordedTake={id:crypto.randomUUID(),name:"Mezcla "+new Date().toLocaleTimeString("es-CL"),url,type:result.blob.type,createdAt:Date.now(),duration:result.analysis.duration,peaks:result.analysis.peaks,blob:result.blob};
+    setTakes(current=>[take,...current]);const {url:_url,...stored}=take;
+    try{await putStoredTake(stored);setStatus("Mezcla guardada localmente.");}
+    catch{setStatus("Mezcla disponible en esta sesión; descarga antes de cerrar.");}
+    // Keep the arrangement open after exporting, so it can be saved as a project.
+  }
+
+  async function deleteTake(id: string) {
+    if(deletingTakesRef.current.has(id))return;
+    const target=takes.find(t=>t.id===id);if(!target)return;
+    deletingTakesRef.current.add(id);
+    const timer=renameTimersRef.current.get(id);if(timer!==undefined)window.clearTimeout(timer);renameTimersRef.current.delete(id);
+    try{
+      await deleteStoredTake(id);
+      if(editingId===id)setEditingId(null);
+      URL.revokeObjectURL(target.url);takeUrlsRef.current.delete(target.url);
+      setTakes(current=>current.filter(t=>t.id!==id));setStatus("Toma eliminada del almacenamiento local.");
+    }catch{setError("No se pudo eliminar la toma del almacenamiento. Se conserva en la biblioteca.");}
+    finally{deletingTakesRef.current.delete(id);}
   }
 
   function downloadTake(take: RecordedTake) {
-    const extension = take.type.includes("mp4") ? "m4a" : "webm";
+    const extension = take.type.includes("wav") ? "wav" : take.type.includes("mp4") ? "m4a" : "webm";
     const anchor = document.createElement("a");
     anchor.href = take.url;
     anchor.download = `${take.name.trim() || "zk-music-take"}.${extension}`;
@@ -532,37 +573,34 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell sakura-studio">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">ZK</div>
+          <div className="brand-mark">ZK<span aria-hidden="true" className="brand-wave">⌁</span></div>
           <div>
             <strong>ZK Music</strong>
             <span>Local Studio</span>
           </div>
         </div>
 
-        <nav>
-          <button className="nav-item active" aria-current="page">Estudio</button>
-          <button className="nav-item" disabled>Instrumentos <small>pronto</small></button>
-          <button className="nav-item" disabled>Master IA <small>pronto</small></button>
-          <button className="nav-item" disabled>Proyectos <small>pronto</small></button>
-        </nav>
+        <StudioMenu active={activePage} locked={recording||busy||!!editingTake} onNavigate={navigate} takes={takes.length}/>
 
         <section className="privacy-card">
           <span className="status-dot" />
           <div>
             <strong>Local-first</strong>
-            <p>Tu audio no se sube a ningún servidor en este MVP.</p>
+            <p>Tu audio y tus proyectos permanecen en este dispositivo.</p>
           </div>
         </section>
+        <InstallStudio />
       </aside>
 
       <section className="workspace">
-        <header className="topbar">
+        <header className="topbar sakura-hero">
           <div>
-            <p className="eyebrow">PROYECTO NUEVO</p>
+            <p className="eyebrow">ZK MUSIC / ESTUDIO LOCAL</p>
             <h1>Tu estudio, sin el laberinto.</h1>
+            <p className="studio-tagline">Graba, produce, mezcla y perfecciona tu música.</p>
           </div>
           <div className="engine-state">
             <span className={micReady ? "status-dot live" : "status-dot"} />
@@ -570,7 +608,8 @@ export default function App() {
           </div>
         </header>
 
-        <section className="hero-grid">
+        <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:"8 pistas · EQ y dinámica",symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
+        <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>
           <article className="panel recorder-panel">
             <div className="panel-heading">
               <div>
@@ -597,10 +636,60 @@ export default function App() {
               </div>
             </div>
 
+            <div className="record-command-deck">
+            <div className="transport recording-transport">
+              <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating || mixOpen}>
+                {micReady ? "Desactivar mic" : "Activar mic"}
+              </button>
+              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording || busy || mixOpen}>
+                ▶ Beat
+              </button>
+              <button
+                className="ghost-button"
+                onClick={stopBeat}
+                disabled={!beatName || busy}
+                aria-label="Detener beat"
+              >
+                ■
+              </button>
+
+              {!recording ? (
+                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake || mixOpen}>
+                  <span /> Grabar
+                </button>
+              ) : (
+                <button className="record-button recording" onClick={stopRecording} disabled={busy}>
+                  <span /> Detener
+                </button>
+              )}
+            </div>
+
+            <label className="control">
+              <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
+              <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
+                <option value="mix">Mezcla estéreo · voz + beat</option>
+                <option value="vocal">Voz procesada estéreo · sin beat</option>
+                <option value="dry">Entrada directa mono · sin efectos ZK</option>
+              </select>
+              <small>El beat sigue audible. Máximo 3 min por toma. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
+            </label>
+            <label className="toggle-row">
+              <input
+                type="checkbox"
+                checked={monitor}
+                disabled={mixOpen}
+                onChange={(event) => setMonitor(event.target.checked)}
+              />
+              <span>Monitorear mi voz</span>
+              <small>Usa audífonos para evitar feedback.</small>
+            </label>
+
+            </div>
             <label className="drop-zone">
               <input
                 type="file"
                 accept="audio/*"
+                disabled={recording || busy}
                 onChange={(event) => void importBeat(event.target.files?.[0])}
               />
               <span className="drop-icon">＋</span>
@@ -618,7 +707,7 @@ export default function App() {
               inputDevices={inputDevices}
               selectedInputDeviceId={inputDeviceId}
               onInputDeviceChange={(deviceId) => void changeInputDevice(deviceId)}
-              inputDeviceDisabled={recording}
+              inputDeviceDisabled={recording || busy || calibrating}
             />
 
             <PitchMonitor reading={pitchReading} active={micReady} />
@@ -634,53 +723,31 @@ export default function App() {
               }
             />
 
-            <div className="transport">
-              <button className="ghost-button" onClick={enableMic}>
-                {micReady ? "Mic listo" : "Activar mic"}
-              </button>
-              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording}>
-                ▶ Beat
-              </button>
-              <button
-                className="ghost-button"
-                onClick={stopBeat}
-                disabled={!beatName}
-                aria-label="Detener beat"
-              >
-                ■
-              </button>
+            <section className="correction-controls" aria-label="Corrección tonal experimental">
+              <label className="toggle-row"><input type="checkbox" checked={correction.enabled} onChange={event=>setCorrection(old=>({...old,enabled:event.target.checked}))}/><span>Corrección tonal experimental</span><small>Usa la tonalidad elegida. Solo afecta la voz procesada; añade latencia y puede cambiar el timbre.</small></label>
+              {correction.enabled && <div className="controls-grid">
+                <label className="control"><span><strong>Intensidad</strong><output>{correction.amount}%</output></span><input type="range" min={0} max={100} value={correction.amount} onChange={event=>setCorrection(old=>({...old,amount:+event.target.value}))}/></label>
+                <label className="control"><span><strong>Retune</strong><output>{correction.speedMs} ms</output></span><input type="range" min={10} max={250} step={5} value={correction.speedMs} onChange={event=>setCorrection(old=>({...old,speedMs:+event.target.value}))}/></label>
+                <label className="control"><span><strong>Humanización</strong><output>{correction.humanize} cents</output></span><input type="range" min={0} max={30} value={correction.humanize} onChange={event=>setCorrection(old=>({...old,humanize:+event.target.value}))}/></label>
+                {micReady&&!engineRef.current?.correctionAvailable()&&<small role="status">Corrección tonal no disponible en este navegador.</small>}
+              </div>}
+            </section>
+            {!mixOpen && <button className="ghost-button studio-launch" disabled={recording || busy || !!editingTake} onClick={openMixer}>Abrir mezclador multipista</button>}
+          </article>
 
-              {!recording ? (
-                <button className="record-button" onClick={startRecording}>
-                  <span /> Grabar
-                </button>
-              ) : (
-                <button className="record-button recording" onClick={stopRecording}>
-                  <span /> Detener
-                </button>
-              )}
-            </div>
-
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={monitor}
-                onChange={(event) => setMonitor(event.target.checked)}
-              />
-              <span>Monitorear mi voz</span>
-              <small>Usa audífonos para evitar feedback.</small>
-            </label>
-
-            <TakeLibrary
+          <div className="record-side">
+            <article className="panel recording-library">
+            <div className="studio-anchor" id="studio-takes"><TakeLibrary
               takes={takes}
               onRename={renameTake}
+              onEdit={id=>setEditingId(id)}
+              editDisabled={recording || busy || mixOpen}
               onDownload={downloadTake}
               onDownloadWav={(take) => void downloadWavTake(take)}
               onDelete={deleteTake}
-            />
-          </article>
-
-          <article className="panel profile-panel">
+            /></div>
+            </article>
+            <article className="panel profile-panel studio-anchor" id="studio-performance">
             <div className="panel-heading">
               <div>
                 <p className="eyebrow">MOTOR</p>
@@ -695,7 +762,7 @@ export default function App() {
                   key={id}
                   className={`profile-option ${profile === id ? "selected" : ""}`}
                   onClick={() => setProfile(id)}
-                  disabled={recording}
+                  disabled={recording || busy || calibrating}
                 >
                   <div>
                     <strong>{PERFORMANCE_PROFILES[id].label}</strong>
@@ -705,10 +772,14 @@ export default function App() {
                 </button>
               ))}
             </div>
-          </article>
+            </article>
+          </div>
         </section>
+        {editingTake && <div className="panel editor-workspace"><TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> </div>}
 
-        <section className="panel enhancement-panel">
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio takes={takes} navigation={mixNavigation} onSave={saveMix} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+
+        <section className="panel enhancement-panel studio-anchor" id="studio-voice">
           <div className="panel-heading">
             <div>
               <p className="eyebrow">02 · CALIDAD DE MICRÓFONO</p>
@@ -725,7 +796,7 @@ export default function App() {
                   key={mode}
                   className={"preset-button " + (enhancement === mode ? "selected-preset" : "")}
                   onClick={() => void selectEnhancement(mode)}
-                  disabled={recording}
+                  disabled={recording || busy || calibrating}
                 >
                   <strong>{item.name}</strong>
                   <small>{item.description}</small>
@@ -738,7 +809,7 @@ export default function App() {
             <button
               className="primary-button"
               onClick={() => void calibrateRoom()}
-              disabled={recording || calibrating}
+              disabled={recording || busy || calibrating}
             >
               {calibrating ? "Calibrando…" : "Calibrar sala"}
             </button>
@@ -848,9 +919,9 @@ export default function App() {
                 <small>{preset.description}</small>
               </button>
             ))}
-            <button className="preset-button locked" disabled>
-              <strong>AutoTune</strong>
-              <small>Pitch correction real — siguiente etapa.</small>
+            <button className={"preset-button "+(correction.enabled?"selected-preset":"")} aria-pressed={correction.enabled} onClick={()=>setCorrection(old=>({...old,enabled:!old.enabled}))}>
+              <strong>Corrección tonal</strong>
+              <small>Experimental · tonalidad, intensidad y retune.</small>
             </button>
           </div>
 
@@ -904,7 +975,7 @@ export default function App() {
             <span className={error ? "status-dot error-dot" : "status-dot live"} />
             <span>{error || status}</span>
           </div>
-          <span>ZK Music MVP · procesamiento local</span>
+          <span>ZK Music Studio · procesamiento local</span>
         </footer>
       </section>
     </main>

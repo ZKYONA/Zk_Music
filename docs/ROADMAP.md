@@ -11,16 +11,16 @@
 - [x] Automated build validation
 
 ## Phase 1 — Recording quality
-- Timeline editor
+- [x] Timeline playback, move, trim and split clips (initial)
 - [x] Take waveform previews
 - Low-latency take alignment
-- WAV/PCM recording path
+- [x] WAV/PCM recording path
 - [x] WAV export from recorded takes
 - [x] Input device selector
 - [x] Beat volume and metronome
 - [x] Recording peak/clipping meter
 - [x] Local studio preferences
-- Undo/redo
+- [x] Undo/redo for track arrangement (24 steps, session-local)
 - [x] Local take persistence via IndexedDB
 - [x] Local multi-take library
 - Vocal comping
@@ -28,29 +28,33 @@
 ## Phase 2 — Vocal intelligence
 - [x] Real-time pitch detection
 - [x] Manual key/scale targeting
-- Pitch correction / AutoTune engine
+- [x] Experimental pitch correction engine (formants and listening tests pending)
 - Key detection
 - [x] Noise and room analysis
 - [x] De-esser, gate, limiter, reverb and delay
 - Smart vocal presets based on measurable audio features
 
 ## Phase 3 — Production
+- [x] Eight-track mixer and synchronized playback
+- [x] Multiple local projects and portable .zkmix backups
+- [x] Non-destructive take editing
 - Piano roll
-- Drum sequencer
+- [x] 16-step synthesized drum and bass sequencer (Beat Lab)
 - Sampler
-- Built-in instruments
+- [x] Initial synthesized drums and monophonic bass; further instruments pending
 - MIDI
 - Tempo map
 - Stem handling
 
 ## Phase 4 — Mastering
-- Loudness metering
-- True-peak protection
+- [x] Gated loudness estimation at 48 kHz
+- [x] Initial 4× interpolated peak estimate and offline gain ceiling (reference certification pending)
 - Reference-track comparison
-- Automatic mastering suggestions
+- [x] Local mastering presets (not AI or certified true peak)
 - Export WAV / FLAC / MP3 where supported
 
 ## Phase 5 — Desktop/mobile product
+- [x] Initial installable PWA manifest and offline asset caching (native installers pending)
 - Tauri desktop shell
 - Signed Windows builds
 - Android/iOS prototype

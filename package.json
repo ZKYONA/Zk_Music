@@ -6,8 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "check": "tsc --noEmit",
-    "preview": "vite preview"
+    "check": "tsc -b --pretty false && npm test",
+    "preview": "vite preview",
+    "test": "tsc --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --outDir .test-build src/audio/zk-next/pcm.ts src/audio/zk-next/mastering.ts && tsc --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --rootDir src --outDir .test-build src/storage/projectFile.ts src/audio/zk-next/midi.ts && node --experimental-strip-types --test tests/*.test.mjs && node --check src/audio/zk-next/pcm.worklet.js && node --check src/audio/zk-next/pitch-shift.worklet.js && node --check src/audio/zk-next/deesser.worklet.js",
+    "test:browser": "playwright test",
+    "test:compat": "playwright test --config playwright.compat.config.ts",
+    "serve:local": "node scripts/serve-studio.mjs",
+    "package:portable": "node scripts/package-portable.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -18,6 +23,8 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "typescript": "^5.8.0",
-    "vite": "^7.0.0"
+    "vite": "^7.0.0",
+    "@playwright/test": "^1.56.0",
+    "@types/node": "^22.0.0"
   }
 }

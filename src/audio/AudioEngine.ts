@@ -1,3 +1,10 @@
+import deesserUrl from "./zk-next/deesser.worklet.js?url&no-inline";
+import { correctionRatio, DEFAULT_CORRECTION, type CorrectionSettings } from "./zk-next/correction";
+import { DEFAULT_TUNING, type TuningSettings } from "./tuning";
+import pitchShiftUrl from "./zk-next/pitch-shift.worklet.js?url&no-inline";
+import { detectPitchYin } from "./zk-next/pitch";
+import { recordPcm, type Capture } from "./zk-next/recorder";
+import { exportCapture } from "./zk-next/captureExport";
 import {
   PERFORMANCE_PROFILES,
   type PerformanceProfile,
@@ -26,6 +33,8 @@ export interface AmbienceSettings {
   delayMs: number;
   feedback: number;
 }
+
+export type CaptureMode = "mix" | "vocal" | "dry";
 
 export interface TakeAnalysis {
   duration: number;
@@ -147,135 +156,6 @@ function audioBufferToWav(buffer: AudioBuffer): Blob {
   return new Blob([bytes], { type: "audio/wav" });
 }
 
-const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-
-function detectPitchYin(
-  samples: Float32Array,
-  sampleRate: number,
-): PitchReading | null {
-  let mean = 0;
-  let energy = 0;
-
-  for (const sample of samples) {
-    mean += sample;
-  }
-  mean /= samples.length;
-
-  for (const sample of samples) {
-    const centered = sample - mean;
-    energy += centered * centered;
-  }
-
-  const rms = Math.sqrt(energy / samples.length);
-  if (rms < 0.008) return null;
-
-  const minFrequency = 65;
-  const maxFrequency = 1100;
-  const minTau = Math.max(2, Math.floor(sampleRate / maxFrequency));
-  const maxTau = Math.min(
-    samples.length - 2,
-    Math.floor(sampleRate / minFrequency),
-  );
-
-  if (maxTau <= minTau) return null;
-
-  const difference = new Float32Array(maxTau + 1);
-
-  for (let tau = 1; tau <= maxTau; tau += 1) {
-    let sum = 0;
-    const limit = samples.length - tau;
-
-    for (let index = 0; index < limit; index += 1) {
-      const delta =
-        (samples[index] - mean) - (samples[index + tau] - mean);
-      sum += delta * delta;
-    }
-
-    difference[tau] = sum;
-  }
-
-  let runningSum = 0;
-  difference[0] = 1;
-
-  for (let tau = 1; tau <= maxTau; tau += 1) {
-    runningSum += difference[tau];
-    difference[tau] =
-      runningSum === 0 ? 1 : (difference[tau] * tau) / runningSum;
-  }
-
-  const threshold = 0.16;
-  let bestTau = -1;
-
-  for (let tau = minTau; tau <= maxTau; tau += 1) {
-    if (difference[tau] < threshold) {
-      while (
-        tau + 1 <= maxTau &&
-        difference[tau + 1] < difference[tau]
-      ) {
-        tau += 1;
-      }
-      bestTau = tau;
-      break;
-    }
-  }
-
-  if (bestTau < 0) {
-    let bestValue = 1;
-    for (let tau = minTau; tau <= maxTau; tau += 1) {
-      if (difference[tau] < bestValue) {
-        bestValue = difference[tau];
-        bestTau = tau;
-      }
-    }
-
-    if (bestTau < 0 || bestValue > 0.28) return null;
-  }
-
-  const previous = difference[Math.max(minTau, bestTau - 1)];
-  const current = difference[bestTau];
-  const next = difference[Math.min(maxTau, bestTau + 1)];
-  const denominator = previous - 2 * current + next;
-  const shift =
-    Math.abs(denominator) > 1e-9
-      ? 0.5 * (previous - next) / denominator
-      : 0;
-  const refinedTau = Math.max(minTau, bestTau + shift);
-  const frequency = sampleRate / refinedTau;
-
-  if (
-    !Number.isFinite(frequency) ||
-    frequency < minFrequency ||
-    frequency > maxFrequency
-  ) {
-    return null;
-  }
-
-  const midiFloat = 69 + 12 * Math.log2(frequency / 440);
-  const midi = Math.round(midiFloat);
-  const noteIndex = ((midi % 12) + 12) % 12;
-  const octave = Math.floor(midi / 12) - 1;
-  const cents = Math.max(-50, Math.min(50, (midiFloat - midi) * 100));
-  const confidence = Math.max(0, Math.min(1, 1 - current));
-
-  return {
-    frequency,
-    midi,
-    note: NOTE_NAMES[noteIndex],
-    octave,
-    cents,
-    confidence,
-  };
-}
-
-function pickMimeType(): string | undefined {
-  const candidates = [
-    "audio/webm;codecs=opus",
-    "audio/webm",
-    "audio/mp4",
-  ];
-
-  return candidates.find((type) => MediaRecorder.isTypeSupported(type));
-}
 
 export class AudioEngine {
   private profile: PerformanceProfile;
@@ -291,6 +171,7 @@ export class AudioEngine {
   private midEq: BiquadFilterNode | null = null;
   private clarityEq: BiquadFilterNode | null = null;
   private deEssEq: BiquadFilterNode | null = null;
+  private dynamicDeesser: AudioWorkletNode | null = null;
   private highEq: BiquadFilterNode | null = null;
   private airEq: BiquadFilterNode | null = null;
   private characterHighPass: BiquadFilterNode | null = null;
@@ -311,14 +192,24 @@ export class AudioEngine {
   private limiter: DynamicsCompressorNode | null = null;
   private master: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private inputAnalyser: AnalyserNode | null = null;
   private pitchAnalyser: AnalyserNode | null = null;
+  private pitchWorker: Worker | null = null;
+  private pitchShift: AudioWorkletNode | null = null;
+  private correction: CorrectionSettings = {...DEFAULT_CORRECTION};
+  private tuning: TuningSettings = {...DEFAULT_TUNING};
+  private pitchWorkerUnavailable = false;
+  private pitchPending = false;
+  private cachedPitch: PitchReading | null = null;
   private pitchSink: GainNode | null = null;
-  private recorderDestination: MediaStreamAudioDestinationNode | null = null;
+  private mixBus: GainNode | null = null;
   private beatBuffer: AudioBuffer | null = null;
   private beatSource: AudioBufferSourceNode | null = null;
   private beatGain: GainNode | null = null;
-  private recorder: MediaRecorder | null = null;
-  private chunks: Blob[] = [];
+  private capture: Capture | null = null;
+  private startingTake = false;
+  private contextTask: Promise<AudioContext> | null = null;
+  private micTask: Promise<void> | null = null;
   private monitorEnabled = false;
   private preferredInputDeviceId = "";
   private beatLevel = 0.85;
@@ -333,10 +224,22 @@ export class AudioEngine {
     this.profile = profile;
   }
 
+  setCorrection(settings:CorrectionSettings,tuning:TuningSettings):void {
+    this.correction={...settings};this.tuning={...tuning};
+    this.sendCorrection(this.cachedPitch);
+  }
+  correctionAvailable():boolean { return !!this.pitchShift; }
+  private sendCorrection(reading:PitchReading|null):void {
+    this.pitchShift?.port.postMessage({type:"target",enabled:this.correction.enabled&&this.correction.amount>0,
+      ratio:correctionRatio(reading,this.tuning,this.correction),frequency:reading&&reading.confidence>=.75?reading.frequency:0,
+      speedMs:this.correction.speedMs});
+  }
+
   setProfile(profile: PerformanceProfile): void {
     this.profile = profile;
     if (this.analyser) {
       this.analyser.fftSize = PERFORMANCE_PROFILES[profile].analyserFftSize;
+      if (this.inputAnalyser) this.inputAnalyser.fftSize = this.analyser.fftSize;
     }
   }
 
@@ -361,23 +264,26 @@ export class AudioEngine {
   async setEnhancementMode(mode: VoiceEnhancementMode): Promise<void> {
     if (mode === this.enhancementMode) return;
 
+    if (this.capture || this.startingTake) throw new Error("Detén la grabación antes de cambiar la mejora.");
+    if (this.micStream || this.micTask) await this.replaceMicrophone(this.preferredInputDeviceId, mode);
     this.enhancementMode = mode;
     this.calibratedGateThresholdDb = null;
     this.applyEnhancement();
-
-    if (this.micStream) {
-      this.disconnectMicrophone();
-      await this.enableMicrophone();
-    }
+    this.applyFx(this.fx);
   }
 
   private async ensureContext(): Promise<AudioContext> {
+    if (this.contextTask) return this.contextTask;
+    const task = this.initializeContext();
+    this.contextTask = task;
+    try { return await task; } finally { if (this.contextTask === task) this.contextTask = null; }
+  }
+
+  private async initializeContext(): Promise<AudioContext> {
     if (!this.context) {
       const config = PERFORMANCE_PROFILES[this.profile];
-      this.context = new AudioContext({
-        latencyHint: config.latencyHint,
-        sampleRate: config.sampleRate,
-      });
+      try{this.context = new AudioContext({latencyHint: config.latencyHint,sampleRate: config.sampleRate});}
+      catch(error){if(!(error instanceof DOMException)||!['NotSupportedError','NotAllowedError'].includes(error.name))throw error;this.context=new AudioContext({latencyHint:config.latencyHint});}
 
       this.highPass = this.context.createBiquadFilter();
       this.highPass.type = "highpass";
@@ -457,24 +363,40 @@ export class AudioEngine {
       this.pitchSink = this.context.createGain();
       this.pitchSink.gain.value = 0;
       this.pitchAnalyser.connect(this.pitchSink).connect(this.context.destination);
+      this.inputAnalyser = this.context.createAnalyser();
+      this.inputAnalyser.fftSize = config.analyserFftSize;
+      this.inputAnalyser.connect(this.pitchSink);
 
-      this.recorderDestination = this.context.createMediaStreamDestination();
+      this.mixBus = this.context.createGain();
       this.beatGain = this.context.createGain();
       this.beatGain.gain.value = this.beatLevel;
 
       try {
-        await this.context.audioWorklet.addModule("/worklets/noise-gate.js");
+        await this.context.audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/noise-gate.js`);
         this.noiseGate = new AudioWorkletNode(this.context, "zk-noise-gate");
+        this.noiseGate.connect(this.highPass!);
+        this.noiseGate.connect(this.pitchAnalyser!);
       } catch {
         this.noiseGate = null;
       }
 
-      this.highPass
-        .connect(this.lowEq)
-        .connect(this.midEq)
-        .connect(this.clarityEq)
-        .connect(this.deEssEq)
-        .connect(this.highEq)
+      try {
+        await this.context.audioWorklet.addModule(pitchShiftUrl);
+        this.pitchShift=new AudioWorkletNode(this.context,"zk-pitch-shift-v1",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit"});
+      } catch { this.pitchShift=null; }
+      if(this.pitchShift){
+        this.highPass.connect(this.pitchShift).connect(this.lowEq);
+        this.sendCorrection(null);
+      } else this.highPass.connect(this.lowEq);
+
+      try {
+        await this.context.audioWorklet.addModule(deesserUrl);
+        this.dynamicDeesser=new AudioWorkletNode(this.context,"zk-deesser-v1",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit"});
+      } catch {this.dynamicDeesser=null;}
+      this.lowEq.connect(this.midEq).connect(this.clarityEq).connect(this.deEssEq);
+      if(this.dynamicDeesser)this.deEssEq.connect(this.dynamicDeesser).connect(this.highEq);
+      else this.deEssEq.connect(this.highEq);
+      this.highEq
         .connect(this.airEq)
         .connect(this.characterHighPass)
         .connect(this.characterLowPass)
@@ -492,7 +414,7 @@ export class AudioEngine {
       this.limiter
         .connect(this.master)
         .connect(this.analyser)
-        .connect(this.recorderDestination);
+        .connect(this.mixBus);
 
       this.limiter.threshold.value = -1.2;
       this.limiter.knee.value = 0;
@@ -521,36 +443,59 @@ export class AudioEngine {
   }
 
   async enableMicrophone(): Promise<void> {
-    const context = await this.ensureContext();
-    if (this.micStream) return;
-
-    const config = PERFORMANCE_PROFILES[this.profile];
-    const enhancement = VOICE_ENHANCEMENT_PROFILES[this.enhancementMode];
-
-    this.micStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        sampleRate: config.sampleRate,
-        echoCancellation: enhancement.browserEchoCancellation,
-        noiseSuppression: enhancement.browserNoiseSuppression,
-        autoGainControl: enhancement.browserAutoGain,
-        deviceId: this.preferredInputDeviceId
-          ? { exact: this.preferredInputDeviceId }
-          : undefined,
-      },
-    });
-
-    this.micSource = context.createMediaStreamSource(this.micStream);
-
-    if (this.noiseGate) {
-      this.micSource.connect(this.noiseGate);
-      this.noiseGate.connect(this.highPass!);
-      this.noiseGate.connect(this.pitchAnalyser!);
-    } else {
-      this.micSource.connect(this.highPass!);
-      this.micSource.connect(this.pitchAnalyser!);
-    }
+    if (this.micTask) await this.micTask;
+    if (this.micStream?.getAudioTracks().some(track => track.readyState === "live")) return;
+    await this.replaceMicrophone(this.preferredInputDeviceId, this.enhancementMode);
   }
+
+  private async replaceMicrophone(deviceId: string, mode: VoiceEnhancementMode): Promise<void> {
+    if (this.micTask) throw new Error("Hay un cambio de micrófono en curso.");
+    const task = this.openMicrophone(deviceId, mode);
+    this.micTask = task;
+    try { await task; } finally { if (this.micTask === task) this.micTask = null; }
+  }
+
+  private async openMicrophone(deviceId: string, mode: VoiceEnhancementMode): Promise<void> {
+    const context = await this.ensureContext();
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("El micrófono requiere HTTPS o localhost.");
+    const config = PERFORMANCE_PROFILES[this.profile];
+    const enhancement = VOICE_ENHANCEMENT_PROFILES[mode];
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      channelCount: 1, sampleRate: config.sampleRate,
+      echoCancellation: enhancement.browserEchoCancellation,
+      noiseSuppression: enhancement.browserNoiseSuppression,
+      autoGainControl: enhancement.browserAutoGain,
+      deviceId: deviceId ? { exact: deviceId } : undefined,
+    }});
+    let source: MediaStreamAudioSourceNode | undefined;
+    try {
+      if (this.context !== context || context.state === "closed") throw new Error("El motor se cerró.");
+      source = context.createMediaStreamSource(stream);
+      source.connect(this.inputAnalyser!);
+      if (this.noiseGate) source.connect(this.noiseGate);
+      else { source.connect(this.highPass!); source.connect(this.pitchAnalyser!); }
+    } catch (error) {
+      source?.disconnect();
+      stream.getTracks().forEach(track => track.stop());
+      throw error;
+    }
+    this.disconnectMicrophone();
+    this.micStream = stream;
+    this.micSource = source;
+    for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => {
+      if (this.micStream === stream && this.capture) {
+        // Finalize the audio already captured if the device is removed.
+        void this.capture.stop("El micrófono se desconectó durante la grabación.").catch(() => {});
+      }
+    }, { once: true });
+  }
+
+  disableMicrophone():void {
+    if(this.capture||this.startingTake||this.micTask)throw new Error("Detén la operación actual antes de desconectar el micrófono.");
+    this.setMonitor(false);this.disconnectMicrophone();this.cachedPitch=null;this.sendCorrection(null);
+  }
+
+  hasLiveMicrophone(): boolean { return this.micStream?.getAudioTracks().some(track => track.readyState === "live") ?? false; }
 
   async listInputDevices(): Promise<MediaDeviceInfo[]> {
     if (!navigator.mediaDevices?.enumerateDevices) return [];
@@ -560,12 +505,9 @@ export class AudioEngine {
 
   async setInputDevice(deviceId: string): Promise<void> {
     if (deviceId === this.preferredInputDeviceId) return;
+    if (this.capture || this.startingTake) throw new Error("Detén la grabación antes de cambiar la entrada.");
+    if (this.micStream || this.micTask) await this.replaceMicrophone(deviceId, this.enhancementMode);
     this.preferredInputDeviceId = deviceId;
-
-    if (this.micStream) {
-      this.disconnectMicrophone();
-      await this.enableMicrophone();
-    }
   }
 
   setBeatVolume(value: number): void {
@@ -581,7 +523,7 @@ export class AudioEngine {
     this.metronomeEnabled = enabled;
     this.metronomeBpm = Math.max(50, Math.min(240, bpm));
 
-    if (this.recorder?.state === "recording") {
+    if (this.capture !== null) {
       if (enabled) this.startMetronome();
       else this.stopMetronome();
     }
@@ -589,7 +531,7 @@ export class AudioEngine {
 
   setMetronomeBpm(bpm: number): void {
     this.metronomeBpm = Math.max(50, Math.min(240, bpm));
-    if (this.metronomeEnabled && this.recorder?.state === "recording") {
+    if (this.metronomeEnabled && this.capture !== null) {
       this.startMetronome();
     }
   }
@@ -638,7 +580,7 @@ export class AudioEngine {
   private disconnectMicrophone(): void {
     try {
       this.micSource?.disconnect();
-      this.noiseGate?.disconnect();
+      // Gate downstream connections are retained until the context closes.
     } catch {
       // Node may already be disconnected.
     }
@@ -700,7 +642,8 @@ export class AudioEngine {
 
     const now = this.context.currentTime;
     this.clarityEq?.gain.setTargetAtTime(enhancement.clarityDb, now, 0.015);
-    this.deEssEq?.gain.setTargetAtTime(enhancement.deEssDb, now, 0.015);
+    this.deEssEq?.gain.setTargetAtTime(this.dynamicDeesser?0:enhancement.deEssDb, now, 0.015);
+    this.dynamicDeesser?.parameters.get("amount")?.setTargetAtTime(this.enhancementMode==="raw"?0:this.enhancementMode==="clean"?6:9,now,.015);
     this.airEq?.gain.setTargetAtTime(enhancement.airDb, now, 0.015);
 
     if (this.noiseGate) {
@@ -718,7 +661,7 @@ export class AudioEngine {
   async calibrateRoom(durationMs = 1200): Promise<number> {
     await this.enableMicrophone();
 
-    if (!this.analyser || !this.context) {
+    if (!this.inputAnalyser || !this.context) {
       throw new Error("No se pudo iniciar la calibración de ambiente.");
     }
 
@@ -726,8 +669,8 @@ export class AudioEngine {
     const readings: number[] = [];
 
     while (performance.now() - startedAt < durationMs) {
-      const values = new Float32Array(this.analyser.fftSize);
-      this.analyser.getFloatTimeDomainData(values);
+      const values = new Float32Array(this.inputAnalyser.fftSize);
+      this.inputAnalyser.getFloatTimeDomainData(values);
 
       let sum = 0;
       for (const value of values) {
@@ -814,8 +757,13 @@ export class AudioEngine {
 
   async loadBeat(file: File): Promise<void> {
     const context = await this.ensureContext();
+    if (this.capture || this.startingTake) throw new Error("Detén la grabación antes de importar.");
+    if (file.size > 64 * 1024 * 1024) throw new Error("El beat supera los 64 MB.");
     const bytes = await file.arrayBuffer();
-    this.beatBuffer = await context.decodeAudioData(bytes.slice(0));
+    const decoded = await context.decodeAudioData(bytes);
+    if (decoded.length * decoded.numberOfChannels * 4 > 128 * 1024 * 1024) throw new Error("El beat decodificado supera los 128 MiB.");
+    this.stopBeat();
+    this.beatBuffer = decoded;
   }
 
   hasBeat(): boolean {
@@ -832,7 +780,7 @@ export class AudioEngine {
     source.buffer = this.beatBuffer;
     source.connect(this.beatGain!);
     this.beatGain!.connect(context.destination);
-    this.beatGain!.connect(this.recorderDestination!);
+    this.beatGain!.connect(this.mixBus!);
     source.start();
 
     source.onended = () => {
@@ -864,59 +812,52 @@ export class AudioEngine {
     }
   }
 
-  async startTake(playBeat = true): Promise<void> {
-    await this.enableMicrophone();
-
-    if (!this.recorderDestination) {
-      throw new Error("El motor de grabación no está disponible.");
-    }
-
-    if (this.recorder?.state === "recording") return;
-
-    this.chunks = [];
-    const mimeType = pickMimeType();
-    const options: MediaRecorderOptions = {
-      audioBitsPerSecond: PERFORMANCE_PROFILES[this.profile].recorderBitrate,
-    };
-
-    if (mimeType) options.mimeType = mimeType;
-
-    this.recorder = new MediaRecorder(this.recorderDestination.stream, options);
-    this.recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) this.chunks.push(event.data);
-    };
-
-    this.recorder.start(250);
-    this.startMetronome();
-
-    if (playBeat && this.beatBuffer) {
-      await this.playBeat();
-    }
-  }
-
-  async stopTake(): Promise<Blob> {
-    if (!this.recorder || this.recorder.state !== "recording") {
-      throw new Error("No hay una grabación activa.");
-    }
-
-    const recorder = this.recorder;
-
-    return new Promise<Blob>((resolve, reject) => {
-      recorder.onerror = () => reject(new Error("No se pudo finalizar la grabación."));
-      recorder.onstop = () => {
-        const type = recorder.mimeType || "audio/webm";
-        resolve(new Blob(this.chunks, { type }));
-      };
-      recorder.stop();
+  async startTake(playBeat = true, mode: CaptureMode = "mix"): Promise<{ result: Promise<{blob: Blob; analysis: TakeAnalysis; interrupted?:string}> }> {
+    if (this.capture || this.startingTake) throw new Error("Ya hay una grabación activa.");
+    this.startingTake = true;
+    let capture: Capture | undefined;
+    try {
+      await this.enableMicrophone();
+      const context = this.context!;
+      this.stopBeat();
+      const tap = mode === "dry" ? this.micSource! : mode === "vocal" ? this.master! : this.mixBus!;
+      capture = await recordPcm(context, tap, {
+        channels: mode === "dry" ? 1 : 2, maxSeconds: 180,
+      });
+      this.capture = capture;
+      const current = capture;
+      const result = current.result.then(async take => {
+        if (!take.channels[0].length) throw new Error("La toma está vacía.");
+        this.stopBeat();this.stopMetronome();
+        return {...await exportCapture(take,mode==="dry"),interrupted:take.interrupted};
+      }).finally(() => {
+        if (this.capture === current) {
+          this.capture = null;
+          this.stopBeat();
+          this.stopMetronome();
+        }
+      });
+      void result.catch(() => {});
+      if (playBeat && this.beatBuffer) await this.playBeat();
+      this.startMetronome();
+      return { result };
+    } catch (error) {
+      capture?.abort();
       this.stopBeat();
       this.stopMetronome();
-    });
+      throw error;
+    } finally { this.startingTake = false; }
+  }
+
+  async stopTake(): Promise<void> {
+    if (!this.capture) return;
+    await this.capture.stop();
   }
 
   async convertToWav(blob: Blob): Promise<Blob> {
+    if (blob.type === "audio/wav") return blob;
     const context = await this.ensureContext();
-    const bytes = await blob.arrayBuffer();
-    const buffer = await context.decodeAudioData(bytes.slice(0));
+    const buffer = await context.decodeAudioData(await blob.arrayBuffer());
     return audioBufferToWav(buffer);
   }
 
@@ -961,21 +902,35 @@ export class AudioEngine {
   }
 
   getPitchReading(): PitchReading | null {
-    if (!this.pitchAnalyser || !this.context) return null;
-
+    if (!this.pitchAnalyser || !this.context || !this.micStream?.getAudioTracks().some(track => track.readyState === "live")) return null;
+    if (!this.pitchWorker && !this.pitchWorkerUnavailable) {
+      try {
+        this.pitchWorker = new Worker(new URL("./zk-next/pitch.worker.ts", import.meta.url), {type:"module"});
+        this.pitchWorker.onmessage = (event:MessageEvent<PitchReading|null>) => {
+          this.cachedPitch=event.data; this.pitchPending=false;
+          this.sendCorrection(this.cachedPitch);
+        };
+        this.pitchWorker.onerror = () => {
+          this.pitchWorker?.terminate();this.pitchWorker=null;this.pitchPending=false;this.pitchWorkerUnavailable=true;this.cachedPitch=null;
+        };
+      } catch { this.pitchWorkerUnavailable=true; }
+    }
+    if (this.pitchPending) return this.cachedPitch;
     const values = new Float32Array(this.pitchAnalyser.fftSize);
     this.pitchAnalyser.getFloatTimeDomainData(values);
-
-    return detectPitchYin(values, this.context.sampleRate);
+    if (!this.pitchWorker) { const reading=detectPitchYin(values,this.context.sampleRate);this.cachedPitch=reading;this.sendCorrection(reading);return reading; }
+    this.pitchPending=true;
+    this.pitchWorker.postMessage({samples:values,sampleRate:this.context.sampleRate},[values.buffer]);
+    return this.cachedPitch;
   }
 
   getInputMetrics(): InputMetrics {
-    if (!this.analyser) {
+    if (!this.inputAnalyser) {
       return { level: 0, peak: 0, clipping: false };
     }
 
-    const values = new Float32Array(this.analyser.fftSize);
-    this.analyser.getFloatTimeDomainData(values);
+    const values = new Float32Array(this.inputAnalyser.fftSize);
+    this.inputAnalyser.getFloatTimeDomainData(values);
 
     let sum = 0;
     let peak = 0;
@@ -997,13 +952,26 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.dynamicDeesser?.port.close();this.dynamicDeesser=null;
+    this.pitchShift?.port.close();
+    this.pitchShift=null;
+    this.pitchWorker?.terminate();
+    this.pitchWorker=null;
+    this.pitchPending=false;
+    this.cachedPitch=null;
+    this.capture?.abort();
+    this.capture = null;
     this.stopBeat();
     this.stopMetronome();
     this.disconnectMicrophone();
 
     if (this.context) {
-      void this.context.close();
+      if(this.context.state!=="closed")void this.context.close().catch(()=>{});
       this.context = null;
+      this.contextTask = null;
+      this.analyser = null;
+      this.inputAnalyser = null;
+      this.pitchAnalyser = null;
     }
   }
 }

@@ -1,3 +1,4 @@
+import {useState} from "react";
 export interface RecordedTake {
   id: string;
   name: string;
@@ -12,9 +13,11 @@ export interface RecordedTake {
 interface TakeLibraryProps {
   takes: RecordedTake[];
   onRename: (id: string, name: string) => void;
+  onEdit: (id:string)=>void;
+  editDisabled?:boolean;
   onDownload: (take: RecordedTake) => void;
   onDownloadWav: (take: RecordedTake) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<void>;
 }
 
 function formatTakeTime(timestamp: number): string {
@@ -34,10 +37,14 @@ function formatDuration(seconds: number): string {
 export function TakeLibrary({
   takes,
   onRename,
+  onEdit,
+  editDisabled=false,
   onDownload,
   onDownloadWav,
   onDelete,
 }: TakeLibraryProps) {
+  const [pending,setPending]=useState<string|null>(null);
+  const [deleting,setDeleting]=useState(false);
   if (takes.length === 0) return null;
 
   return (
@@ -85,6 +92,7 @@ export function TakeLibrary({
             </div>
 
             <div className="take-actions">
+              <button className="ghost-button" disabled={editDisabled || take.duration<=0} onClick={()=>onEdit(take.id)}>Editar</button>
               <button
                 className="primary-button"
                 onClick={() => onDownloadWav(take)}
@@ -99,12 +107,14 @@ export function TakeLibrary({
               </button>
               <button
                 className="ghost-button danger-button"
-                onClick={() => onDelete(take.id)}
+                disabled={deleting}
+                onClick={() => setPending(take.id)}
                 aria-label={`Eliminar ${take.name}`}
               >
                 Eliminar
               </button>
             </div>
+            {pending===take.id&&<div className="take-delete-confirm" role="group" aria-label="Confirmar eliminación de toma"><p>¿Eliminar esta toma del almacenamiento local? Las copias descargadas no se borran.</p><div className="editor-actions"><button className="ghost-button" disabled={deleting} onClick={()=>setPending(null)}>Cancelar eliminación</button><button className="ghost-button danger-button" disabled={deleting} onClick={async()=>{setDeleting(true);try{await onDelete(take.id);setPending(null);}finally{setDeleting(false);}}}>{deleting?"Eliminando…":"Confirmar eliminación"}</button></div></div>}
           </article>
         ))}
       </div>

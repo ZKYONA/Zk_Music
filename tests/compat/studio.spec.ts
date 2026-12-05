@@ -1,0 +1,33 @@
+import {test,expect} from "@playwright/test";
+import {readFile} from "node:fs/promises";
+
+test("local studio renders a synthesized beat, stores a project and restores the audio",async({page})=>{
+ const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto("/");
+ await expect(page.getByRole("button",{name:"Grabar",exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
+ await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Compatibilidad local");
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
+ await expect(page.getByText("Proyecto guardado localmente.",{exact:true}),await page.locator("body").innerText()).toBeVisible({timeout:15000});
+ await page.getByRole("button",{name:"Guardar mezcla WAV",exact:true}).click();
+ await expect(page.getByText("Mezcla guardada localmente.",{exact:true})).toBeVisible();
+ const downloadPromise=page.waitForEvent("download");
+ await page.getByRole("button",{name:"WAV",exact:true}).click();
+ const download=await downloadPromise;
+ const wav=await readFile((await download.path())!);
+ expect(wav.toString("ascii",0,4)).toBe("RIFF");
+ expect(wav.readUInt16LE(22)).toBe(2);
+ expect(wav.readUInt16LE(34)).toBe(24);
+ expect(wav.readUInt32LE(40)).toBeGreaterThan(5000);
+ await page.reload();
+ await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Compatibilidad local");
+ await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
+ expect(errors).toEqual([]);
+});

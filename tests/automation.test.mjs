@@ -1,0 +1,6 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {FLAT_AUTOMATION,applyAutomation,automationAt,validateAutomation,sliceAutomation,insertAutomationPoint} from "../src/audio/zk-next/automation.ts";
+const curve=[{position:0,gain:0},{position:.5,gain:1},{position:1,gain:.5}];
+test("volume automation is sample aligned and stereo linked",()=>{const a=new Float32Array(8).fill(1),b=new Float32Array(8).fill(.5);applyAutomation([a,b],curve);assert.deepEqual([...a],[0,.25,.5,.75,1,.875,.75,.625]);assert.deepEqual([...b],[...a].map(x=>x*.5));});
+test("splitting preserves the curve at every point",()=>{const cut=.37,a=sliceAutomation(curve,0,cut),b=sliceAutomation(curve,cut,1);for(let i=0;i<=100;i++){const x=i/100;assert.ok(Math.abs(automationAt(curve,x)-(x<=cut?automationAt(a,x/cut):automationAt(b,(x-cut)/(1-cut))))<1e-10);}});
+test("insertion preserves curve and invalid points are rejected",()=>{const c=insertAutomationPoint(FLAT_AUTOMATION);assert.equal(c.length,3);assert.equal(c[1].position,.5);assert.ok(validateAutomation(c));assert.equal(validateAutomation([{position:0,gain:1},{position:0,gain:1},{position:1,gain:1}]),false);assert.equal(validateAutomation([{position:0,gain:1},{position:1,gain:Infinity}]),false);assert.throws(()=>applyAutomation([new Float32Array(8)],[]));});

@@ -1,0 +1,269 @@
+import {MixerDesk} from "./MixerDesk";
+import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
+import {TrackAutomation} from "./TrackAutomation";
+import {sliceAutomation} from "./audio/zk-next/automation";
+import type {TrackCompressor} from "./audio/zk-next/track-compressor.worklet.js";
+import {canDuplicate,duplicateTrack,moveTrack} from "./audio/zk-next/arrangement";
+import {FLAT_EQ} from "./audio/zk-next/trackEq";
+import {exportStem} from "./audio/zk-next/stemClient";
+import {BeatSequencer} from "./BeatSequencer";
+import {initialHistory,commitHistory,undoHistory,redoHistory} from "./audio/zk-next/history";
+import {clipLength,splitClip} from "./audio/zk-next/clips";
+import {analyzePcm} from "./audio/zk-next/pcm";
+import {StudioTransport} from "./StudioTransport";
+import type {MasterTarget} from "./audio/zk-next/mastering";
+import {loadProject,saveProject,listProjects,deleteProject,saveRecovery,loadRecovery,clearRecovery,type MixProject,type ProjectSummary} from "./storage/projectStore";
+import {encodeProject,decodeProject} from "./storage/projectFile";
+import {useEffect,useRef,useState} from "react";
+import type {RecordedTake} from "./TakeLibrary";
+import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
+interface Props {navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
+export function MixStudio({takes,onSave,onClose,navigation}:Props){
+  const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
+  const tracks=history.present;
+  function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
+  function resetTracks(next:StudioTrack[]){setHistory(initialHistory(next));}
+  function historyAction(redo:boolean){setHistory(old=>redo?redoHistory(old):undoHistory(old));setDirty(true);setProjectDirty(true);}
+  const dragPreview=useRef<number|null>(null);
+  const [dragOffset,setDragOffset]=useState<number|null>(null);
+  const [beatLab,setBeatLab]=useState(false);
+  const handledNavigation=useRef(-1);
+  const projectRegion=useRef<HTMLDivElement|null>(null);
+  const beatRegion=useRef<HTMLDivElement|null>(null);
+  const [playhead,setPlayhead]=useState(0);
+  const trackRegions=useRef(new Map<string,HTMLElement>());
+  function inspectTrack(id:string){const element=trackRegions.current.get(id);element?.scrollIntoView({block:"start",behavior:"instant"});element?.focus({preventScroll:true});}
+  const [playing,setPlaying]=useState(false);
+  const [meters,setMeters]=useState<Record<string,number>>({});
+  const [snap,setSnap]=useState(true);
+  const drag=useRef<{id:string;x:number;offset:number;width:number;span:number}|null>(null);
+  const [master,setMaster]=useState<MasterTarget>("off");
+  const [projectName,setProjectName]=useState("Mi proyecto");
+  const [projectId,setProjectId]=useState<string|null>(null);
+  const [projectList,setProjectList]=useState<ProjectSummary[]>([]);
+  const [selectedProject,setSelectedProject]=useState("");
+  const [projectMessage,setProjectMessage]=useState("");
+  const [projectDirty,setProjectDirty]=useState(false);
+  const [selected,setSelected]=useState("");
+  const [preview,setPreview]=useState<RenderedMix|null>(null);
+  const [url,setUrl]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [dirty,setDirty]=useState(true);
+  const [error,setError]=useState("");
+  const lock=useRef(false);
+  const recoveryQueue=useRef<Promise<void>>(Promise.resolve());
+  const recoveryEpoch=useRef(0);
+  const [recovery,setRecovery]=useState<MixProject|null>(null);
+  const [recoveryState,setRecoveryState]=useState("");
+  const recoveryReady=useRef(false);
+  const [recoveryLoaded,setRecoveryLoaded]=useState(false);
+  useEffect(()=>{
+    if(!navigation||handledNavigation.current===navigation.request)return;
+    if(navigation.page==="beat"&&(busy||playing))return;
+    handledNavigation.current=navigation.request;
+    if(navigation.page==="beat"){setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}
+    if(navigation.page==="projects")projectRegion.current?.scrollIntoView({block:"start",behavior:"instant"});
+  },[navigation,busy,playing]);
+  useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
+  useEffect(()=>{let alive=true;void listProjects().then(rows=>{if(alive){setProjectList(rows);setSelectedProject(rows[0]?.id??"");}}).catch(()=>{});return()=>{alive=false;};},[]);
+  useEffect(()=>{let alive=true;void loadRecovery().then(p=>{if(alive){recoveryReady.current=true;setRecovery(p);}}).catch(()=>{if(alive){recoveryReady.current=false;setRecoveryState("Recuperación no disponible: conserva un respaldo manual.");}}).finally(()=>{if(alive)setRecoveryLoaded(true);});return()=>{alive=false;};},[]);
+  useEffect(()=>{
+    if(!recoveryLoaded||!recoveryReady.current||!projectDirty||!tracks.length||recovery)return;
+    const epoch=recoveryEpoch.current;
+    const snapshot:MixProject={version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master};
+    setRecoveryState("Preparando respaldo…");
+    const timer=setTimeout(()=>{
+      recoveryQueue.current=recoveryQueue.current.catch(()=>{}).then(async()=>{
+        if(epoch!==recoveryEpoch.current)return;
+        try{await saveRecovery(snapshot);if(epoch===recoveryEpoch.current)setRecoveryState("Respaldo de recuperación guardado.");}
+        catch{if(epoch===recoveryEpoch.current)setRecoveryState("No se pudo respaldar: exporta el proyecto manualmente.");}
+      });
+    },700);
+    return()=>clearTimeout(timer);
+  },[tracks,master,projectName,projectDirty,recoveryLoaded,recovery]);
+  useEffect(()=>{if(!projectDirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[projectDirty]);
+  async function discardRecovery(){
+    recoveryEpoch.current++;await recoveryQueue.current.catch(()=>{});await clearRecovery();setRecovery(null);setRecoveryState("");
+  }
+  function restoreRecovery(){if(!recovery)return;if(projectDirty&&!window.confirm("¿Reemplazar la edición actual por el respaldo?"))return;applyProject(recovery);setRecovery(null);setRecoveryState("Respaldo recuperado como copia sin guardar.");}
+  const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});
+  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
+  async function projectAction(save:boolean,copy=false){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      if(save){const current=currentProject();const p=copy?{...current,id:crypto.randomUUID(),name:(current.name.slice(0,112)+" · Copia")}:current;await saveProject(p);setProjectName(p.name);setProjectId(p.id);setSelectedProject(p.id);setProjectDirty(false);try{setProjectList(await listProjects());}catch{setRecoveryState("Proyecto guardado; no se pudo actualizar la lista.");}// Never clear an unresolved recovery belonging to a previous session.
+        if(recoveryReady.current&&!recovery){try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}}setProjectMessage("Proyecto guardado localmente.");}
+      else{const p=await loadProject(selectedProject||undefined);if(!p){setProjectMessage("No hay un proyecto guardado.");return;}await clearCurrentRecovery();applyProject(p);setProjectMessage("Proyecto restaurado.");}
+    }catch(e){setError(e instanceof Error||e instanceof DOMException?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
+  }
+  async function clearCurrentRecovery(){
+    recoveryEpoch.current++;
+    await recoveryQueue.current.catch(()=>{});
+    if(recoveryReady.current&&!recovery){try{await clearRecovery();setRecoveryState("");}catch{setRecoveryState("No se pudo limpiar el respaldo anterior.");}}
+  }
+  async function newProject(){
+    if(lock.current)return;
+    if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
+    lock.current=true;setBusy(true);
+    try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function closeMixer(){
+    if(lock.current)return;
+    if(!projectDirty){onClose();return;}
+    if(!recoveryLoaded||!recoveryReady.current){setError("No se pudo comprobar la recuperación. Guarda el proyecto o exporta un respaldo antes de cerrar.");return;}
+    if(recovery){setError("Hay una sesión anterior pendiente. Guarda este proyecto o resuelve el respaldo antes de cerrar.");return;}
+    lock.current=true;setBusy(true);setError("");
+    try{
+      recoveryEpoch.current++;
+      await recoveryQueue.current.catch(()=>{});
+      if(tracks.length){
+        const {id:_,...snapshot}=currentProject();
+        await saveRecovery(snapshot);
+      }else{await clearRecovery();}
+      onClose();
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo respaldar la sesión; el mezclador sigue abierto.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function removeProject(){
+    if(!selectedProject||lock.current||!window.confirm("¿Eliminar el proyecto guardado? Las tomas originales no se eliminan."))return;
+    lock.current=true;setBusy(true);setError("");
+    try{await deleteProject(selectedProject);if(projectId===selectedProject){setProjectId(null);setProjectDirty(true);}const rows=await listProjects();setProjectList(rows);setSelectedProject(rows[0]?.id??"");setProjectMessage("Proyecto eliminado.");}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo eliminar.");}finally{lock.current=false;setBusy(false);}
+  }
+  async function exportProject(){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("Verificando audio del respaldo…");
+    try{
+      const p=currentProject(),blob=await encodeProject(p),u=URL.createObjectURL(blob),link=document.createElement("a");
+      link.href=u;link.download=(p.name.replace(/[\\/:*?"<>|]/g,"_")||"proyecto")+".zkmix";
+      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+      setProjectMessage("Archivo de proyecto preparado.");
+    }catch(e){setProjectMessage("");setError(e instanceof Error?e.message:"No se pudo exportar.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function importProject(file:File|undefined){
+    if(!file||lock.current)return;
+    if(projectDirty&&!window.confirm("¿Reemplazar los cambios sin guardar?"))return;
+    lock.current=true;setBusy(true);setError("");
+    try{const p=await decodeProject(file);await clearCurrentRecovery();applyProject(p);setProjectMessage("Proyecto importado. Guárdalo para conservarlo localmente.");}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo importar el proyecto.");}finally{lock.current=false;setBusy(false);}
+  }
+  function add(items:{name:string;blob:Blob;duration:number;peaks?:number[]}[]){
+    if(items.some(t=>!Number.isFinite(t.duration)||t.duration<=0||t.duration>300)){setError("Duración de pista inválida.");return;}
+    if(tracks.reduce((sum,t)=>sum+t.blob.size,0)+items.reduce((sum,t)=>sum+t.blob.size,0)>128*1024*1024){setError("El proyecto supera 128 MiB de archivos.");return;}
+    setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({name:t.name,blob:t.blob,duration:t.duration,peaks:t.peaks,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
+  }
+  function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);setProjectDirty(true);}
+  function splitTrack(t:StudioTrack){
+    if(!canDuplicate(tracks,t)){setError("La división supera el límite de pistas o memoria.");return;}
+    try{const [a,b]=splitClip(t,playhead,crypto.randomUUID());if(t.automation){const cut=(playhead-t.offset)/clipLength(t);a.automation=sliceAutomation(t.automation,0,cut);b.automation=sliceAutomation(t.automation,cut,1);}setTracks(old=>old.flatMap(x=>x.id===t.id?[a,b]:[x]));setDirty(true);setProjectDirty(true);setError("");}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo dividir.");}
+  }
+  function duplicate(t:StudioTrack){
+    try{setTracks(duplicateTrack(tracks,t.id,crypto.randomUUID()));setDirty(true);setProjectDirty(true);setError("");}catch(e){setError(e instanceof Error?e.message:"No se pudo duplicar.");}
+  }
+  function reorder(t:StudioTrack,direction:-1|1){setTracks(old=>moveTrack(old,t.id,direction));setDirty(true);setProjectDirty(true);}
+  async function importFiles(files:FileList|null){
+    if(!files||lock.current)return;lock.current=true;setBusy(true);setError("");
+    try{
+      const items=[];let bytes=tracks.reduce((s,t)=>s+t.blob.size,0);
+      for(const file of Array.from(files).slice(0,Math.max(0,8-tracks.length))){
+        bytes+=file.size;if(bytes>128*1024*1024)throw new Error("Límite de archivos: 128 MiB.");
+        const b=await new OfflineAudioContext(1,1,48000).decodeAudioData(await file.arrayBuffer());
+        if(b.duration>300)throw new Error("Cada pista debe durar menos de 5 minutos.");
+        const peaks=analyzePcm({sampleRate:b.sampleRate,channels:Array.from({length:Math.min(2,b.numberOfChannels)},(_,i)=>b.getChannelData(i))},96).peaks;
+        items.push({name:file.name,blob:file,duration:b.duration,peaks});
+      }
+      add(items);
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo importar.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function downloadStem(track:StudioTrack,index:number){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      const length=Math.max(0,...tracks.map(t=>t.offset+clipLength(t)));
+      const blob=await exportStem(track,length),u=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=u;a.download=`${String(index+1).padStart(2,"0")}-${track.name.replace(/[\\/:*?"<>|]/g,"_").slice(0,100)}-stem.wav`;
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+      setProjectMessage("Pista WAV alineada exportada.");
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo exportar la pista.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function render(save:boolean){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");
+    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master);setPreview(result);setDirty(false);if(save)await onSave(result);}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
+  }
+  const total=Math.max(0,...tracks.map(t=>t.offset+clipLength(t)));
+  const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
+  return <section className="panel mix-studio" aria-label="Mezclador multipista">
+    <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>void closeMixer()}>Cerrar mezclador</button></div>
+    <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de ecualización, compresión, volumen, panorámica y master.</p>
+    <div ref={projectRegion} className="studio-anchor"><div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true,true)}>Guardar copia del proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
+    <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={()=>void newProject()}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
+    <div className="mix-project-bar"><button className="ghost-button" disabled={busy||!tracks.length} onClick={exportProject}>Exportar proyecto .zkmix</button><label className="control"><span><strong>Importar proyecto</strong></span><input aria-label="Importar proyecto ZK" type="file" accept=".zkmix" disabled={busy} onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label></div>
+    </div>{recovery&&<div className="recovery-banner"><strong>Se encontró una sesión sin guardar: {recovery.name}</strong><span>{new Date(recovery.updatedAt).toLocaleString("es-CL")} · {recovery.tracks.length} pistas</span><div className="editor-actions"><button className="primary-button" disabled={busy} onClick={restoreRecovery}>Recuperar sesión</button><button className="ghost-button" disabled={busy} onClick={()=>{if(window.confirm("¿Eliminar únicamente el respaldo de recuperación?"))void discardRecovery().catch(()=>setRecoveryState("No se pudo eliminar el respaldo."));}}>Descartar respaldo</button></div></div>}
+    {recoveryState&&<small role="status">{recoveryState}</small>}
+    {projectMessage&&<p role="status">{projectMessage}</p>}
+    <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
+      <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
+    <div ref={beatRegion} className="studio-anchor beat-region">{!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=8} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
+    {beatLab&&<BeatSequencer disabled={busy||playing||tracks.length>=8} onAdd={item=>{add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}</div>
+    <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
+    <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
+    <MixerDesk tracks={tracks} meters={meters} playhead={playhead} span={timelineSpan} disabled={busy} onChange={update} onInspect={inspectTrack}/>
+    <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>
+    <label className="toggle-row"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/><span>Ajustar desplazamiento a 0,1 s</span></label>
+    {tracks.map((t,i)=><article key={t.id} ref={node=>{if(node)trackRegions.current.set(t.id,node);else trackRegions.current.delete(t.id);}} tabIndex={-1} aria-label={`Editor de pista ${i+1}`} className={`mix-track track-tone-${i%5} studio-anchor`}>
+      <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
+      <div className="track-level"><span>Señal post-fader</span><div className="track-meter" role="meter" aria-label={`Nivel pista ${i+1}`} aria-valuemin={-90} aria-valuemax={24} aria-valuenow={Math.round(Math.min(24,meters[t.id]??METER_FLOOR)*10)/10}><i className={(meters[t.id]??METER_FLOOR)>=0?"peak-over":""} style={{width:`${meterFraction(meters[t.id]??METER_FLOOR)*100}%`}}/></div><output>{(meters[t.id]??METER_FLOOR)<=-89.9?"−∞":(meters[t.id]??METER_FLOOR).toFixed(1)} dBFS{(meters[t.id]??METER_FLOOR)>=0?" · sobre 0":""}</output></div>
+      <div className="track-organize"><label className="control"><span><strong>Nombre de pista</strong></span><input aria-label={`Nombre pista ${i+1}`} maxLength={180} value={t.name} disabled={busy} onChange={e=>update(t.id,{name:e.target.value})}/></label><button className="ghost-button" aria-label={`Duplicar pista ${i+1}`} disabled={busy||playing||!canDuplicate(tracks,t)} onClick={()=>duplicate(t)}>Duplicar</button><button className="ghost-button" aria-label={`Subir pista ${i+1}`} disabled={busy||playing||i===0} onClick={()=>reorder(t,-1)}>↑</button><button className="ghost-button" aria-label={`Bajar pista ${i+1}`} disabled={busy||playing||i===tracks.length-1} onClick={()=>reorder(t,1)}>↓</button></div>
+      <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}>
+        <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-clipLength(t))} aria-valuenow={t.offset} aria-disabled={busy||playing}
+          className="timeline-clip" style={{left:`${(drag.current?.id===t.id&&dragOffset!==null?dragOffset:t.offset)/timelineSpan*100}%`,width:`${clipLength(t)/timelineSpan*100}%`,opacity:t.mute ? .25 : 1}}
+          onPointerDown={e=>{if(busy||playing)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:t.id,x:e.clientX,offset:t.offset,width:e.currentTarget.parentElement!.getBoundingClientRect().width,span:timelineSpan};dragPreview.current=t.offset;setDragOffset(t.offset);}}
+          onPointerMove={e=>{const d=drag.current;if(!d||d.id!==t.id)return;const raw=d.offset+(e.clientX-d.x)/Math.max(1,d.width)*d.span;const value=snap?Math.round(raw*10)/10:Math.round(raw*100)/100;dragPreview.current=Math.max(0,Math.min(300-clipLength(t),value));setDragOffset(dragPreview.current);}}
+          onPointerUp={()=>{const next=dragPreview.current;drag.current=null;dragPreview.current=null;setDragOffset(null);if(next!==null&&next!==t.offset)update(t.id,{offset:next});}} onPointerCancel={()=>{drag.current=null;dragPreview.current=null;setDragOffset(null);}}
+          onKeyDown={e=>{if(busy||playing||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),Math.round((t.offset+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?1:.1))*100)/100))});}}>
+          {t.peaks&&<span className="clip-waveform" aria-hidden="true">{t.peaks.filter((_,i)=>{const sec=(i+.5)*t.duration/t.peaks!.length;return sec>=(t.trimStart??0)&&sec<=(t.trimEnd??t.duration);}).map((peak,j)=><i key={j} style={{height:`${Math.max(6,peak*100)}%`}}/>)}</span>}
+          <small>{t.name}</small>
+        </span><i className="timeline-playhead" style={{left:`${Math.min(100,playhead/timelineSpan*100)}%`}}/>
+      </div>
+      <div className="clip-edit-row">
+        <label className="control"><span><strong>Recorte inicial</strong><output>{(t.trimStart??0).toFixed(2)} s</output></span><input aria-label={`Recorte inicial pista ${i+1}`} type="number" min={0} max={Math.max(0,(t.trimEnd??t.duration)-.01)} step={.01} value={t.trimStart??0} disabled={busy||playing} onChange={e=>update(t.id,{trimStart:Math.max(0,Math.min((t.trimEnd??t.duration)-.01,+e.target.value||0))})}/></label>
+        <label className="control"><span><strong>Recorte final</strong><output>{(t.trimEnd??t.duration).toFixed(2)} s</output></span><input aria-label={`Recorte final pista ${i+1}`} type="number" min={Math.min(t.duration,(t.trimStart??0)+.01)} max={Math.min(t.duration,300-t.offset+(t.trimStart??0))} step={.01} value={t.trimEnd??t.duration} disabled={busy||playing} onChange={e=>update(t.id,{trimEnd:Math.max(Math.min(t.duration,(t.trimStart??0)+.01),Math.min(t.duration,300-t.offset+(t.trimStart??0),+e.target.value||0))})}/></label>
+        <button className="ghost-button" disabled={busy||playing||!canDuplicate(tracks,t)||playhead<=t.offset+.01||playhead>=t.offset+clipLength(t)-.01} onClick={()=>splitTrack(t)}>Dividir en cursor</button>
+        <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{trimStart:undefined,trimEnd:undefined,fadeIn:undefined,fadeOut:undefined,offset:Math.min(t.offset,300-t.duration)})}>Restaurar clip</button>
+        <button className="ghost-button" aria-label={`Exportar stem pista ${i+1}`} disabled={busy||playing} onClick={()=>void downloadStem(t,i)}>Stem WAV</button>
+      </div>
+      <div className="clip-edit-row">
+        {(["fadeIn","fadeOut"] as const).map(key=><label className="control" key={key}><span><strong>{key==="fadeIn"?"Fundido entrada":"Fundido salida"}</strong><output>{(t[key]??0).toFixed(2)} s</output></span><input aria-label={`${key==="fadeIn"?"Fundido entrada":"Fundido salida"} pista ${i+1}`} type="number" min={0} max={5} step={.01} value={t[key]??0} disabled={busy||playing} onChange={e=>update(t.id,{[key]:Math.max(0,Math.min(5,+e.target.value||0))})}/></label>)}
+        <small>Los fundidos se ajustan al largo del clip si se superponen.</small>
+      </div>
+      <div className="controls-grid">
+        <label className="control"><span><strong>Volumen</strong><output>{t.gainDb} dB</output></span><input type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={busy} onChange={e=>update(t.id,{gainDb:+e.target.value})}/></label>
+        <label className="control"><span><strong>Panorámica</strong><output>{t.pan===0?"Centro":t.pan<0?`L ${Math.round(-t.pan*100)}`:`R ${Math.round(t.pan*100)}`}</output></span><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={busy} onChange={e=>update(t.id,{pan:+e.target.value})}/></label>
+        <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-clipLength(t))} step={.01} value={t.offset} disabled={busy||playing} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),+e.target.value||0))})}/></label>
+      </div>
+      <details className="track-eq"><summary>Ecualizador de pista {i+1}</summary><div className="controls-grid">
+        {(["low","mid","high"] as const).map(key=><label className="control" key={key}><span><strong>{key==="low"?"Graves · 150 Hz":key==="mid"?"Medios · 1 kHz":"Agudos · 6 kHz"}</strong><output>{(t.eq??FLAT_EQ)[key]} dB</output></span><input aria-label={`${key==="low"?"Graves":key==="mid"?"Medios":"Agudos"} pista ${i+1}`} type="number" min={-12} max={12} step={.5} disabled={busy||playing} value={(t.eq??FLAT_EQ)[key]} onChange={e=>update(t.id,{eq:{...(t.eq??FLAT_EQ),[key]:Math.max(-12,Math.min(12,+e.target.value||0))}})}/></label>)}
+        <label className="control"><span><strong>Filtro pasa-altos</strong></span><select aria-label={`Pasa-altos pista ${i+1}`} disabled={busy||playing} value={(t.eq??FLAT_EQ).highpass} onChange={e=>update(t.id,{eq:{...(t.eq??FLAT_EQ),highpass:+e.target.value}})}>{[0,40,60,80,100,120,150,200,250].map(f=><option key={f} value={f}>{f===0?"Desactivado":`${f} Hz`}</option>)}</select></label>
+        <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{eq:undefined})}>Restablecer EQ</button>
+      </div><small>Detén la reproducción para modificar el EQ. Se aplica al render de mezcla, no al stem pre-EQ.</small></details>
+      <details className="track-eq"><summary>Compresor de pista {i+1}</summary>
+        <label className="toggle-row"><input type="checkbox" aria-label={`Activar compresor pista ${i+1}`} disabled={busy||playing} checked={!!t.compressor} onChange={e=>update(t.id,{compressor:e.target.checked?{threshold:-18,ratio:3,attack:10,release:100,makeup:0}:undefined})}/><span>Compresión de dinámica enlazada</span></label>
+        {t.compressor&&<div className="controls-grid">{([
+          ["threshold","Umbral",-60,0,1,"dBFS"],["ratio","Ratio",1,20,.5,":1"],["attack","Ataque",1,100,1,"ms"],["release","Liberación",20,500,5,"ms"],["makeup","Ganancia de salida",0,12,.5,"dB"]
+        ] as [keyof TrackCompressor,string,number,number,number,string][]).map(([key,label,min,max,step,unit])=><label className="control" key={key}><span><strong>{label}</strong><output>{t.compressor![key]} {unit}</output></span><input aria-label={`${label} compresor pista ${i+1}`} type="number" min={min} max={max} step={step} disabled={busy||playing} value={t.compressor![key]} onChange={e=>update(t.id,{compressor:{...t.compressor!,[key]:Math.max(min,Math.min(max,+e.target.value||0))}})}/></label>)}</div>}
+        <small>Compresor de pico sin anticipación, después del EQ y antes del fader. No es un limitador. Ajustes guardados en el proyecto; detén el transporte para modificarlos.</small>
+      </details>
+      <TrackAutomation index={i+1} points={t.automation} disabled={busy||playing} onChange={automation=>update(t.id,{automation})}/>
+    </article>)}
+    <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo y ajuste de sonoridad con techo interpolado estimado de -1 dBTP (4×). El objetivo puede no alcanzarse sin saturar. No es un medidor certificado ni IA.</small></label>
+    <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button></div>
+    {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div>}
+    {preview?.master&&!dirty&&<p className="quality-note">Master: {preview.master.outputLufs===null?"sonoridad no medible":preview.master.outputLufs.toFixed(1)+" LUFS"} · pico estimado {preview.master.estimatedPeakDbtp.toFixed(1)} dBTP · ajuste {preview.master.gainDb.toFixed(1)} dB{preview.master.peakLimited?" · limitado por pico":""}</p>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
+}

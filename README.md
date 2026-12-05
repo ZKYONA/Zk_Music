@@ -1,46 +1,67 @@
 # ZK Music
 
-ZK Music is a local-first music studio prototype focused on making recording and basic vocal processing approachable without hiding the underlying audio quality.
+Local-first music studio for recording, vocal processing, non-destructive editing, mixing and mastering in the browser. No account or cloud backend is required.
 
-## MVP goals
+## Features
 
-- Local audio processing by default
-- Import a beat from the user's device
-- Record microphone locally
-- Real-time vocal chain: high-pass filter, 3-band EQ, compressor, limiter and output gain
-- Local voice-character profiles (Natural, Warm, Bright, Radio and Robot)
-- Local reverb and delay with wet mix, delay time and feedback controls
-- Real-time pitch detection with note, frequency, cents and confidence
-- Scale-aware pitch targeting with selectable tonic and scale
-- Performance profiles: Low, Medium, High and Mobile
-- Local preview and export of takes
-- No required cloud backend for the core studio
+- PCM AudioWorklet recording: stereo mix, processed stereo vocal, or direct mono input; WAV 24-bit export.
+- Input calibration, noise gate, EQ, compressor, vocal character, reverb and delay; microphone can be explicitly released.
+- Real-time pitch detection in a Worker; experimental scale-aware pitch correction with intensity, retune and humanization controls.
+- Non-destructive take editor with trim, fades, gain, peak normalization and preview.
+- Up to eight tracks: synchronized live pre-master playback, draggable clips, trim, split, gain, stereo balance, mute/solo and offline WAV render at 48 kHz.
+- Local mastering presets with gated K-weighted loudness estimate and sample peak ceiling.
+- IndexedDB take/project library, portable .zkmix backups, and a separate debounced recovery snapshot.
+- Responsive interface; no new runtime dependencies beyond React.
+- Installable web app manifest, generated offline asset cache and local production workflow.
 
-## Architecture
-
-- React + TypeScript + Vite
-- Web Audio API for the audio engine
-- Browser MediaRecorder for the first capture/export path
-- Tauri-ready structure for the desktop phase
-- No server dependency for the current MVP
-
-## Development
+## Development (Node 22)
 
 ```bash
-npm install
+npm ci
 npm run dev
+npm run check
+npm run build
+npx playwright install chromium firefox webkit
+npm run test:browser
+npm run test:compat
 ```
 
-Then open the local Vite URL and allow microphone access when prompted.
+Use localhost or HTTPS for microphone capture and AudioWorklets. Browser tests use a simulated microphone. The production build is in dist/.
 
-## Product direction
+## Limits and status
 
-The target experience is: import a beat, press record, sound good quickly, and only reveal advanced controls when the user wants them.
-
-Pitch correction, automatic mastering, instruments, cloud sync and AI-assisted presets remain planned milestones. Voice character, room calibration, reverb and delay are implemented locally; AutoTune is intentionally not presented as finished until real pitch correction is available.
-
-## Status
-
-Early MVP foundation. Not production-ready yet.
+This is a developing studio, not a certified professional DAW. Capture is limited to 180 seconds per take; mixing to 8 tracks, 5 minutes and bounded PCM memory. Live preview uses separate pre-master gain staging. Pitch correction is experimental and lacks formant preservation; mastering uses a non-certified LUFS and oversampled peak estimate, not AI. Physical microphone tests, perceptual audio evaluation, cross-browser validation and native installers remain necessary. See [roadmap](docs/ROADMAP.md) and [audio implementation notes](docs/PCM_ENGINE_PHASE_1.md).
 
 Copyright (c) 2026 ZK Music. All rights reserved.
+
+## Install and offline use
+
+Serve the production build over HTTPS or localhost. Compatible browsers can install the web app using their install/add-to-home-screen menu. The service worker is intended to cache the application assets (not microphone audio or project files); offline navigation remains subject to passing the release smoke test. After installation, projects remain in IndexedDB. Export .zkmix backups. This is a PWA, not a signed native Windows or Android installer.
+
+## Quality gate
+
+A passing CI build publishes the exact tested `dist/` artifact. Failed browser runs preserve Playwright diagnostics. Do not deploy an unverified branch as a production release. Local recovery is best effort; export .zkmix files before important changes. Browser storage is not a permanent backup.
+
+Beat Lab supports synthesized drums, bass and a polyphonic piano roll with editable `.zkbeat` pattern backups. The mixer supports individually aligned pre-fader WAV stems; the editor includes noise-profile spectral reduction.
+
+The installation panel reports service-worker control and network status, provides browser install instructions, and warns about waiting updates without forcing an active session to reload. PWA installation does not produce a signed EXE or APK.
+
+## Local portable distribution
+
+After a successful CI run, download the local studio artifact, extract all files and run `Iniciar ZK Music.cmd` on Windows (requires Node.js 22+, no npm install). Open `http://127.0.0.1:4173/`. On macOS/Linux run `node scripts/serve-studio.mjs`. Server binds only to loopback and serves enumerated build files with a restrictive CSP. All browser CI tests use this server. This is a portable web package, not a native executable or signed installer. Keep the same origin and back up .zkmix projects.
+
+## Windows x64 standalone portable package
+
+The Windows CI job downloads the tested web build, bundles the official Node 22.23.5 x64 runtime and its license, then runs the Chromium browser suite against that packaged runtime before publishing it. If the job succeeds, download the `zk-music-windows-x64-*` artifact and extract it. No separately installed Node.js is needed; a compatible browser is still required. This is not a native DAW executable or signed installer. The Linux/macOS portable package still requires Node.
+
+## Studio navigation
+
+The menu opens actual recording, take library, mixer, Beat Lab, saved projects, vocal processing and performance sections, including mobile layout. Browser CI captures the real desktop menu, mixer and mobile screen as an interface artifact after successful checks. No rendered mockup is used.
+
+## Sakura Studio theme
+
+Character-free Japanese garden artwork (original local SVG, cherry blossoms, mountain, lake, temple, red bridge), violet dark panels, color-coded timeline clips and functional quick navigation. The illustration is decorative; controls remain live and responsive. Art is included in the offline asset cache, with no external network requirement.
+
+The Sakura mixer desk provides a compact arrangement overview and per-track vertical gain fader, pan, mute/solo, live sample peak meter and direct navigation to the detailed clip/FX editor. It reflects actual project data; waveforms are shown only when recorded peak data is available. Changes use the same project history and persistence as the detailed editor.
+
+Recording transport and capture mode are now placed first, with the take library beside recording and the non-destructive editor in a full-width workspace. The main recording action is tested to be visible in the desktop viewport.
