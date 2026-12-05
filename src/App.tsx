@@ -123,6 +123,8 @@ export default function App() {
   const [takes, setTakes] = useState<RecordedTake[]>([]);
   const [editingId,setEditingId] = useState<string|null>(null);
   const [mixOpen,setMixOpen]=useState(false);
+  const mixRegion=useRef<HTMLDivElement|null>(null);
+  const recordRegion=useRef<HTMLElement|null>(null);
   const editingTake = takes.find(take=>take.id===editingId);
   const takeUrlsRef = useRef(new Set<string>());
   const renameTimersRef = useRef(new Map<string, number>());
@@ -140,6 +142,7 @@ export default function App() {
   const [error, setError] = useState("");
 
   useEffect(()=>{engineRef.current?.setCorrection(correction,tuning);},[correction,tuning]);
+  useEffect(()=>{if(mixOpen)mixRegion.current?.scrollIntoView({block:"start",behavior:"instant"});},[mixOpen]);
 
   useEffect(() => {
     engineRef.current?.setProfile(profile);
@@ -333,9 +336,19 @@ export default function App() {
     }
   }
 
+  function openMixer(){
+    engineRef.current?.stopBeat();
+    engineRef.current?.setMonitor(false);
+    setMonitor(false);
+    setMixOpen(true);
+    if(mixOpen)mixRegion.current?.scrollIntoView({block:"start",behavior:"instant"});
+  }
   async function enableMic() {
     setError("");
     try {
+      if(engineRef.current?.hasLiveMicrophone()){
+        engineRef.current.disableMicrophone();setMicReady(false);setMonitor(false);setStatus("Micrófono desconectado.");return;
+      }
       await engineRef.current?.enableMicrophone();
       setMicReady(true);
       await refreshInputDevices();
@@ -584,10 +597,9 @@ export default function App() {
         </div>
 
         <nav>
-          <button className="nav-item active" aria-current="page">Estudio</button>
-          <button className="nav-item" disabled>Instrumentos <small>pronto</small></button>
-          <button className="nav-item" disabled>Master IA <small>pronto</small></button>
-          <button className="nav-item" disabled={recording || busy || !!editingTake} onClick={()=>setMixOpen(true)}>Proyectos <small>local</small></button>
+          <button className="nav-item" onClick={()=>recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"})}>Grabación <small>PCM</small></button>
+          <button className={"nav-item "+(mixOpen?"active":"")} disabled={recording || busy || !!editingTake} onClick={openMixer}>Mezcla y master <small>8 pistas</small></button>
+          <button className="nav-item" disabled={recording || busy || !!editingTake} onClick={openMixer}>Proyectos <small>local</small></button>
         </nav>
 
         <section className="privacy-card">
@@ -611,7 +623,7 @@ export default function App() {
           </div>
         </header>
 
-        <section className="hero-grid">
+        <section className="hero-grid" ref={recordRegion}>
           <article className="panel recorder-panel">
             <div className="panel-heading">
               <div>
@@ -695,10 +707,10 @@ export default function App() {
               <small>El beat sigue audible. Máximo 3 min por toma. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
             </label>
             <div className="transport">
-              <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating}>
-                {micReady ? "Mic listo" : "Activar mic"}
+              <button className="ghost-button" onClick={enableMic} disabled={busy || recording || calibrating || mixOpen}>
+                {micReady ? "Desactivar mic" : "Activar mic"}
               </button>
-              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording || busy}>
+              <button className="ghost-button" onClick={previewBeat} disabled={!beatName || recording || busy || mixOpen}>
                 ▶ Beat
               </button>
               <button
@@ -725,6 +737,7 @@ export default function App() {
               <input
                 type="checkbox"
                 checked={monitor}
+                disabled={mixOpen}
                 onChange={(event) => setMonitor(event.target.checked)}
               />
               <span>Monitorear mi voz</span>
@@ -741,8 +754,7 @@ export default function App() {
               onDelete={deleteTake}
             />
             {editingTake && <TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> }
-            {!mixOpen && <button className="ghost-button" disabled={recording || busy || !!editingTake} onClick={()=>setMixOpen(true)}>Abrir mezclador multipista</button>}
-            {mixOpen && <MixStudio takes={takes} onSave={saveMix} onClose={()=>setMixOpen(false)}/>}
+            {!mixOpen && <button className="ghost-button studio-launch" disabled={recording || busy || !!editingTake} onClick={openMixer}>Abrir mezclador multipista</button>}
           </article>
 
           <article className="panel profile-panel">
@@ -772,6 +784,8 @@ export default function App() {
             </div>
           </article>
         </section>
+
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio takes={takes} onSave={saveMix} onClose={()=>{setMixOpen(false);recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
 
         <section className="panel enhancement-panel">
           <div className="panel-heading">

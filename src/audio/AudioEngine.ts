@@ -487,6 +487,11 @@ export class AudioEngine {
     }, { once: true });
   }
 
+  disableMicrophone():void {
+    if(this.capture||this.startingTake||this.micTask)throw new Error("Detén la operación actual antes de desconectar el micrófono.");
+    this.setMonitor(false);this.disconnectMicrophone();this.cachedPitch=null;this.sendCorrection(null);
+  }
+
   hasLiveMicrophone(): boolean { return this.micStream?.getAudioTracks().some(track => track.readyState === "live") ?? false; }
 
   async listInputDevices(): Promise<MediaDeviceInfo[]> {

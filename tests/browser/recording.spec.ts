@@ -97,3 +97,14 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
  await expect(page.getByRole("combobox",{name:"Proyectos guardados",exact:true}).locator("option")).toHaveCount(3);
 });
+
+test("microphone can be explicitly released and reopened",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Activar mic",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Desactivar mic",exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:"Desactivar mic",exact:true}).click();
+ await expect(page.getByText("Micrófono desconectado.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Activar mic",exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:"Activar mic",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Desactivar mic",exact:true})).toBeEnabled();
+});

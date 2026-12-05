@@ -11,10 +11,10 @@
 - [x] Automated build validation
 
 ## Phase 1 — Recording quality
-- Timeline editor
+- [x] Timeline playback, move, trim and split clips (initial)
 - [x] Take waveform previews
 - Low-latency take alignment
-- WAV/PCM recording path
+- [x] WAV/PCM recording path
 - [x] WAV export from recorded takes
 - [x] Input device selector
 - [x] Beat volume and metronome
@@ -28,13 +28,16 @@
 ## Phase 2 — Vocal intelligence
 - [x] Real-time pitch detection
 - [x] Manual key/scale targeting
-- Pitch correction / AutoTune engine
+- [x] Experimental pitch correction engine (formants and listening tests pending)
 - Key detection
 - [x] Noise and room analysis
 - [x] De-esser, gate, limiter, reverb and delay
 - Smart vocal presets based on measurable audio features
 
 ## Phase 3 — Production
+- [x] Eight-track mixer and synchronized playback
+- [x] Multiple local projects and portable .zkmix backups
+- [x] Non-destructive take editing
 - Piano roll
 - Drum sequencer
 - Sampler
@@ -44,10 +47,10 @@
 - Stem handling
 
 ## Phase 4 — Mastering
-- Loudness metering
+- [x] Gated loudness estimation at 48 kHz
 - True-peak protection
 - Reference-track comparison
-- Automatic mastering suggestions
+- [x] Local mastering presets (not AI or certified true peak)
 - Export WAV / FLAC / MP3 where supported
 
 ## Phase 5 — Desktop/mobile product

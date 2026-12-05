@@ -60,7 +60,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
     catch(e){setError(e instanceof Error?e.message:"No se pudo importar el proyecto.");}finally{lock.current=false;setBusy(false);}
   }
   function add(items:{name:string;blob:Blob;duration:number;peaks?:number[]}[]){
-    setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({...t,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
+    setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({name:t.name,blob:t.blob,duration:t.duration,peaks:t.peaks,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
   }
   function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);setProjectDirty(true);}
   function splitTrack(t:StudioTrack){
