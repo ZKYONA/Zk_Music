@@ -8,7 +8,12 @@ self.onmessage=(event:MessageEvent<{take:PcmTake;options:EditOptions}>)=>{
     let source=cleaned??take;
     let editOptions=cleaned?{...options,start:0,end:source.channels[0].length/source.sampleRate}:options;
     if(options.harmony){
-      if(!cleaned)source=editPcm(take,{...options,fadeIn:0,fadeOut:0,gainDb:0,normalize:false});
+      if(!cleaned){
+        const first=Math.min(take.channels[0].length,Math.max(0,Math.round(options.start*take.sampleRate))),last=Math.min(take.channels[0].length,Math.round(options.end*take.sampleRate));
+        if(!Number.isFinite(first)||!Number.isFinite(last)||last<=first)throw new Error("Selección de audio inválida.");
+        if((last-first)*take.channels.length*4>64*1024*1024)throw new Error("La armonía supera el límite PCM.");
+        source={sampleRate:take.sampleRate,channels:take.channels.map(c=>c.slice(first,last))};
+      }
       source=harmonize(source,options.harmony);
       editOptions={...options,start:0,end:source.channels[0].length/source.sampleRate};
     }

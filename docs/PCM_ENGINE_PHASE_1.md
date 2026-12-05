@@ -43,3 +43,5 @@ Los patrones de Beat Lab pueden exportarse e importarse como .zkbeat (JSON versi
 Armonía offline experimental: transposición granular con dos ventanas, intervalos fijos de ±12 semitonos, mezcla seca/procesada y doblaje con retardo modulado. Conserva número de muestras, mono/estéreo y original. No preserva formantes ni genera armonías diatónicas automáticas. Se aplica tras limpieza espectral y antes de fundidos/ganancia final. Límite 180 s / 64 MiB. Pruebas sintéticas de frecuencia y exportación; escuchar voces reales antes de uso profesional.
 
 Exportación MIDI tipo 1 desde Beat Lab: tempo, 4/4, 480 PPQ, pistas separadas para batería GM, bajo y melodía, swing, duración y retrigger de notas. No incluye audio ni replica exactamente los timbres del sintetizador; .zkbeat conserva los parámetros originales.
+
+Editor: lectura directa de WAV RIFF PCM 8/16/24/32 bits y float32 mono/estéreo, con validación de chunks, longitud y memoria. Evita resampling del navegador para estos formatos; otros formatos conservan fallback de decodeAudioData. El procesamiento de armonía recorta PCM sin normalización intermedia.
