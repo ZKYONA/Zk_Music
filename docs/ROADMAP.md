@@ -48,7 +48,7 @@
 
 ## Phase 4 — Mastering
 - [x] Gated loudness estimation at 48 kHz
-- True-peak protection
+- [x] Initial 4× interpolated peak estimate and offline gain ceiling (reference certification pending)
 - Reference-track comparison
 - [x] Local mastering presets (not AI or certified true peak)
 - Export WAV / FLAC / MP3 where supported

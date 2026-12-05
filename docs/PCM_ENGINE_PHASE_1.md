@@ -23,3 +23,5 @@ Biblioteca local de varios proyectos y archivo portable .zkmix: cabecera version
 Clips con recorte inicial/final no destructivo, división en cursor y forma de onda en los clips importados o añadidos desde tomas. El transporte y el render usan los mismos límites de origen. Los proyectos locales y .zkmix conservan los recortes y las formas de onda.
 
 Mejora vocal: de-esser dinámico por banda alrededor de 6,5 kHz, con ataque/release y detección de proporción de energía. Raw desactivado; Clean/Flagship activan reducción moderada/fuerte. Si falla AudioWorklet se conserva EQ estática original. No es eliminación de ruido espectral ni separación de fuentes.
+
+El master incorpora estimación de picos entre muestras por interpolación sinc con ventana, 16 taps y 4×; ajusta ganancia a un techo estimado -1 dBTP. No equivale a certificación ITU ni a limitación true-peak en vivo; falta validación contra medidor de referencia.
