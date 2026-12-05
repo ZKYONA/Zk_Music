@@ -1,6 +1,7 @@
 import {StudioTransport} from "./StudioTransport";
 import type {MasterTarget} from "./audio/zk-next/mastering";
-import {loadProject,saveProject} from "./storage/projectStore";
+import {loadProject,saveProject,listProjects,deleteProject,type ProjectSummary} from "./storage/projectStore";
+import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
@@ -13,6 +14,9 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const drag=useRef<{id:string;x:number;offset:number;width:number;span:number}|null>(null);
   const [master,setMaster]=useState<MasterTarget>("off");
   const [projectName,setProjectName]=useState("Mi proyecto");
+  const [projectId,setProjectId]=useState<string|null>(null);
+  const [projectList,setProjectList]=useState<ProjectSummary[]>([]);
+  const [selectedProject,setSelectedProject]=useState("");
   const [projectMessage,setProjectMessage]=useState("");
   const [projectDirty,setProjectDirty]=useState(false);
   const [selected,setSelected]=useState("");
@@ -23,12 +27,35 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const [error,setError]=useState("");
   const lock=useRef(false);
   useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
+  useEffect(()=>{let alive=true;void listProjects().then(rows=>{if(alive){setProjectList(rows);setSelectedProject(rows[0]?.id??"");}}).catch(()=>{});return()=>{alive=false;};},[]);
+  const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});
+  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;setTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
-      if(save){await saveProject({version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});setProjectDirty(false);setProjectMessage("Proyecto guardado localmente.");}
-      else{const p=await loadProject();if(!p){setProjectMessage("No hay un proyecto guardado.");return;}setTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setPreview(null);setDirty(true);setProjectDirty(false);setProjectMessage("Proyecto restaurado.");}
+      if(save){const p=currentProject();await saveProject(p);setProjectId(p.id);setSelectedProject(p.id);setProjectList(await listProjects());setProjectDirty(false);setProjectMessage("Proyecto guardado localmente.");}
+      else{const p=await loadProject(selectedProject||undefined);if(!p){setProjectMessage("No hay un proyecto guardado.");return;}applyProject(p);setProjectMessage("Proyecto restaurado.");}
     }catch(e){setError(e instanceof Error?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
+  }
+  function newProject(){
+    if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
+    setProjectId(null);setProjectName("Mi proyecto");setTracks([]);setMaster("off");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");
+  }
+  async function removeProject(){
+    if(!selectedProject||lock.current||!window.confirm("¿Eliminar el proyecto guardado? Las tomas originales no se eliminan."))return;
+    lock.current=true;setBusy(true);setError("");
+    try{await deleteProject(selectedProject);if(projectId===selectedProject){setProjectId(null);setProjectDirty(true);}const rows=await listProjects();setProjectList(rows);setSelectedProject(rows[0]?.id??"");setProjectMessage("Proyecto eliminado.");}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo eliminar.");}finally{lock.current=false;setBusy(false);}
+  }
+  function exportProject(){
+    try{const p=currentProject(),blob=encodeProject(p),u=URL.createObjectURL(blob),link=document.createElement("a");link.href=u;link.download=(p.name.replace(/[\\/:*?"<>|]/g,"_")||"proyecto")+".zkmix";link.click();setTimeout(()=>URL.revokeObjectURL(u),2000);setProjectMessage("Archivo de proyecto preparado.");}catch(e){setError(e instanceof Error?e.message:"No se pudo exportar.");}
+  }
+  async function importProject(file:File|undefined){
+    if(!file||lock.current)return;
+    if(projectDirty&&!window.confirm("¿Reemplazar los cambios sin guardar?"))return;
+    lock.current=true;setBusy(true);setError("");
+    try{const p=await decodeProject(file);applyProject(p);setProjectMessage("Proyecto importado. Guárdalo para conservarlo localmente.");}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo importar el proyecto.");}finally{lock.current=false;setBusy(false);}
   }
   function add(items:{name:string;blob:Blob;duration:number}[]){
     setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({...t,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
@@ -53,12 +80,14 @@ export function MixStudio({takes,onSave,onClose}:Props){
     try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master);setPreview(result);setDirty(false);if(save)await onSave(result);}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
-  const total=Math.max(1,...tracks.map(t=>t.offset+t.duration));
+  const total=Math.max(0,...tracks.map(t=>t.offset+t.duration));
   const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
     <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
     <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas.</p>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
+    <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={newProject}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
+    <div className="mix-project-bar"><button className="ghost-button" disabled={busy||!tracks.length} onClick={exportProject}>Exportar proyecto .zkmix</button><label className="control"><span><strong>Importar proyecto</strong></span><input aria-label="Importar proyecto ZK" type="file" accept=".zkmix" disabled={busy} onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label></div>
     {projectMessage&&<p role="status">{projectMessage}</p>}
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>

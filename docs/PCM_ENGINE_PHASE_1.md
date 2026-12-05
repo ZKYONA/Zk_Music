@@ -17,3 +17,5 @@ Mezcla offline: hasta 8 tomas o archivos, ganancia, balance estéreo, desplazami
 Master local opcional en el mezclador: sonoridad K-weighted con bloques de 400 ms y gating absoluto/relativo a 48 kHz mono/estéreo; compresión enlazada y ajuste de ganancia con techo de muestra -1 dBFS. Objetivos -16/-14/-11 LUFS, no garantizados si el pico limita. No es un medidor certificado ni true peak ni IA. Pruebas sintéticas, falta comparación con medidor de referencia y escucha.
 
 Transporte multipista: fuentes Web Audio sincronizadas por reloj común, play/pause/stop/seek, ganancia, balance y mute/solo en vivo; preescucha pre-master con margen de seguridad. Clips desplazables con ratón/táctil/teclado y ajuste opcional a 0,1 s. No es reproducción del master offline exacta.
+
+Biblioteca local de varios proyectos y archivo portable .zkmix: cabecera versionada, metadatos JSON y blobs de audio originales. Importación valida tamaño, offsets, formato y metadatos; no modifica un proyecto existente hasta guardarlo. El borrador anterior sigue accesible.

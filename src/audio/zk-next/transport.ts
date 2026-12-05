@@ -14,6 +14,7 @@ export class MixTransport {
   private running=false;
 
   get playing(){return this.running;}
+  get endTime(){return this.duration;}
   get time(){return this.running&&this.context?Math.min(this.duration,Math.max(this.position,this.position+this.context.currentTime-this.anchor)):this.position;}
 
   private clear(){

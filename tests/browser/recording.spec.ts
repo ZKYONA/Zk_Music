@@ -84,4 +84,14 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await expect(page.getByRole("combobox",{name:"Preset de masterización",exact:true})).toHaveValue("balanced");
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");
+ const downloadEvent=page.waitForEvent("download");
+ await page.getByRole("button",{name:"Exportar proyecto .zkmix",exact:true}).click();
+ const backup=await downloadEvent, backupPath=await backup.path();
+ expect(backup.suggestedFilename()).toMatch(/\.zkmix$/);
+ await page.getByRole("button",{name:"Nuevo proyecto",exact:true}).click();
+ await page.getByLabel("Importar proyecto ZK",{exact:true}).setInputFiles({name:"backup.zkmix",mimeType:"application/octet-stream",buffer:await readFile(backupPath!)});
+ await expect(page.getByText("Proyecto importado. Guárdalo para conservarlo localmente.")).toBeVisible();
+ await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Segundo proyecto");
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
+ await expect(page.getByRole("combobox",{name:"Proyectos guardados",exact:true}).locator("option")).toHaveCount(3);
 });

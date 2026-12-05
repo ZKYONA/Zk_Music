@@ -26,7 +26,7 @@ export function StudioTransport({tracks,duration,disabled,onTime,onPlaying}:Prop
   useEffect(()=>{
     if(!playing)return;
     let frame=0;
-    const tick=()=>{const t=player.current!.time;publish(t);if(t>=duration-.001){stop();return;}frame=requestAnimationFrame(tick);};
+    const tick=()=>{const t=player.current!.time;publish(t);if(t>=player.current!.endTime-.001){stop();return;}frame=requestAnimationFrame(tick);};
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
   },[playing,duration]);
   useEffect(()=>()=>{request.current++;player.current?.dispose();},[]);
