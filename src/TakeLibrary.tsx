@@ -1,3 +1,4 @@
+import {useState} from "react";
 export interface RecordedTake {
   id: string;
   name: string;
@@ -16,7 +17,7 @@ interface TakeLibraryProps {
   editDisabled?:boolean;
   onDownload: (take: RecordedTake) => void;
   onDownloadWav: (take: RecordedTake) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<void>;
 }
 
 function formatTakeTime(timestamp: number): string {
@@ -42,6 +43,8 @@ export function TakeLibrary({
   onDownloadWav,
   onDelete,
 }: TakeLibraryProps) {
+  const [pending,setPending]=useState<string|null>(null);
+  const [deleting,setDeleting]=useState(false);
   if (takes.length === 0) return null;
 
   return (
@@ -104,12 +107,14 @@ export function TakeLibrary({
               </button>
               <button
                 className="ghost-button danger-button"
-                onClick={() => onDelete(take.id)}
+                disabled={deleting}
+                onClick={() => setPending(take.id)}
                 aria-label={`Eliminar ${take.name}`}
               >
                 Eliminar
               </button>
             </div>
+            {pending===take.id&&<div className="take-delete-confirm" role="group" aria-label="Confirmar eliminación de toma"><p>¿Eliminar esta toma del almacenamiento local? Las copias descargadas no se borran.</p><div className="editor-actions"><button className="ghost-button" disabled={deleting} onClick={()=>setPending(null)}>Cancelar eliminación</button><button className="ghost-button danger-button" disabled={deleting} onClick={async()=>{setDeleting(true);try{await onDelete(take.id);setPending(null);}finally{setDeleting(false);}}}>{deleting?"Eliminando…":"Confirmar eliminación"}</button></div></div>}
           </article>
         ))}
       </div>

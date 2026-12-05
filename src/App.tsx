@@ -525,7 +525,6 @@ export default function App() {
   async function deleteTake(id: string) {
     if(deletingTakesRef.current.has(id))return;
     const target=takes.find(t=>t.id===id);if(!target)return;
-    if(!window.confirm("¿Eliminar esta toma? Los archivos descargados no se borran."))return;
     deletingTakesRef.current.add(id);
     const timer=renameTimersRef.current.get(id);if(timer!==undefined)window.clearTimeout(timer);renameTimersRef.current.delete(id);
     try{

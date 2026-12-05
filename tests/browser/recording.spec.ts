@@ -181,11 +181,11 @@ test("cancelled deletion retains a take and confirmed deletion persists",async({
  await page.waitForTimeout(500);
  await page.getByRole("button",{name:"Detener",exact:true}).click();
  await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
- page.once("dialog",d=>d.dismiss());
  await page.getByRole("button",{name:/Eliminar Toma/}).click();
+ await page.getByRole("button",{name:"Cancelar eliminación",exact:true}).click();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
- page.once("dialog",d=>d.accept());
  await page.getByRole("button",{name:/Eliminar Toma/}).click();
+ await page.getByRole("button",{name:"Confirmar eliminación",exact:true}).click();
  await expect(page.getByText("Toma eliminada del almacenamiento local.",{exact:true})).toBeVisible();
  await page.reload();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(0);
