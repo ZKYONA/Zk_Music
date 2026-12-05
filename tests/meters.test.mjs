@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {samplePeakDb,meterFraction} from "../src/audio/zk-next/meters.ts";
+test("meter reads the larger stereo peak and handles silence",()=>{assert.equal(samplePeakDb([Float32Array.of(0,0)]),-90);assert.ok(Math.abs(samplePeakDb([Float32Array.of(.1),Float32Array.of(-.5)])-20*Math.log10(.5))<1e-9);assert.equal(samplePeakDb([Float32Array.of(1)]),0);assert.ok(samplePeakDb([Float32Array.of(2)])>6);assert.equal(samplePeakDb([Float32Array.of(NaN,Infinity)]),-90);});
+test("meter display saturates at its visual endpoints",()=>{assert.equal(meterFraction(-90),0);assert.equal(meterFraction(-30),.5);assert.equal(meterFraction(4),1);assert.equal(meterFraction(NaN),0);});

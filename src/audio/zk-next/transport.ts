@@ -1,10 +1,11 @@
+import {samplePeakDb} from "./meters";
 import {automationAt,validateAutomation} from "./automation";
 import compressorUrl from "./track-compressor.worklet.js?url&no-inline";
 import {eqCoefficients} from "./trackEq";
 import {clipRange,fadeEnvelope,envelopeAt} from "./clips";
 import type {StudioTrack} from "./mixClient";
 
-interface Voice { source:AudioBufferSourceNode; gain:GainNode; left:GainNode; right:GainNode; nodes:AudioNode[] }
+interface Voice { source:AudioBufferSourceNode; gain:GainNode; left:GainNode; right:GainNode; nodes:AudioNode[]; meters:[AnalyserNode,AnalyserNode] }
 /** Schedules all sources on one audio clock. Preview is pre-master, with fixed headroom. */
 export class MixTransport {
   private context:AudioContext|null=null;
@@ -12,6 +13,7 @@ export class MixTransport {
   private voices=new Map<string,Voice>();
   private buffers=new Map<Blob,AudioBuffer>();
   private compressorModule:Promise<void>|null=null;
+  private meterBuffer=new Float32Array(1024);
   private generation=0;
   private anchor=0;
   private position=0;
@@ -22,6 +24,12 @@ export class MixTransport {
   get endTime(){return this.duration;}
   get time(){return this.running&&this.context?Math.min(this.duration,Math.max(this.position,this.position+this.context.currentTime-this.anchor)):this.position;}
 
+  readMeters():Record<string,number>{
+    const result:Record<string,number>=Object.create(null);
+    if(!this.running)return result;
+    for(const [id,v] of this.voices){let peak=-90;for(const meter of v.meters){meter.getFloatTimeDomainData(this.meterBuffer);peak=Math.max(peak,samplePeakDb([this.meterBuffer]));}result[id]=peak;}
+    return result;
+  }
   private clear(){
     for(const v of this.voices.values()){
       try{v.source.stop();}catch{}
@@ -85,8 +93,10 @@ export class MixTransport {
         for(const point of envelope)if(point.time>offset)fade.gain.linearRampToValueAtTime(point.value,startAt+point.time-offset);
         if(buffer.numberOfChannels===1){gain.connect(left);gain.connect(right);}
         else{const split=ctx.createChannelSplitter(buffer.numberOfChannels);gain.connect(split);split.connect(left,0);split.connect(right,1);nodes.push(split);}
-        left.connect(merger,0,0);right.connect(merger,0,1);merger.connect(this.master);
-        this.voices.set(t.id,{source,gain,left,right,nodes});
+        const meters:[AnalyserNode,AnalyserNode]=[ctx.createAnalyser(),ctx.createAnalyser()];
+        for(const meter of meters)meter.fftSize=1024;
+        left.connect(meters[0]).connect(merger,0,0);right.connect(meters[1]).connect(merger,0,1);merger.connect(this.master);nodes.push(...meters);
+        this.voices.set(t.id,{source,gain,left,right,nodes,meters});
         source.start(startAt,range.first/buffer.sampleRate+offset,range.length-offset);
       }
       this.running=true;this.update(tracks,true);return true;

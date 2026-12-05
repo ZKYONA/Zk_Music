@@ -1,16 +1,16 @@
 import {useEffect,useRef,useState} from "react";
 import type {StudioTrack} from "./audio/zk-next/mixClient";
 import {MixTransport} from "./audio/zk-next/transport";
-interface Props{tracks:StudioTrack[];duration:number;disabled:boolean;onTime:(seconds:number)=>void;onPlaying:(playing:boolean)=>void}
+interface Props{tracks:StudioTrack[];duration:number;disabled:boolean;onTime:(seconds:number)=>void;onPlaying:(playing:boolean)=>void;onMeters:(meters:Record<string,number>)=>void}
 function timeLabel(s:number){const m=Math.floor(s/60);return `${m}:${(s-m*60).toFixed(2).padStart(5,"0")}`;}
-export function StudioTransport({tracks,duration,disabled,onTime,onPlaying}:Props){
+export function StudioTransport({tracks,duration,disabled,onTime,onPlaying,onMeters}:Props){
   const player=useRef<MixTransport|null>(null);
   if(!player.current)player.current=new MixTransport();
   const [position,setPosition]=useState(0),[playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState("");
   const request=useRef(0);
   const layout=tracks.map(t=>`${t.id}:${t.offset}:${t.duration}:${t.trimStart??0}:${t.trimEnd??t.duration}:${t.fadeIn??0}:${t.fadeOut??0}:${JSON.stringify(t.eq??null)}:${JSON.stringify(t.compressor??null)}:${JSON.stringify(t.automation??null)}`).join("|");
   function publish(value:number){setPosition(value);onTime(value);}
-  function state(value:boolean){setPlaying(value);onPlaying(value);}
+  function state(value:boolean){setPlaying(value);onPlaying(value);if(!value)onMeters({});}
   function pause(){request.current++;player.current!.pause();setLoading(false);publish(player.current!.time);state(false);}
   function stop(){request.current++;player.current!.stop();setLoading(false);publish(0);state(false);}
   async function start(from=position){
@@ -25,8 +25,8 @@ export function StudioTransport({tracks,duration,disabled,onTime,onPlaying}:Prop
   useEffect(()=>{if(disabled)pause();},[disabled]);
   useEffect(()=>{
     if(!playing)return;
-    let frame=0;
-    const tick=()=>{const t=player.current!.time;publish(t);if(t>=player.current!.endTime-.001){stop();return;}frame=requestAnimationFrame(tick);};
+    let frame=0,lastMeter=-Infinity;
+    const tick=(now:number)=>{const t=player.current!.time;publish(t);if(now-lastMeter>=100){lastMeter=now;onMeters(player.current!.readMeters());}if(t>=player.current!.endTime-.001){stop();return;}frame=requestAnimationFrame(tick);};
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
   },[playing,duration]);
   useEffect(()=>()=>{request.current++;player.current?.dispose();},[]);

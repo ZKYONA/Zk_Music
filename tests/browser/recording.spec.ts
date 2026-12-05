@@ -314,3 +314,20 @@ test("arrangement duplication and save-as preserve independent named projects",a
  await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Sesión original");
  await expect(page.getByLabel("Nombre pista 1",{exact:true})).toHaveValue("Doblaje");
 });
+
+test("track signal meter responds to playback, mute and stop",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
+ const meter=page.getByRole("meter",{name:"Nivel pista 1",exact:true});
+ await expect(meter).toHaveAttribute("aria-valuenow","-90");
+ await page.getByRole("button",{name:"Reproducir pistas",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Pausar pistas",exact:true})).toBeVisible();
+ await expect.poll(async()=>Number(await meter.getAttribute("aria-valuenow")),{timeout:3000,intervals:[50,100,200]}).toBeGreaterThan(-50);
+ await page.getByRole("button",{name:"Silenciar pista 1",exact:true}).click();
+ await expect.poll(async()=>Number(await meter.getAttribute("aria-valuenow")),{timeout:2000}).toBeLessThan(-60);
+ await page.getByRole("button",{name:"Detener pistas",exact:true}).click();
+ await expect(meter).toHaveAttribute("aria-valuenow","-90");
+});

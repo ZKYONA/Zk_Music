@@ -1,3 +1,4 @@
+import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
 import {TrackAutomation} from "./TrackAutomation";
 import {sliceAutomation} from "./audio/zk-next/automation";
 import type {TrackCompressor} from "./audio/zk-next/track-compressor.worklet.js";
@@ -27,6 +28,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const [beatLab,setBeatLab]=useState(false);
   const [playhead,setPlayhead]=useState(0);
   const [playing,setPlaying]=useState(false);
+  const [meters,setMeters]=useState<Record<string,number>>({});
   const [snap,setSnap]=useState(true);
   const drag=useRef<{id:string;x:number;offset:number;width:number;span:number}|null>(null);
   const [master,setMaster]=useState<MasterTarget>("off");
@@ -170,11 +172,12 @@ export function MixStudio({takes,onSave,onClose}:Props){
     {!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=8} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
     {beatLab&&<BeatSequencer disabled={busy||playing||tracks.length>=8} onAdd={item=>{add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}
     <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
-    <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying}/>
+    <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
     <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>
     <label className="toggle-row"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/><span>Ajustar desplazamiento a 0,1 s</span></label>
     {tracks.map((t,i)=><article key={t.id} className="mix-track">
       <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
+      <div className="track-level"><span>Señal post-fader</span><div className="track-meter" role="meter" aria-label={`Nivel pista ${i+1}`} aria-valuemin={-90} aria-valuemax={24} aria-valuenow={Math.round(Math.min(24,meters[t.id]??METER_FLOOR)*10)/10}><i className={(meters[t.id]??METER_FLOOR)>=0?"peak-over":""} style={{width:`${meterFraction(meters[t.id]??METER_FLOOR)*100}%`}}/></div><output>{(meters[t.id]??METER_FLOOR)<=-89.9?"−∞":(meters[t.id]??METER_FLOOR).toFixed(1)} dBFS{(meters[t.id]??METER_FLOOR)>=0?" · sobre 0":""}</output></div>
       <div className="track-organize"><label className="control"><span><strong>Nombre de pista</strong></span><input aria-label={`Nombre pista ${i+1}`} maxLength={180} value={t.name} disabled={busy} onChange={e=>update(t.id,{name:e.target.value})}/></label><button className="ghost-button" aria-label={`Duplicar pista ${i+1}`} disabled={busy||playing||!canDuplicate(tracks,t)} onClick={()=>duplicate(t)}>Duplicar</button><button className="ghost-button" aria-label={`Subir pista ${i+1}`} disabled={busy||playing||i===0} onClick={()=>reorder(t,-1)}>↑</button><button className="ghost-button" aria-label={`Bajar pista ${i+1}`} disabled={busy||playing||i===tracks.length-1} onClick={()=>reorder(t,1)}>↓</button></div>
       <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}>
         <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-clipLength(t))} aria-valuenow={t.offset} aria-disabled={busy||playing}
