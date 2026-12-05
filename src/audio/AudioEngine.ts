@@ -1,3 +1,6 @@
+import { correctionRatio, DEFAULT_CORRECTION, type CorrectionSettings } from "./zk-next/correction";
+import { DEFAULT_TUNING, type TuningSettings } from "./tuning";
+import pitchShiftUrl from "./zk-next/pitch-shift.worklet.js?url&no-inline";
 import { detectPitchYin } from "./zk-next/pitch";
 import { recordPcm, type Capture } from "./zk-next/recorder";
 import { wavBlob, attenuatePeak, analyzePcm } from "./zk-next/pcm";
@@ -190,6 +193,9 @@ export class AudioEngine {
   private inputAnalyser: AnalyserNode | null = null;
   private pitchAnalyser: AnalyserNode | null = null;
   private pitchWorker: Worker | null = null;
+  private pitchShift: AudioWorkletNode | null = null;
+  private correction: CorrectionSettings = {...DEFAULT_CORRECTION};
+  private tuning: TuningSettings = {...DEFAULT_TUNING};
   private pitchWorkerUnavailable = false;
   private pitchPending = false;
   private cachedPitch: PitchReading | null = null;
@@ -214,6 +220,17 @@ export class AudioEngine {
 
   constructor(profile: PerformanceProfile) {
     this.profile = profile;
+  }
+
+  setCorrection(settings:CorrectionSettings,tuning:TuningSettings):void {
+    this.correction={...settings};this.tuning={...tuning};
+    this.sendCorrection(this.cachedPitch);
+  }
+  correctionAvailable():boolean { return !!this.pitchShift; }
+  private sendCorrection(reading:PitchReading|null):void {
+    this.pitchShift?.port.postMessage({type:"target",enabled:this.correction.enabled&&this.correction.amount>0,
+      ratio:correctionRatio(reading,this.tuning,this.correction),frequency:reading&&reading.confidence>=.75?reading.frequency:0,
+      speedMs:this.correction.speedMs});
   }
 
   setProfile(profile: PerformanceProfile): void {
@@ -363,8 +380,16 @@ export class AudioEngine {
         this.noiseGate = null;
       }
 
-      this.highPass
-        .connect(this.lowEq)
+      try {
+        await this.context.audioWorklet.addModule(pitchShiftUrl);
+        this.pitchShift=new AudioWorkletNode(this.context,"zk-pitch-shift-v1",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit"});
+      } catch { this.pitchShift=null; }
+      if(this.pitchShift){
+        this.highPass.connect(this.pitchShift).connect(this.lowEq);
+        this.sendCorrection(null);
+      } else this.highPass.connect(this.lowEq);
+
+      this.lowEq
         .connect(this.midEq)
         .connect(this.clarityEq)
         .connect(this.deEssEq)
@@ -874,6 +899,7 @@ export class AudioEngine {
         this.pitchWorker = new Worker(new URL("./zk-next/pitch.worker.ts", import.meta.url), {type:"module"});
         this.pitchWorker.onmessage = (event:MessageEvent<PitchReading|null>) => {
           this.cachedPitch=event.data; this.pitchPending=false;
+          this.sendCorrection(this.cachedPitch);
         };
         this.pitchWorker.onerror = () => {
           this.pitchWorker?.terminate();this.pitchWorker=null;this.pitchPending=false;this.pitchWorkerUnavailable=true;this.cachedPitch=null;
@@ -883,7 +909,7 @@ export class AudioEngine {
     if (this.pitchPending) return this.cachedPitch;
     const values = new Float32Array(this.pitchAnalyser.fftSize);
     this.pitchAnalyser.getFloatTimeDomainData(values);
-    if (!this.pitchWorker) return detectPitchYin(values, this.context.sampleRate);
+    if (!this.pitchWorker) { const reading=detectPitchYin(values,this.context.sampleRate);this.cachedPitch=reading;this.sendCorrection(reading);return reading; }
     this.pitchPending=true;
     this.pitchWorker.postMessage({samples:values,sampleRate:this.context.sampleRate},[values.buffer]);
     return this.cachedPitch;
@@ -917,6 +943,8 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.pitchShift?.port.close();
+    this.pitchShift=null;
     this.pitchWorker?.terminate();
     this.pitchWorker=null;
     this.pitchPending=false;

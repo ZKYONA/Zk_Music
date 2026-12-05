@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "check": "tsc -b --pretty false && npm test",
     "preview": "vite preview",
-    "test": "tsc --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --outDir .test-build src/audio/zk-next/pcm.ts && node --experimental-strip-types --test tests/*.test.mjs && node --check src/audio/zk-next/pcm.worklet.js",
+    "test": "tsc --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --outDir .test-build src/audio/zk-next/pcm.ts && node --experimental-strip-types --test tests/*.test.mjs && node --check src/audio/zk-next/pcm.worklet.js && node --check src/audio/zk-next/pitch-shift.worklet.js",
     "test:browser": "playwright test"
   },
   "dependencies": {

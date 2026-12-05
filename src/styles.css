@@ -1004,3 +1004,4 @@ nav { display: grid; gap: 8px; }
 .editor-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .editor-preview {display:grid;gap:8px;margin-top:12px}
 .editor-preview audio {width:100%}
+.correction-controls{margin:12px 0;padding:12px;border:1px solid rgba(167,139,250,.22);border-radius:12px}.correction-controls .controls-grid{margin-top:10px}

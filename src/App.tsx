@@ -1,3 +1,4 @@
+import {DEFAULT_CORRECTION,type CorrectionSettings} from "./audio/zk-next/correction";
 import { TakeEditor } from "./TakeEditor";
 import type { EditedAudio } from "./audio/zk-next/editClient";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -131,8 +132,11 @@ export default function App() {
   const [tuning, setTuning] = useState<TuningSettings>(
     savedPreferences.tuning ?? DEFAULT_TUNING,
   );
+  const [correction,setCorrection]=useState<CorrectionSettings>(DEFAULT_CORRECTION);
   const [status, setStatus] = useState("Listo para crear.");
   const [error, setError] = useState("");
+
+  useEffect(()=>{engineRef.current?.setCorrection(correction,tuning);},[correction,tuning]);
 
   useEffect(() => {
     engineRef.current?.setProfile(profile);
@@ -660,6 +664,15 @@ export default function App() {
               }
             />
 
+            <section className="correction-controls" aria-label="Corrección tonal experimental">
+              <label className="toggle-row"><input type="checkbox" checked={correction.enabled} onChange={event=>setCorrection(old=>({...old,enabled:event.target.checked}))}/><span>Corrección tonal experimental</span><small>Usa la tonalidad elegida. Solo afecta la voz procesada; añade latencia y puede cambiar el timbre.</small></label>
+              {correction.enabled && <div className="controls-grid">
+                <label className="control"><span><strong>Intensidad</strong><output>{correction.amount}%</output></span><input type="range" min={0} max={100} value={correction.amount} onChange={event=>setCorrection(old=>({...old,amount:+event.target.value}))}/></label>
+                <label className="control"><span><strong>Retune</strong><output>{correction.speedMs} ms</output></span><input type="range" min={10} max={250} step={5} value={correction.speedMs} onChange={event=>setCorrection(old=>({...old,speedMs:+event.target.value}))}/></label>
+                <label className="control"><span><strong>Humanización</strong><output>{correction.humanize} cents</output></span><input type="range" min={0} max={30} value={correction.humanize} onChange={event=>setCorrection(old=>({...old,humanize:+event.target.value}))}/></label>
+                {micReady&&!engineRef.current?.correctionAvailable()&&<small role="status">Corrección tonal no disponible en este navegador.</small>}
+              </div>}
+            </section>
             <label className="control">
               <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
               <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
@@ -886,9 +899,9 @@ export default function App() {
                 <small>{preset.description}</small>
               </button>
             ))}
-            <button className="preset-button locked" disabled>
-              <strong>AutoTune</strong>
-              <small>Pitch correction real — siguiente etapa.</small>
+            <button className={"preset-button "+(correction.enabled?"selected-preset":"")} aria-pressed={correction.enabled} onClick={()=>setCorrection(old=>({...old,enabled:!old.enabled}))}>
+              <strong>Corrección tonal</strong>
+              <small>Experimental · tonalidad, intensidad y retune.</small>
             </button>
           </div>
 

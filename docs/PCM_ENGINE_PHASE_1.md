@@ -8,3 +8,6 @@ Pruebas: `npm install`, `npm run check`, `npm run build`. Pendiente: validación
 El medidor y la calibración usan la entrada previa al gate. La forma de onda de nuevas tomas se calcula directamente del PCM. La detección tonal usa Worker con fallback síncrono. Preferencias validadas; monitor desactivado al iniciar para evitar feedback.
 
 Pruebas de integración: `npm run build`, `npx playwright install chromium`, `npm run test:browser`. Chromium usa micrófono simulado para verificar grabación en los tres modos, formato WAV, audio no vacío y restauración tras recargar. Esto no sustituye pruebas con micrófonos físicos ni escucha de calidad.
+
+## Editor y corrección tonal experimental
+Editor no destructivo: recorte, fades, ganancia, normalización por pico, preview y guardado de copia WAV. Procesamiento en Worker. La corrección tonal usa YIN, objetivo de escala, ratio ajustado y línea de retardo de dos ventanas en AudioWorklet; no conserva formantes y puede introducir artefactos/latencia. Desactivada por defecto. Si dejan de llegar estimaciones, el ratio vuelve a 1. La captura directa evita estos efectos. Se requieren pruebas perceptuales antes de declararla profesional.
