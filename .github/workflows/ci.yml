@@ -23,7 +23,26 @@ jobs:
           node-version: 22
 
       - name: Install
-        run: npm install
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=high --json > dependency-audit.json
+
+      - name: Preserve resolved dependencies and audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-evidence-${{ github.sha }}
+          path: |
+            package-lock.json
+            dependency-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Type check
         run: npm run check

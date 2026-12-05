@@ -5,6 +5,8 @@ A green build is necessary, not sufficient for professional audio release.
 ## Automated release gate
 
 - TypeScript and all DSP/data unit tests
+- Dependency audit (high/critical gate; report and generated lockfile retained)
+- Recording/WAV export network-request regression test
 - Production build
 - Chromium recording with simulated microphone (all capture modes)
 - WAV format and nonempty samples, edit, mix, local persistence

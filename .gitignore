@@ -12,3 +12,4 @@ src-tauri/target/
 *.tsbuildinfo
 playwright-report/
 test-results/
+dependency-audit.json

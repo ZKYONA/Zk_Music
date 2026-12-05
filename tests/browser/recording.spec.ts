@@ -331,3 +331,22 @@ test("track signal meter responds to playback, mute and stop",async({page})=>{
  await page.getByRole("button",{name:"Detener pistas",exact:true}).click();
  await expect(meter).toHaveAttribute("aria-valuenow","-90");
 });
+
+test("recording and WAV export do not send audio to a network endpoint",async({page,context})=>{
+ const violations:string[]=[];
+ context.on("request",request=>{
+  const u=new URL(request.url());
+  if(!["http:","https:"].includes(u.protocol))return;
+  if(u.origin!=="http://127.0.0.1:4173"||!["GET","HEAD"].includes(request.method())||request.postData()!==null)violations.push(request.method()+" "+u.origin+u.pathname);
+ });
+ await page.goto("/");
+ await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("dry");
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(600);
+ await page.getByRole("button",{name:"Detener",exact:true}).click();
+ await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
+ const event=page.waitForEvent("download");await page.getByRole("button",{name:"WAV",exact:true}).click();
+ const wav=await readFile((await (await event).path())!);expect(wav.toString("ascii",0,4)).toBe("RIFF");
+ expect(violations).toEqual([]);
+});
