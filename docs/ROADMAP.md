@@ -54,6 +54,7 @@
 - Export WAV / FLAC / MP3 where supported
 
 ## Phase 5 — Desktop/mobile product
+- [x] Initial installable PWA manifest and offline asset caching (native installers pending)
 - Tauri desktop shell
 - Signed Windows builds
 - Android/iOS prototype

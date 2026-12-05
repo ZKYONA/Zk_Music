@@ -12,6 +12,7 @@ Local-first music studio for recording, vocal processing, non-destructive editin
 - Local mastering presets with gated K-weighted loudness estimate and sample peak ceiling.
 - IndexedDB take/project library and portable .zkmix backups.
 - Responsive interface; no new runtime dependencies beyond React.
+- Installable web app manifest, generated offline asset cache and local production workflow.
 
 ## Development (Node 22)
 
@@ -28,6 +29,10 @@ Use localhost or HTTPS for microphone capture and AudioWorklets. Browser tests u
 
 ## Limits and status
 
-This is a developing studio, not a certified professional DAW. Capture is limited to 180 seconds per take; mixing to 8 tracks, 5 minutes and bounded PCM memory. Live preview uses separate pre-master gain staging. Pitch correction is experimental and lacks formant preservation; mastering is not certified LUFS/true-peak or AI. Physical microphone tests, perceptual audio evaluation, cross-browser validation and native installers remain necessary. See [roadmap](docs/ROADMAP.md) and [audio implementation notes](docs/PCM_ENGINE_PHASE_1.md).
+This is a developing studio, not a certified professional DAW. Capture is limited to 180 seconds per take; mixing to 8 tracks, 5 minutes and bounded PCM memory. Live preview uses separate pre-master gain staging. Pitch correction is experimental and lacks formant preservation; mastering uses a non-certified LUFS and oversampled peak estimate, not AI. Physical microphone tests, perceptual audio evaluation, cross-browser validation and native installers remain necessary. See [roadmap](docs/ROADMAP.md) and [audio implementation notes](docs/PCM_ENGINE_PHASE_1.md).
 
 Copyright (c) 2026 ZK Music. All rights reserved.
+
+## Install and offline use
+
+Serve the production build over HTTPS or localhost. Compatible browsers can install the web app using their install/add-to-home-screen menu. After the first complete online load, the service worker caches the application assets (not microphone audio or project files); projects remain in IndexedDB. Export .zkmix backups. This is a PWA, not a signed native Windows or Android installer.

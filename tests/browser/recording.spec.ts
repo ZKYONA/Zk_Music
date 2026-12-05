@@ -127,3 +127,18 @@ test("creates a synthesized beat in the mixer and undoes the addition",async({pa
  await page.getByRole("button",{name:"Rehacer",exact:true}).click();
  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
 });
+
+test("production app reloads offline after service worker installation",async({page,context})=>{
+ await page.goto("/");
+ await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise<void>(resolve=>navigator.serviceWorker.addEventListener("controllerchange",()=>resolve(),{once:true}));});
+ await context.setOffline(true);
+ try{
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"Tu estudio, sin el laberinto."})).toBeVisible();
+  await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+  await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+  await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
+  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
+ }finally{await context.setOffline(false);}
+});
