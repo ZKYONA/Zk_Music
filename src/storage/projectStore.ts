@@ -25,6 +25,7 @@ export function validateProject(value:unknown):MixProject{
     const start=t.trimStart??0,end=t.trimEnd??t.duration;
     if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>t.duration+.001||end<=start||t.offset+end-start>300.01)throw new Error("Recorte inválido.");
     if(![t.fadeIn??0,t.fadeOut??0].every(v=>Number.isFinite(v)&&v>=0&&v<=5))throw new Error("Fundido inválido.");
+    if(t.eq!==undefined){const e=t.eq;if(!e||![e.low,e.mid,e.high].every(v=>Number.isFinite(v)&&Math.abs(v)<=12)||!Number.isFinite(e.highpass)||!(e.highpass===0||e.highpass>=20&&e.highpass<=250))throw new Error("Ecualizador inválido.");}
     if(t.peaks!==undefined&&(!Array.isArray(t.peaks)||t.peaks.length>240||!t.peaks.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))throw new Error("Forma de onda inválida.");
     ids.add(t.id);bytes+=t.blob.size;
   }

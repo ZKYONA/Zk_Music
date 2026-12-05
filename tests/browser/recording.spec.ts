@@ -67,6 +67,9 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
  await page.getByRole("spinbutton",{name:"Recorte inicial pista 1",exact:true}).fill("0.1");
  await page.getByRole("spinbutton",{name:"Fundido entrada pista 1",exact:true}).fill("0.05");
+ await page.getByText("Ecualizador de pista 1",{exact:true}).click();
+ await page.getByRole("spinbutton",{name:"Graves pista 1",exact:true}).fill("-3");
+ await page.getByRole("combobox",{name:"Pasa-altos pista 1",exact:true}).selectOption("80");
  await page.getByRole("slider",{name:"Mover pista 2",exact:true}).focus();
  await page.keyboard.press("ArrowRight");
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");
@@ -99,6 +102,9 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Proyecto prueba");
  await expect(page.getByRole("spinbutton",{name:"Recorte inicial pista 1",exact:true})).toHaveValue("0.1");
  await expect(page.getByRole("spinbutton",{name:"Fundido entrada pista 1",exact:true})).toHaveValue("0.05");
+ await page.getByText("Ecualizador de pista 1",{exact:true}).click();
+ await expect(page.getByRole("spinbutton",{name:"Graves pista 1",exact:true})).toHaveValue("-3");
+ await expect(page.getByRole("combobox",{name:"Pasa-altos pista 1",exact:true})).toHaveValue("80");
  await expect(page.getByRole("combobox",{name:"Preset de masterización",exact:true})).toHaveValue("balanced");
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");

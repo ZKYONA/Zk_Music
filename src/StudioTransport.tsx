@@ -8,7 +8,7 @@ export function StudioTransport({tracks,duration,disabled,onTime,onPlaying}:Prop
   if(!player.current)player.current=new MixTransport();
   const [position,setPosition]=useState(0),[playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState("");
   const request=useRef(0);
-  const layout=tracks.map(t=>`${t.id}:${t.offset}:${t.duration}:${t.trimStart??0}:${t.trimEnd??t.duration}:${t.fadeIn??0}:${t.fadeOut??0}`).join("|");
+  const layout=tracks.map(t=>`${t.id}:${t.offset}:${t.duration}:${t.trimStart??0}:${t.trimEnd??t.duration}:${t.fadeIn??0}:${t.fadeOut??0}:${JSON.stringify(t.eq??null)}`).join("|");
   function publish(value:number){setPosition(value);onTime(value);}
   function state(value:boolean){setPlaying(value);onPlaying(value);}
   function pause(){request.current++;player.current!.pause();setLoading(false);publish(player.current!.time);state(false);}

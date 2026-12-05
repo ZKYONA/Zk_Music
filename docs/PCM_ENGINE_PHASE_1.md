@@ -45,3 +45,5 @@ Armonía offline experimental: transposición granular con dos ventanas, interva
 Exportación MIDI tipo 1 desde Beat Lab: tempo, 4/4, 480 PPQ, pistas separadas para batería GM, bajo y melodía, swing, duración y retrigger de notas. No incluye audio ni replica exactamente los timbres del sintetizador; .zkbeat conserva los parámetros originales.
 
 Editor: lectura directa de WAV RIFF PCM 8/16/24/32 bits y float32 mono/estéreo, con validación de chunks, longitud y memoria. Evita resampling del navegador para estos formatos; otros formatos conservan fallback de decodeAudioData. El procesamiento de armonía recorta PCM sin normalización intermedia.
+
+EQ por pista: tres bandas de campana fijas (150 Hz, 1 kHz, 6 kHz, ±12 dB) y pasa-altos opcional 40–250 Hz. Coeficientes biquad compartidos por render offline y escucha IIR en vivo; no se aplica al stem pre-EQ. El ajuste se conserva en proyectos y backups. Cambios de EQ requieren detener reproducción. Al buscar dentro de un clip, los filtros reinician estado; puede existir una breve diferencia transitoria respecto al render desde cero.

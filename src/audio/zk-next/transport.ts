@@ -1,3 +1,4 @@
+import {eqCoefficients} from "./trackEq";
 import {clipRange,fadeEnvelope,envelopeAt} from "./clips";
 import type {StudioTrack} from "./mixClient";
 
@@ -65,7 +66,10 @@ export class MixTransport {
         const gain=ctx.createGain(),fade=ctx.createGain();const left=ctx.createGain(),right=ctx.createGain();
         const merger=ctx.createChannelMerger(2);
         const nodes:AudioNode[]=[source,fade,gain,left,right,merger];
-        source.connect(fade).connect(gain);
+        source.connect(fade);
+        let tail:AudioNode=fade;
+        for(const {a,b} of eqCoefficients(t.eq,ctx.sampleRate)){const filter=ctx.createIIRFilter(b,a);tail.connect(filter);tail=filter;nodes.push(filter);}
+        tail.connect(gain);
         const startAt=this.anchor+Math.max(0,t.offset-this.position);
         const envelope=fadeEnvelope(range.length,t.fadeIn,t.fadeOut);
         fade.gain.setValueAtTime(envelopeAt(envelope,offset),startAt);
