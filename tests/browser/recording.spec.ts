@@ -6,7 +6,7 @@ for (const mode of ["mix", "vocal", "dry"] as const) {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("/");
-    await page.getByLabel("Modo de captura").selectOption(mode);
+    await page.getByRole("combobox", {name:"Modo de captura",exact:true}).selectOption(mode);
     await page.getByRole("button", {name: "Grabar", exact: true}).click();
     await expect(page.getByRole("button", {name: "Detener", exact: true})).toBeEnabled();
     await page.waitForTimeout(1200);
