@@ -400,7 +400,7 @@ export default function App() {
       setRecording(true);
       setBusy(false);
       setStatus(captureMode === "mix" ? "Grabando mezcla en WAV…" : captureMode === "dry" ? "Grabando entrada directa en WAV…" : "Grabando voz procesada en WAV…");
-      const {blob, analysis} = await session.result;
+      const {blob, analysis, interrupted} = await session.result;
       setRecording(false);
       setBusy(true);
       const url = URL.createObjectURL(blob);
@@ -414,7 +414,7 @@ export default function App() {
       const { url: _url, ...storedTake } = take;
       try {
         await putStoredTake(storedTake);
-        setStatus("Toma WAV de 24 bits guardada localmente.");
+        setStatus(interrupted?"Toma parcial WAV guardada localmente. "+interrupted:"Toma WAV de 24 bits guardada localmente.");
       } catch {
         setStatus("Toma disponible en esta sesión; descarga el archivo antes de cerrar.");
       }

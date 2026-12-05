@@ -4,7 +4,7 @@ import { DEFAULT_TUNING, type TuningSettings } from "./tuning";
 import pitchShiftUrl from "./zk-next/pitch-shift.worklet.js?url&no-inline";
 import { detectPitchYin } from "./zk-next/pitch";
 import { recordPcm, type Capture } from "./zk-next/recorder";
-import { wavBlob, attenuatePeak, analyzePcm } from "./zk-next/pcm";
+import { exportCapture } from "./zk-next/captureExport";
 import {
   PERFORMANCE_PROFILES,
   type PerformanceProfile,
@@ -814,7 +814,7 @@ export class AudioEngine {
     }
   }
 
-  async startTake(playBeat = true, mode: CaptureMode = "mix"): Promise<{ result: Promise<{blob: Blob; analysis: TakeAnalysis}> }> {
+  async startTake(playBeat = true, mode: CaptureMode = "mix"): Promise<{ result: Promise<{blob: Blob; analysis: TakeAnalysis; interrupted?:string}> }> {
     if (this.capture || this.startingTake) throw new Error("Ya hay una grabación activa.");
     this.startingTake = true;
     let capture: Capture | undefined;
@@ -828,10 +828,10 @@ export class AudioEngine {
       });
       this.capture = capture;
       const current = capture;
-      const result = current.result.then(take => {
+      const result = current.result.then(async take => {
         if (!take.channels[0].length) throw new Error("La toma está vacía.");
-        const normalized = mode === "dry" ? take : attenuatePeak(take, -1);
-        return {blob: wavBlob(normalized), analysis: analyzePcm(normalized)};
+        this.stopBeat();this.stopMetronome();
+        return {...await exportCapture(take,mode==="dry"),interrupted:take.interrupted};
       }).finally(() => {
         if (this.capture === current) {
           this.capture = null;

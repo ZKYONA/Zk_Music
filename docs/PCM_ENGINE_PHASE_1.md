@@ -27,3 +27,5 @@ Mejora vocal: de-esser dinámico por banda alrededor de 6,5 kHz, con ataque/rele
 El master incorpora estimación de picos entre muestras por interpolación sinc con ventana, 16 taps y 4×; ajusta ganancia a un techo estimado -1 dBTP. No equivale a certificación ITU ni a limitación true-peak en vivo; falta validación contra medidor de referencia.
 
 Recuperación: una instantánea separada de la sesión de mezcla con cambios, guardada tras 700 ms de inactividad, sin sobrescribir proyectos nombrados. Recuperación como copia sin guardar. No garantiza recuperar cambios hechos inmediatamente antes de un cierre forzado, ni sustituye exportar respaldos .zkmix. El navegador puede borrar IndexedDB.
+
+Finalización robusta de captura: si el procesador o el contexto falla después de entregar bloques válidos, se conserva una toma parcial etiquetada. La codificación WAV y el cálculo de forma de onda se realizan en Worker; si falla, se conserva el PCM para codificar localmente en el hilo principal. No recupera una grabación ante cierre total del navegador.
