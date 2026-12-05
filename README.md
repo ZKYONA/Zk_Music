@@ -61,3 +61,5 @@ The menu opens actual recording, take library, mixer, Beat Lab, saved projects, 
 ## Sakura Studio theme
 
 Character-free Japanese garden artwork (original local SVG, cherry blossoms, mountain, lake, temple, red bridge), violet dark panels, color-coded timeline clips and functional quick navigation. The illustration is decorative; controls remain live and responsive. Art is included in the offline asset cache, with no external network requirement.
+
+The Sakura mixer desk provides a compact arrangement overview and per-track vertical gain fader, pan, mute/solo, live sample peak meter and direct navigation to the detailed clip/FX editor. It reflects actual project data; waveforms are shown only when recorded peak data is available. Changes use the same project history and persistence as the detailed editor.

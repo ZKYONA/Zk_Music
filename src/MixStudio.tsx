@@ -1,3 +1,4 @@
+import {MixerDesk} from "./MixerDesk";
 import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
 import {TrackAutomation} from "./TrackAutomation";
 import {sliceAutomation} from "./audio/zk-next/automation";
@@ -30,6 +31,8 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
   const projectRegion=useRef<HTMLDivElement|null>(null);
   const beatRegion=useRef<HTMLDivElement|null>(null);
   const [playhead,setPlayhead]=useState(0);
+  const trackRegions=useRef(new Map<string,HTMLElement>());
+  function inspectTrack(id:string){const element=trackRegions.current.get(id);element?.scrollIntoView({block:"start",behavior:"instant"});element?.focus({preventScroll:true});}
   const [playing,setPlaying]=useState(false);
   const [meters,setMeters]=useState<Record<string,number>>({});
   const [snap,setSnap]=useState(true);
@@ -209,9 +212,10 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     {beatLab&&<BeatSequencer disabled={busy||playing||tracks.length>=8} onAdd={item=>{add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}</div>
     <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
     <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
+    <MixerDesk tracks={tracks} meters={meters} playhead={playhead} span={timelineSpan} disabled={busy} onChange={update} onInspect={inspectTrack}/>
     <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>
     <label className="toggle-row"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/><span>Ajustar desplazamiento a 0,1 s</span></label>
-    {tracks.map((t,i)=><article key={t.id} className={`mix-track track-tone-${i%5}`}>
+    {tracks.map((t,i)=><article key={t.id} ref={node=>{if(node)trackRegions.current.set(t.id,node);else trackRegions.current.delete(t.id);}} tabIndex={-1} aria-label={`Editor de pista ${i+1}`} className={`mix-track track-tone-${i%5} studio-anchor`}>
       <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
       <div className="track-level"><span>Señal post-fader</span><div className="track-meter" role="meter" aria-label={`Nivel pista ${i+1}`} aria-valuemin={-90} aria-valuemax={24} aria-valuenow={Math.round(Math.min(24,meters[t.id]??METER_FLOOR)*10)/10}><i className={(meters[t.id]??METER_FLOOR)>=0?"peak-over":""} style={{width:`${meterFraction(meters[t.id]??METER_FLOOR)*100}%`}}/></div><output>{(meters[t.id]??METER_FLOOR)<=-89.9?"−∞":(meters[t.id]??METER_FLOOR).toFixed(1)} dBFS{(meters[t.id]??METER_FLOOR)>=0?" · sobre 0":""}</output></div>
       <div className="track-organize"><label className="control"><span><strong>Nombre de pista</strong></span><input aria-label={`Nombre pista ${i+1}`} maxLength={180} value={t.name} disabled={busy} onChange={e=>update(t.id,{name:e.target.value})}/></label><button className="ghost-button" aria-label={`Duplicar pista ${i+1}`} disabled={busy||playing||!canDuplicate(tracks,t)} onClick={()=>duplicate(t)}>Duplicar</button><button className="ghost-button" aria-label={`Subir pista ${i+1}`} disabled={busy||playing||i===0} onClick={()=>reorder(t,-1)}>↑</button><button className="ghost-button" aria-label={`Bajar pista ${i+1}`} disabled={busy||playing||i===tracks.length-1} onClick={()=>reorder(t,1)}>↓</button></div>

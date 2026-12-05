@@ -1,0 +1,37 @@
+import type {StudioTrack} from "./audio/zk-next/mixClient";
+import {clipLength} from "./audio/zk-next/clips";
+import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
+interface Props{tracks:StudioTrack[];meters:Record<string,number>;playhead:number;span:number;disabled:boolean;onChange:(id:string,patch:Partial<StudioTrack>)=>void;onInspect:(id:string)=>void}
+const tone=(i:number)=>"track-tone-"+i%5;
+export function MixerDesk({tracks,meters,playhead,span,disabled,onChange,onInspect}:Props){
+ const hasSolo=tracks.some(t=>t.solo);
+ return <section className="mixer-desk" aria-label="Mesa de mezcla rápida">
+  <header className="desk-heading"><div><p className="eyebrow">SAKURA / MESA DE MEZCLA</p><h3>Arreglo y canales</h3></div><span className="chip">{tracks.length}/8 pistas · 48 kHz</span></header>
+  {!tracks.length?<p className="desk-empty">Importa audio, añade una toma o crea un beat para comenzar. Aquí aparecerán los clips y los canales reales de tu proyecto.</p>:<>
+   <div className="desk-arrangement" aria-label="Vista general de la línea de tiempo">
+    <div className="desk-ruler"><span>PISTA</span><div>{Array.from({length:5},(_,i)=><small key={i}>{(span*i/4).toFixed(1)}s</small>)}</div></div>
+    {tracks.map((t,i)=><div className={`desk-lane ${tone(i)}`} key={t.id}>
+     <button className="desk-lane-name" title={t.name} onClick={()=>onInspect(t.id)}><span>{i+1}</span><strong>{t.name}</strong></button>
+     <div className="desk-lane-timeline"><button className="desk-clip" title={`${t.name} · ${clipLength(t).toFixed(2)} s`} aria-label={`Inspeccionar clip ${i+1}`} onClick={()=>onInspect(t.id)} style={{left:`${t.offset/span*100}%`,width:`${clipLength(t)/span*100}%`,opacity:t.mute||(hasSolo&&!t.solo)?.35:1}}>
+      {t.peaks?.length?<span className="desk-wave" aria-hidden="true">{t.peaks.filter((_,j)=>{const sec=(j+.5)*t.duration/t.peaks!.length;return sec>=(t.trimStart??0)&&sec<=(t.trimEnd??t.duration);}).map((p,j)=><i key={j} style={{height:`${Math.max(3,p*100)}%`}}/>)}</span>:null}
+      <small>{t.name}</small>
+     </button><i className="desk-cursor" style={{left:`${Math.min(100,playhead/span*100)}%`}}/></div>
+    </div>)}
+   </div>
+   <div className="desk-channel-bank" aria-label="Canales de mezcla">
+    {tracks.map((t,i)=>{const db=meters[t.id]??METER_FLOOR;return <article className={`desk-channel ${tone(i)}`} key={t.id}>
+     <button className="desk-channel-name" title={t.name} onClick={()=>onInspect(t.id)}><small>CH {String(i+1).padStart(2,"0")}</small><strong>{t.name}</strong></button>
+     <div className="desk-fader-block"><div className="desk-scale" aria-hidden="true"><span>+12</span><span>0</span><span>−12</span><span>−24</span><span>−36</span></div>
+      <input className="desk-fader" type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={disabled} aria-label={`Fader canal ${i+1}`} onChange={e=>onChange(t.id,{gainDb:+e.target.value})}/>
+      <div className="desk-meter" aria-hidden="true"><i className={db>=0?"over":""} style={{height:`${meterFraction(db)*100}%`}}/></div>
+     </div>
+     <output className="desk-db">{t.gainDb.toFixed(1)} dB</output>
+     <label className="desk-pan"><small>Pan {t.pan===0?"C":t.pan<0?"L":"R"} {t.pan===0?"":Math.round(Math.abs(t.pan)*100)}</small><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={disabled} aria-label={`Pan canal ${i+1}`} onChange={e=>onChange(t.id,{pan:+e.target.value})}/></label>
+     <div className="desk-switches"><button aria-label={`Mute canal ${i+1}`} aria-pressed={t.mute} disabled={disabled} onClick={()=>onChange(t.id,{mute:!t.mute})}>M</button><button aria-label={`Solo canal ${i+1}`} aria-pressed={t.solo} disabled={disabled} onClick={()=>onChange(t.id,{solo:!t.solo})}>S</button></div>
+     <button className="desk-inspect" onClick={()=>onInspect(t.id)}>Editar / FX</button>
+    </article>})}
+   </div>
+  </>}
+  <small className="desk-note">Vista general sincronizada con el arreglo. Selecciona un clip o canal para editarlo. Medidores de pico de muestra post-fader; no son true peak.</small>
+ </section>;
+}
