@@ -1028,3 +1028,34 @@ nav { display: grid; gap: 8px; }
 .recovery-banner{display:grid;gap:6px;border:1px solid rgba(251,191,36,.38);background:rgba(251,191,36,.06);padding:12px;border-radius:10px;margin:12px 0}.recovery-banner>span{font-size:.8rem;color:#b5a995}.recovery-banner .editor-actions{margin:0}
 .studio-crash{max-width:620px;margin:12vh auto;padding:24px;line-height:1.6}.studio-crash h1{font-size:clamp(24px,4vw,40px);line-height:1.15}.studio-crash p{color:#b6b9c8}
 .take-delete-confirm{padding:10px;border:1px solid rgba(255,100,120,.35);background:rgba(255,100,120,.06);border-radius:9px;margin-top:8px}.take-delete-confirm p{font-size:.8rem;margin:0}.take-delete-confirm .editor-actions{margin-top:8px}
+/* Keep intrinsic grid widths from pushing interactive controls into adjacent panels. */
+.workspace,.hero-grid,.panel,.take-library,.take-list,.take-card,.take-actions,
+.controls-grid,.control,.beat-sequencer,.beat-grid-scroll,.mix-add,.mix-project-bar,
+.editor-preview,.studio-transport{min-width:0}
+.hero-grid{grid-template-columns:minmax(0,1.55fr) minmax(260px,.8fr)}
+.take-list{grid-template-columns:minmax(0,1fr)}
+.take-card-library{grid-template-columns:minmax(0,1fr)}
+.take-actions{flex-wrap:wrap;justify-content:flex-start}
+.take-actions>button{min-width:0;max-width:100%;flex:1 1 auto}
+.take-delete-confirm{grid-column:1/-1;min-width:0}
+.take-preview-footer{grid-template-columns:minmax(0,1fr) auto}
+.take-card audio,.editor-preview audio{min-width:0;max-width:100%}
+.control{grid-template-columns:minmax(0,1fr)}
+.control select,.control input{min-width:0;max-width:100%}
+.control>span{flex-wrap:wrap;overflow-wrap:anywhere}
+.beat-grid-scroll{width:100%;max-width:100%;overscroll-behavior-inline:contain}
+.beat-grid{min-width:490px}
+.mix-project-bar .control,.mix-add .control{flex:1 1 160px;max-width:100%}
+.panel-heading>div,.topbar>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:980px){.app-shell,.hero-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){
+ .controls-grid,.preset-row,.ambience-grid,.tuning-selects,.pitch-target-card{grid-template-columns:minmax(0,1fr)}
+ .take-card-library,.take-card{grid-template-columns:minmax(0,1fr)}
+ .panel-heading{flex-wrap:wrap;gap:10px}
+ .recording-meter-block{max-width:100%}
+ .engine-state{max-width:100%;flex-wrap:wrap}
+ .mix-project-bar .control,.mix-add .control{flex-basis:100%;min-width:0}
+ .beat-sequencer .panel-heading button{max-width:100%}
+ .take-actions>button{flex:1 1 calc(50% - 7px)}
+ .editor-actions>button{max-width:100%;white-space:normal}
+}
