@@ -1059,3 +1059,4 @@ nav { display: grid; gap: 8px; }
  .take-actions>button{flex:1 1 calc(50% - 7px)}
  .editor-actions>button{max-width:100%;white-space:normal}
 }
+.melody-lab{margin:10px 0 14px;min-width:0}.melody-grid .beat-step{height:24px}.melody-grid .beat-row>strong{padding:5px 6px;border-radius:4px;text-align:center}.melody-grid .white-key{background:#dcdce8;color:#242139}.melody-grid .sharp-key{background:#222033;color:#e9e5fb;border:1px solid #52496c}.step-polyphony{display:block;font-size:.59rem;opacity:.65}.melody-grid .beat-step.on{background:#2e9d95;border-color:#83ddd5}

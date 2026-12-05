@@ -1,10 +1,12 @@
 import {useEffect,useRef,useState} from "react";
-import {DEFAULT_PATTERN,DRUMS,type Drum,type Pattern} from "./audio/zk-next/sequencer";
+import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
 interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[]})=>void;onClose:()=>void}
 const names:Record<Drum,string>={kick:"Kick",snare:"Snare",hat:"Hi-hat",clap:"Clap"};
 const noteName=(midi:number)=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+(Math.floor(midi/12)-1);
 export function BeatSequencer({disabled,onAdd,onClose}:Props){
  const [pattern,setPattern]=useState<Pattern>(DEFAULT_PATTERN),[busy,setBusy]=useState(false),[error,setError]=useState(""),[url,setUrl]=useState("");
+ const [octave,setOctave]=useState(4);
+ const melody=pattern.melody??DEFAULT_MELODY;
  const [rendered,setRendered]=useState<{blob:Blob;duration:number;peaks:number[]}|null>(null);
  const worker=useRef<Worker|null>(null);
  const alive=useRef(true);
@@ -12,6 +14,13 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  useEffect(()=>{if(!rendered){setUrl("");return;}const u=URL.createObjectURL(rendered.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[rendered]);
  function change(patch:Partial<Pattern>){setPattern(p=>({...p,...patch}));setRendered(null);}
  function toggle(d:Drum,i:number){setPattern(p=>({...p,drums:{...p.drums,[d]:p.drums[d].map((v,j)=>j===i?!v:v)}}));setRendered(null);}
+ function changeMelody(patch:Partial<Melody>){setPattern(old=>({...old,melody:{...(old.melody??DEFAULT_MELODY),...patch}}));setRendered(null);}
+ function toggleNote(step:number,midi:number){
+   setPattern(old=>{
+     const m=old.melody??DEFAULT_MELODY;
+     return {...old,melody:{...m,steps:m.steps.map((notes,i)=>i!==step?notes:notes.includes(midi)?notes.filter(n=>n!==midi):notes.length<4?[...notes,midi].sort((a,b)=>a-b):notes)}};
+   });setRendered(null);
+ }
  async function generate(add:boolean){
   if(worker.current)return;setError("");setBusy(true);
   try{
@@ -31,7 +40,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  }
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
   <div className="panel-heading"><div><p className="eyebrow">PRODUCCIÓN · SÍNTESIS LOCAL</p><h2>Beat Lab</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar Beat Lab</button></div>
-  <p className="quality-note">Programa un compás de 16 pasos. Sintetiza batería y bajo originales sin muestras externas. Repite el patrón y añádelo como pista WAV.</p>
+  <p className="quality-note">Programa un compás de 16 pasos. Sintetiza batería, bajo y melodías originales sin muestras externas. Repite el patrón y añádelo como pista WAV.</p>
   <div className="controls-grid">
    <label className="control"><span><strong>Tempo</strong><output>{pattern.bpm} BPM</output></span><input aria-label="Tempo del beat" type="range" min={60} max={200} value={pattern.bpm} disabled={busy} onChange={e=>change({bpm:+e.target.value})}/></label>
    <label className="control"><span><strong>Compases</strong></span><select aria-label="Compases del beat" value={pattern.bars} disabled={busy} onChange={e=>change({bars:+e.target.value})}>{[1,2,4,8,16].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
@@ -43,7 +52,20 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   </div></div>
   <label className="toggle-row"><input type="checkbox" checked={pattern.bass} disabled={busy} onChange={e=>change({bass:e.target.checked})}/><span>Bajo melódico sintetizado</span></label>
   {pattern.bass&&<div className="bass-grid">{pattern.notes.map((n,i)=><label key={i}><small>{i+1}</small><select aria-label={`Nota bajo paso ${i+1}`} disabled={busy} value={n??""} onChange={e=>change({notes:pattern.notes.map((v,j)=>j===i?(e.target.value===""?null:+e.target.value):v)})}><option value="">—</option>{Array.from({length:25},(_,j)=>36+j).map(m=><option key={m} value={m}>{noteName(m)}</option>)}</select></label>)}</div>}
-  <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setPattern(DEFAULT_PATTERN);setRendered(null);}}>Patrón inicial</button><button className="ghost-button" disabled={busy} onClick={()=>change({drums:{kick:Array(16).fill(false),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)},notes:Array(16).fill(null)})}>Limpiar patrón</button><button className="ghost-button" disabled={busy} onClick={()=>void generate(false)}>Generar preview del beat</button><button className="primary-button" disabled={busy||disabled} onClick={()=>void generate(true)}>{busy?"Generando…":"Añadir beat al mezclador"}</button></div>
+  <label className="toggle-row"><input type="checkbox" checked={melody.enabled} disabled={busy} onChange={e=>changeMelody({enabled:e.target.checked})}/><span>Piano roll polifónico</span><small>Hasta cuatro notas por paso; tres octavas, 16 pasos.</small></label>
+  {melody.enabled&&<section className="melody-lab" aria-label="Piano roll">
+   <div className="controls-grid">
+    <label className="control"><span><strong>Instrumento</strong></span><select aria-label="Instrumento melódico" disabled={busy} value={melody.voice} onChange={e=>changeMelody({voice:e.target.value as MelodyVoice})}><option value="keys">Teclas · síntesis aditiva</option><option value="pluck">Pluck</option><option value="soft">Suave</option></select></label>
+    <label className="control"><span><strong>Octava visible</strong></span><select aria-label="Octava del piano roll" disabled={busy} value={octave} onChange={e=>setOctave(+e.target.value)}>{[3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+    <label className="control"><span><strong>Duración de nota</strong></span><select aria-label="Duración de nota" disabled={busy} value={melody.length} onChange={e=>changeMelody({length:+e.target.value as Melody["length"]})}><option value={1}>1 paso</option><option value={2}>2 pasos</option><option value={4}>4 pasos</option></select></label>
+    <label className="control"><span><strong>Volumen melódico</strong><output>{melody.volume}%</output></span><input aria-label="Volumen melódico" type="range" min={0} max={100} disabled={busy} value={melody.volume} onChange={e=>changeMelody({volume:+e.target.value})}/></label>
+   </div>
+   <div className="beat-grid-scroll"><div className="beat-grid melody-grid"><span/><div className="beat-step-labels">{melody.steps.map((notes,i)=><small key={i}>{i+1}<span className="step-polyphony">{notes.length}/4</span></small>)}</div>
+    {Array.from({length:12},(_,i)=>(octave+1)*12+11-i).map(midi=><div className="beat-row" key={midi}><strong className={noteName(midi).includes("♯")?"sharp-key":"white-key"}>{noteName(midi)}</strong><div className="beat-steps">{melody.steps.map((notes,i)=><button key={i} disabled={busy||(!notes.includes(midi)&&notes.length>=4)} aria-label={`${noteName(midi)} paso ${i+1}`} aria-pressed={notes.includes(midi)} className={`beat-step ${notes.includes(midi)?"on":""} ${i%4===0?"downbeat":""}`} onClick={()=>toggleNote(i,midi)}/>)}</div></div>)}
+   </div></div>
+   <button className="ghost-button" disabled={busy} onClick={()=>changeMelody({steps:Array.from({length:16},()=>[])})}>Limpiar melodía</button>
+  </section>}
+  <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setPattern(DEFAULT_PATTERN);setRendered(null);}}>Patrón inicial</button><button className="ghost-button" disabled={busy} onClick={()=>change({drums:{kick:Array(16).fill(false),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)},notes:Array(16).fill(null),melody:{...melody,steps:Array.from({length:16},()=>[])}})}>Limpiar patrón</button><button className="ghost-button" disabled={busy} onClick={()=>void generate(false)}>Generar preview del beat</button><button className="primary-button" disabled={busy||disabled} onClick={()=>void generate(true)}>{busy?"Generando…":"Añadir beat al mezclador"}</button></div>
   {rendered&&url&&<div className="editor-preview"><audio controls loop src={url} preload="metadata"/><small>{rendered.duration.toFixed(2)} s · WAV 24 bits / 48 kHz</small></div>}
   {error&&<p role="alert">{error}</p>}
  </section>;

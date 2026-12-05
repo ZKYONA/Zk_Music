@@ -130,6 +130,10 @@ test("creates a synthesized beat in the mixer and undoes the addition",async({pa
  await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
  await page.getByRole("button",{name:"Kick paso 2",exact:true}).click();
  await expect(page.getByRole("button",{name:"Kick paso 2",exact:true})).toHaveAttribute("aria-pressed","true");
+ await page.getByRole("checkbox",{name:/Piano roll polifónico/}).check();
+ await page.getByRole("button",{name:"C4 paso 1",exact:true}).click();
+ await page.getByRole("button",{name:"E4 paso 1",exact:true}).click();
+ await expect(page.getByRole("button",{name:"E4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Deshacer",exact:true}).click();
