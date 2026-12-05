@@ -1,3 +1,4 @@
+import {createLyricHandler} from "./local-ai.mjs";
 import {createServer} from "node:http";
 import {createReadStream} from "node:fs";
 import {readdir,stat} from "node:fs/promises";
@@ -7,7 +8,8 @@ const ROOT=dirname(fileURLToPath(import.meta.url));
 const MIME={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".webmanifest":"application/manifest+json",".png":"image/png",".svg":"image/svg+xml",".ico":"image/x-icon",".wav":"audio/wav",".woff2":"font/woff2",".wasm":"application/wasm"};
 const CSP="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 /** Serve only enumerated distribution files; never source files or arbitrary local paths. */
-export async function createStudioServer(directory){
+export async function createStudioServer(directory,{localAi=false,generate}={}){
+ const lyrics=createLyricHandler({enabled:localAi,generate});
  const root=resolve(directory),files=new Map();
  async function walk(dir){
   for(const item of await readdir(dir,{withFileTypes:true})){
@@ -32,6 +34,7 @@ export async function createStudioServer(directory){
   res.setHeader("Cache-Control","no-cache");
   const fail=(status,message)=>{res.writeHead(status,{"Content-Type":"text/plain; charset=utf-8"});res.end(message);};
   if(address===null||req.headers.host!==`127.0.0.1:${address}`)return fail(403,"Acceso local únicamente.");
+  if(req.url==="/api/lyrics"){void lyrics(req,res,address);return;}
   if(req.method!=="GET"&&req.method!=="HEAD"){res.setHeader("Allow","GET, HEAD");return fail(405,"Método no permitido.");}
   if(!req.url?.startsWith("/")||req.url.startsWith("//"))return fail(400,"Ruta inválida.");
   let url;try{url=new URL(req.url,"http://127.0.0.1");}catch{return fail(400,"Ruta inválida.");}
@@ -48,7 +51,7 @@ export async function createStudioServer(directory){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const arg=process.argv.find(x=>x.startsWith("--port=")),port=arg?Number(arg.slice(7)):4173;
  if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("Puerto inválido (1024–65535).");
- const server=await createStudioServer(resolve(ROOT,"../dist"));
+ const server=await createStudioServer(resolve(ROOT,"../dist"),{localAi:process.argv.includes("--enable-local-ai")});
  server.on("error",error=>{console.error("No se pudo iniciar ZK Studio:",error.message);process.exitCode=1;});
  server.listen(port,"127.0.0.1",()=>console.log(`ZK Studio listo: http://127.0.0.1:${port}/ (Ctrl+C para cerrar)`));
 }

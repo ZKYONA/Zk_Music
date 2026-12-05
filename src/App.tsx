@@ -1,3 +1,4 @@
+import {Songwriter} from "./Songwriter";
 import {StudioMenu,type StudioPage} from "./StudioMenu";
 import {InstallStudio} from "./InstallStudio";
 import {MixStudio} from "./MixStudio";
@@ -350,7 +351,7 @@ export default function App() {
       return;
     }
     setActivePage(page);
-    const ids:Record<string,string>={record:"studio-record",takes:"studio-takes",voice:"studio-voice",performance:"studio-performance"};
+    const ids:Record<string,string>={record:"studio-record",takes:"studio-takes",voice:"studio-voice",performance:"studio-performance",ai:"studio-ai"};
     document.getElementById(ids[page])?.scrollIntoView({block:"start",behavior:"instant"});
   }
   function openMixer(){navigate("mix");}
@@ -970,6 +971,7 @@ export default function App() {
           </div>
         </section>
 
+        <Songwriter/>
         <footer className="footer">
           <div role={error ? "alert" : "status"} aria-live="polite">
             <span className={error ? "status-dot error-dot" : "status-dot live"} />

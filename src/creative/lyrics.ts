@@ -1,0 +1,26 @@
+export const LYRIC_STYLES=["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop"] as const;
+export const LYRIC_MOODS=["Superación","Romántico","Melancólico","Fiesta","Reflexivo"] as const;
+export type LyricStyle=typeof LYRIC_STYLES[number];export type LyricMood=typeof LYRIC_MOODS[number];
+const phrases:Record<LyricMood,string[][]>={
+ "Superación":[["Me caí, volví a empezar","Cada paso me enseñó a confiar","Aunque cueste voy a caminar","Lo que sueño lo voy a trabajar"],["No me borra la tormenta","Mi futuro no está en venta","Cada herida me alimenta","Hoy mi voz cruza la puerta"]],
+ "Romántico":[["Tu mirada cambia mi ciudad","En silencio encuentro claridad","Si me pierdo, vuelve tu verdad","A tu lado el tiempo pierde edad"],["Entre luces de madrugada","Tu sonrisa me tiene en calma","Lo que siento no pide nada","Solo un ritmo que abrace el alma"]],
+ "Melancólico":[["Las luces se apagan al pasar","Lo que fuimos vuelve a despertar","Cada calle me vuelve a recordar","Y la noche no me deja descansar"],["Guardé las palabras que dolían","Los recuerdos nunca se dormían","En mi cuarto las horas corrían","Y mis ganas de hablar se perdían"]],
+ "Fiesta":[["El ritmo nos invita a bailar","Hoy la noche se vuelve un lugar","Deja el miedo, vamos a cantar","Que los bajos nos hagan vibrar"],["Suenan luces en la avenida","Cada vuelta nos llena de vida","No hay reloj que marque la salida","Esta noche se queda encendida"]],
+ "Reflexivo":[["Miro el mundo desde otro lugar","Hay preguntas que me hacen cambiar","No todo se puede explicar","Pero el ritmo me ayuda a pensar"],["Entre dudas busco una salida","Cada historia tiene su medida","Mi silencio también tiene vida","Y la letra le da voz a la herida"]]
+};
+export function draftLyrics(topic:string,style:LyricStyle,mood:LyricMood,seed:number):string{
+ const theme=topic.trim().replace(/\s+/g," ").slice(0,180);
+ if(!theme||!LYRIC_STYLES.includes(style)||!LYRIC_MOODS.includes(mood)||!Number.isInteger(seed))throw new Error("Escribe una idea y elige un estilo.");
+ const bank=phrases[mood],hook=bank[(seed>>>0)%bank.length],verse=bank[((seed>>>0)+1)%bank.length];
+ const chorus=[theme,hook[0],hook[1],theme].join("\n");
+ const intro=style==="Drill"||style==="Trap"?"[Intro · entrada de voz]":"[Intro · melodía]";
+ return [`${intro}\n${theme}`,"[Verso 1]\n"+verse.join("\n"),"[Pre-coro]\n"+hook.slice(2).join("\n"),"[Coro]\n"+chorus,"[Verso 2]\n"+verse.slice().reverse().join("\n"),"[Coro final]\n"+chorus].join("\n\n");
+}
+export function rhymeIdeas(word:string):string[]{
+ const text=word.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zñ]/g,"");
+ const bank=["caminar","bailar","soñar","cantar","volar","brillar","mirar","despertar","respirar","corazón","canción","ilusión","razón","dirección","pasión","emoción","distancia","constancia","elegancia","fragancia","vida","salida","herida","medida","perdida","encendida","verdad","ciudad","libertad","claridad","realidad","amistad","calma","alma","palma","mañana","ventana","campana","cercana","noche","coche","broche","cielo","suelo","vuelo","hielo","desvelo","fuego","juego","luego","miedo","ruido","latido","olvido","sentido","perdido","destino","camino","vino","divino","instante","adelante","constante","distante","suerte","fuerte","muerte","verte","luz","cruz"];
+ if(text.length<2)return [];
+ const normalized=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+ const suffix=text.slice(-3),short=text.slice(-2);
+ return bank.filter(w=>normalized(w)!==text&&normalized(w).endsWith(suffix)).concat(bank.filter(w=>normalized(w)!==text&&!normalized(w).endsWith(suffix)&&normalized(w).endsWith(short))).slice(0,12);
+}

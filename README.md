@@ -69,3 +69,7 @@ Recording transport and capture mode are now placed first, with the take library
 ## ZK Creative local assistants
 
 Take Editor includes adaptive vocal enhancement with signal analysis, high-pass, bounded expansion/compression, compensation and measured report. It is deterministic DSP, not neural enhancement; use isolated voice. Beat Lab provides reproducible, scale-based procedural suggestions for trap, reggaeton, drill and lo-fi with editable drums, bass and polyphonic harmony. Originals remain unchanged.
+
+## ZK AI — optional local language model
+
+The songwriter works offline with original phrase templates, rhyme endings and editable TXT export. For real language-model generation/rewrite, install Ollama separately and download one supported local model (e.g. `ollama pull qwen2.5:3b`). Start Ollama, then run `Iniciar ZK Music con IA.cmd` or `node scripts/serve-studio.mjs --enable-local-ai`. Enable the model checkbox in ZK AI. The server forwards bounded text only to 127.0.0.1:11434, fixed generate endpoint; no audio, API keys, remote endpoint or automatic model downloads. The model is not bundled; performance and privacy depend on local Ollama configuration and hardware. Static hosting supports the basic assistant only. Unit tests use a stub provider; real-model quality must be evaluated separately.

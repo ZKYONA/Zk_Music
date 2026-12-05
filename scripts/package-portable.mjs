@@ -4,5 +4,8 @@ const destination=resolve("portable");
 await rm(destination,{recursive:true,force:true});await mkdir(resolve(destination,"scripts"),{recursive:true});
 await cp("dist",resolve(destination,"dist"),{recursive:true});
 await cp("scripts/serve-studio.mjs",resolve(destination,"scripts/serve-studio.mjs"));
+await cp("scripts/local-ai.mjs",resolve(destination,"scripts/local-ai.mjs"));
 await writeFile(resolve(destination,"Iniciar ZK Music.cmd"),'@echo off\r\ncd /d "%~dp0"\r\nwhere node >nul 2>nul\r\nif errorlevel 1 (\r\n  echo Instala Node.js 22 o posterior desde https://nodejs.org/\r\n  pause\r\n  exit /b 1\r\n)\r\necho Abre http://127.0.0.1:4173/ en Chrome o Edge.\r\nnode scripts\\serve-studio.mjs\r\npause\r\n');
 await writeFile(resolve(destination,"LEEME.txt"),"ZK MUSIC - paquete web local\n\nRequiere Node.js 22 o posterior. No requiere npm install ni Internet para ejecutar.\nEn Windows: ejecuta Iniciar ZK Music.cmd y abre http://127.0.0.1:4173/ en el navegador.\nEn macOS/Linux: node scripts/serve-studio.mjs\nMantén la ventana de servidor abierta. Ctrl+C para detener.\nLa instalación PWA es opcional, desde Chrome/Edge. No es un EXE ni APK firmado.\nConserva el mismo puerto y perfil de navegador para acceder a los proyectos locales. Exporta respaldos .zkmix.\n");
+
+await writeFile(resolve(destination,"Iniciar ZK Music con IA.cmd"),'@echo off\r\ncd /d "%~dp0"\r\necho Ollama debe estar instalado y activo. Solo texto local.\r\nnode scripts\\serve-studio.mjs --enable-local-ai\r\npause\r\n');

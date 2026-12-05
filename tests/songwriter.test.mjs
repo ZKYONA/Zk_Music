@@ -1,0 +1,10 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {draftLyrics,rhymeIdeas} from "../src/creative/lyrics.ts";import {validateLyricRequest,createLyricHandler} from "../scripts/local-ai.mjs";import {createServer} from "node:http";
+test("offline draft includes the chosen idea and editable structure",()=>{const a=draftLyrics("seguir luchando","Trap","Superación",0);assert.match(a,/seguir luchando/);assert.match(a,/\[Coro\]/);assert.notEqual(a,draftLyrics("seguir luchando","Trap","Superación",1));assert.ok(rhymeIdeas("corazón").includes("canción"));assert.deepEqual(rhymeIdeas(""),[]);assert.throws(()=>draftLyrics("","Trap","Superación",0));});
+const payload={topic:"una canción",style:"Trap",mood:"Superación",model:"qwen2.5:3b",task:"generate",draft:""};
+test("local lyrics handler requires opt-in, same-origin text and valid bounded model requests",async()=>{
+ assert.throws(()=>validateLyricRequest({...payload,model:"cloud"}));assert.throws(()=>validateLyricRequest({...payload,audio:"base64"}));assert.throws(()=>validateLyricRequest({...payload,topic:"x".repeat(1201)}));
+ let calls=0;const handler=createLyricHandler({enabled:true,generate:async input=>{calls++;assert.equal(input.topic,payload.topic);return "[Coro]\\nMi letra";}});
+ const server=createServer((req,res)=>void handler(req,res,server.address().port));await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const origin="http://127.0.0.1:"+server.address().port;
+ const post=(body,headers={})=>fetch(origin,{method:"POST",headers:{Origin:origin,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
+ try{assert.equal((await post(payload,{Origin:"https://other.example"})).status,403);assert.equal((await post({...payload,model:"other"})).status,400);assert.equal((await post({...payload,images:[]})).status,400);assert.equal(calls,0);const ok=await post(payload);assert.equal(ok.status,200);assert.match((await ok.json()).lyrics,/Mi letra/);assert.equal(calls,1);}finally{await new Promise(resolve=>server.close(resolve));}
+});

@@ -1,0 +1,23 @@
+import {test,expect} from "@playwright/test";
+test("songwriter supports offline drafts, editable text and saved recovery",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("navigation",{name:"Menú del estudio"}).getByRole("button",{name:"ZK AI Letras",exact:true}).click();
+ await page.getByRole("textbox",{name:"Idea de canción"}).fill("Vuelvo a empezar");
+ await page.getByRole("button",{name:"Crear borrador local",exact:true}).click();
+ const lyrics=page.getByRole("textbox",{name:"Letra editable"});await expect(lyrics).toHaveValue(/Vuelvo a empezar/);
+ await page.getByRole("textbox",{name:"Buscar rimas"}).fill("corazón");await expect(page.getByRole("button",{name:"canción",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Guardar borrador de letra",exact:true}).click();await page.reload();await expect(page.getByRole("textbox",{name:"Letra editable"})).toHaveValue(/Vuelvo a empezar/);
+ await page.getByRole("checkbox",{name:"Usar modelo IA local (solo texto)"}).check();await expect(page.getByRole("combobox",{name:"Modelo IA local"})).toBeVisible();
+});
+test("genre suggestion creates an editable playable beat",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Género sugerido"}).selectOption("reggaeton");
+ await page.getByRole("button",{name:"Sugerir beat editable",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Tempo del beat"})).toHaveValue("94");
+ await expect(page.getByRole("region",{name:"Piano roll",exact:true})).toBeVisible();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await expect(page.getByText("1. Beat 94 BPM",{exact:true})).toBeVisible();
+});
