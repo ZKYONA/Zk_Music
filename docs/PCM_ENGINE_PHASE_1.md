@@ -37,3 +37,5 @@ Limpieza espectral offline en el editor: muestra de ruido de 0,2–3 s, sustracc
 Exportación Stem WAV individual: clip recortado y con fundidos, mono o estéreo a 48 kHz/24 bits, con silencio antes y después para alinearlo desde cero a la longitud del proyecto. Es pre-fader: ignora volumen, panorámica, mute/solo y master. No separa fuentes de una mezcla ya combinada. Exportar una pista a la vez limita memoria.
 
 Beat Lab piano roll: 16 pasos, tres octavas C3–B5, hasta cuatro notas por paso, duración 1/2/4 pasos, volumen y tres timbres sintetizados (teclas, pluck, suave). El resultado es PCM estéreo generado localmente e importable al mezclador. No es un sampler ni emulación de piano acústico. El proyecto guarda el WAV resultante, no el patrón editable del secuenciador.
+
+Los patrones de Beat Lab pueden exportarse e importarse como .zkbeat (JSON versionado), con batería, bajo, notas polifónicas y parámetros de síntesis. Validación y límite de 64 KiB. El WAV del proyecto no incluye el patrón; guarda el .zkbeat por separado para editarlo más tarde.

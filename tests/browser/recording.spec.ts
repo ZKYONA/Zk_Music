@@ -134,6 +134,14 @@ test("creates a synthesized beat in the mixer and undoes the addition",async({pa
  await page.getByRole("button",{name:"C4 paso 1",exact:true}).click();
  await page.getByRole("button",{name:"E4 paso 1",exact:true}).click();
  await expect(page.getByRole("button",{name:"E4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
+ const patternEvent=page.waitForEvent("download");
+ await page.getByRole("button",{name:"Exportar patrón .zkbeat",exact:true}).click();
+ const patternDownload=await patternEvent;
+ await page.getByRole("button",{name:"Limpiar melodía",exact:true}).click();
+ await expect(page.getByRole("button",{name:"E4 paso 1",exact:true})).toHaveAttribute("aria-pressed","false");
+ await page.getByLabel("Importar patrón ZK",{exact:true}).setInputFiles({name:"test.zkbeat",mimeType:"application/json",buffer:await readFile((await patternDownload.path())!)});
+ await expect(page.getByText("Patrón editable restaurado.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"E4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Deshacer",exact:true}).click();

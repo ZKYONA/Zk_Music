@@ -6,10 +6,27 @@ export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:n
 export const DEFAULT_MELODY:Melody={enabled:false,voice:"keys",length:2,volume:65,steps:Array.from({length:16},()=>[])};
 export interface Pattern {bpm:number;bars:number;swing:number;drums:Record<Drum,boolean[]>;notes:(number|null)[];bass:boolean;melody?:Melody}
 export const DEFAULT_PATTERN:Pattern={bpm:140,bars:4,swing:0,drums:{kick:[true,false,false,false,false,false,true,false,true,false,false,false,false,false,true,false],snare:[false,false,false,false,true,false,false,false,false,false,false,false,true,false,false,false],hat:Array.from({length:16},(_,i)=>i%2===0),clap:Array(16).fill(false)},notes:[36,null,null,null,36,null,null,39,41,null,null,null,39,null,34,null],bass:false};
-export function renderPattern(p:Pattern):PcmTake{
- if(!Number.isFinite(p.bpm)||p.bpm<60||p.bpm>200||![1,2,4,8,16].includes(p.bars)||!Number.isFinite(p.swing)||p.swing<0||p.swing>50||!DRUMS.every(d=>Array.isArray(p.drums[d])&&p.drums[d].length===16&&p.drums[d].every(v=>typeof v==="boolean"))||p.notes.length!==16||p.notes.some(n=>n!==null&&(!Number.isInteger(n)||n<24||n>84)))throw new Error("Patrón inválido.");
- const melody=p.melody;
- if(melody&&(!["keys","pluck","soft"].includes(melody.voice)||![1,2,4].includes(melody.length)||typeof melody.enabled!=="boolean"||!Number.isFinite(melody.volume)||melody.volume<0||melody.volume>100||!Array.isArray(melody.steps)||melody.steps.length!==16||!melody.steps.every(row=>Array.isArray(row)&&row.length<=4&&new Set(row).size===row.length&&row.every(n=>Number.isInteger(n)&&n>=48&&n<=83))))throw new Error("Melodía inválida.");
+/** Validate and copy an untrusted pattern without retaining arbitrary properties. */
+export function validatePattern(value:unknown):Pattern{
+ if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Patrón inválido.");
+ const p=value as Pattern;
+ if(!Number.isFinite(p.bpm)||p.bpm<60||p.bpm>200||![1,2,4,8,16].includes(p.bars)||!Number.isFinite(p.swing)||p.swing<0||p.swing>50||typeof p.bass!=="boolean"||!p.drums||!DRUMS.every(d=>Array.isArray(p.drums[d])&&p.drums[d].length===16&&p.drums[d].every(v=>typeof v==="boolean"))||!Array.isArray(p.notes)||p.notes.length!==16||p.notes.some(n=>n!==null&&(!Number.isInteger(n)||n<24||n>84)))throw new Error("Patrón inválido.");
+ const m=p.melody;
+ if(m!==undefined&&(!m||!["keys","pluck","soft"].includes(m.voice)||![1,2,4].includes(m.length)||typeof m.enabled!=="boolean"||!Number.isFinite(m.volume)||m.volume<0||m.volume>100||!Array.isArray(m.steps)||m.steps.length!==16||!m.steps.every(row=>Array.isArray(row)&&row.length<=4&&new Set(row).size===row.length&&row.every(n=>Number.isInteger(n)&&n>=48&&n<=83))))throw new Error("Melodía inválida.");
+ const drums={kick:[...p.drums.kick],snare:[...p.drums.snare],hat:[...p.drums.hat],clap:[...p.drums.clap]};
+ return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row])}}:{})};
+}
+export function encodePattern(pattern:Pattern):string{return JSON.stringify({format:"zkbeat",version:1,pattern:validatePattern(pattern)},null,2);}
+export function decodePattern(text:string):Pattern{
+ if(text.length>65536)throw new Error("Archivo de patrón demasiado grande.");
+ let data:unknown;try{data=JSON.parse(text);}catch{throw new Error("El archivo no contiene un patrón JSON válido.");}
+ if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Formato de patrón inválido.");
+ const file=data as {format:unknown;version:unknown;pattern:unknown};
+ if(file.format!=="zkbeat"||file.version!==1)throw new Error("Versión de patrón incompatible.");
+ return validatePattern(file.pattern);
+}
+export function renderPattern(input:Pattern):PcmTake{
+ const p=validatePattern(input),melody=p.melody;
  const sampleRate=48000,step=60/p.bpm/4,length=Math.round(step*16*p.bars*sampleRate);
  const left=new Float32Array(length),right=new Float32Array(length);
  let seed=23123;

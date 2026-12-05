@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from "react";
-import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
+import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,encodePattern,decodePattern,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
 interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[]})=>void;onClose:()=>void}
 const names:Record<Drum,string>={kick:"Kick",snare:"Snare",hat:"Hi-hat",clap:"Clap"};
 const noteName=(midi:number)=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+(Math.floor(midi/12)-1);
 export function BeatSequencer({disabled,onAdd,onClose}:Props){
  const [pattern,setPattern]=useState<Pattern>(DEFAULT_PATTERN),[busy,setBusy]=useState(false),[error,setError]=useState(""),[url,setUrl]=useState("");
  const [octave,setOctave]=useState(4);
+ const [patternMessage,setPatternMessage]=useState("");
  const melody=pattern.melody??DEFAULT_MELODY;
  const [rendered,setRendered]=useState<{blob:Blob;duration:number;peaks:number[]}|null>(null);
  const worker=useRef<Worker|null>(null);
@@ -20,6 +21,20 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
      const m=old.melody??DEFAULT_MELODY;
      return {...old,melody:{...m,steps:m.steps.map((notes,i)=>i!==step?notes:notes.includes(midi)?notes.filter(n=>n!==midi):notes.length<4?[...notes,midi].sort((a,b)=>a-b):notes)}};
    });setRendered(null);
+ }
+ function downloadPattern(){
+  setError("");setPatternMessage("");
+  try{
+   const blob=new Blob([encodePattern(pattern)],{type:"application/json"}),u=URL.createObjectURL(blob),a=document.createElement("a");
+   a.href=u;a.download=`beat-${pattern.bpm}bpm.zkbeat`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+   setPatternMessage("Patrón editable exportado.");
+  }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar el patrón.");}
+ }
+ async function importPattern(file:File|undefined){
+  if(!file||worker.current)return;setBusy(true);setError("");setPatternMessage("");
+  try{if(file.size>65536)throw new Error("Archivo de patrón demasiado grande.");const next=decodePattern(await file.text());if(!alive.current)return;setPattern(next);setRendered(null);setPatternMessage("Patrón editable restaurado.");}
+  catch(e){if(alive.current)setError(e instanceof Error?e.message:"No se pudo importar el patrón.");}
+  finally{if(alive.current)setBusy(false);}
  }
  async function generate(add:boolean){
   if(worker.current)return;setError("");setBusy(true);
@@ -41,6 +56,8 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
   <div className="panel-heading"><div><p className="eyebrow">PRODUCCIÓN · SÍNTESIS LOCAL</p><h2>Beat Lab</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar Beat Lab</button></div>
   <p className="quality-note">Programa un compás de 16 pasos. Sintetiza batería, bajo y melodías originales sin muestras externas. Repite el patrón y añádelo como pista WAV.</p>
+  <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
+  {patternMessage&&<small role="status">{patternMessage}</small>}
   <div className="controls-grid">
    <label className="control"><span><strong>Tempo</strong><output>{pattern.bpm} BPM</output></span><input aria-label="Tempo del beat" type="range" min={60} max={200} value={pattern.bpm} disabled={busy} onChange={e=>change({bpm:+e.target.value})}/></label>
    <label className="control"><span><strong>Compases</strong></span><select aria-label="Compases del beat" value={pattern.bars} disabled={busy} onChange={e=>change({bars:+e.target.value})}>{[1,2,4,8,16].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
