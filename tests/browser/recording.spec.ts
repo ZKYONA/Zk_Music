@@ -136,16 +136,23 @@ test("production app reloads offline after service worker installation",async({p
  expect(assets.some(url=>url.includes("sequence.worker"))).toBe(true);
  expect(assets.some(url=>url.includes("pcm.worklet"))).toBe(true);
  expect(assets.some(url=>url.endsWith("/index.html"))).toBe(true);
+ const diagnostics:string[]=[];
+ page.on("pageerror",e=>diagnostics.push("pageerror: "+e.message));
+ page.on("requestfailed",r=>diagnostics.push("requestfailed: "+r.url()+" "+r.failure()?.errorText));
+ page.on("console",m=>{if(m.type()==="error")diagnostics.push("console: "+m.text());});
  await context.setOffline(true);
  try{
-  await page.reload();
-  await expect(page.getByRole("heading",{name:"Tu estudio, sin el laberinto."})).toBeVisible();
+  const checks=await page.evaluate(async()=>{const html=await fetch("index.html");const body=await html.text();const modulePath=body.match(/<script[^>]+src="([^"]+)"/)?.[1];const js=modulePath?await fetch(modulePath):null;return {status:html.status,modulePath,jsStatus:js?.status,jsType:js?.headers.get("content-type")};});
+  expect(checks.status).toBe(200);expect(checks.jsStatus).toBe(200);
+  await page.goto("/?offline=1");
+  await expect(page.getByRole("heading",{name:"Tu estudio, sin el laberinto."}),JSON.stringify(diagnostics)).toBeVisible();
   await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
   await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
   await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
   await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
   await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
- }finally{await context.setOffline(false);}
+ }catch(error){console.error("offline diagnostic",JSON.stringify(diagnostics),page.url(),(await page.locator("body").innerText().catch(()=>"")).slice(0,1000));throw error;}
+ finally{await context.setOffline(false);}
 });
 
 test("recovers an unsaved arrangement without replacing a saved project",async({page})=>{
