@@ -1,16 +1,23 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import {createHash} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync,writeFileSync} from "node:fs";
+import {resolve,relative,join} from "node:path";
 
 function offlineStudio():Plugin{
+ let outputDir="";
  return {
   name:"zk-offline-studio",apply:"build",enforce:"post",
-  generateBundle(_options,bundle){
-   const names=[...new Set(["index.html","manifest.webmanifest","icons/zk-192.png","icons/zk-512.png","worklets/noise-gate.js",...Object.keys(bundle).filter(n=>!n.endsWith(".map"))])].sort();
-   const hash=createHash("sha256").update("zk-sw-v1").update(JSON.stringify(names));
-   for(const file of ["manifest.webmanifest","icons/zk-192.png","icons/zk-512.png","worklets/noise-gate.js"])hash.update(readFileSync(new URL(`./public/${file}`,import.meta.url)));
-   for(const item of Object.values(bundle)){hash.update(item.type==="chunk"?item.code:item.source);}
+  configResolved(config){outputDir=resolve(config.root,config.build.outDir);},
+  closeBundle(){
+   // Vite emits worker chunks and copies public files separately from the main bundle.
+   // Walk the completed output instead of relying on a partial Rollup asset list.
+   function walk(dir:string):string[]{
+    return readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)): [join(dir,entry.name)]);
+   }
+   const names=walk(outputDir).map(file=>relative(outputDir,file).replace(/\\/g,"/")).filter(name=>name!=="sw.js"&&!name.endsWith(".map")).sort();
+   const hash=createHash("sha256").update("zk-sw-v2").update(JSON.stringify(names));
+   for(const name of names)hash.update(readFileSync(join(outputDir,name)));
    const version=hash.digest("hex").slice(0,16);
    const source=`
 const PREFIX="zk-studio:"+self.registration.scope+":";
@@ -30,13 +37,14 @@ self.addEventListener("fetch",event=>{
  const url=new URL(request.url);
  if(url.origin!==self.location.origin)return;
  if(request.mode==="navigate"&&url.href.startsWith(self.registration.scope)){
-  event.respondWith((async()=>{try{return await fetch(request);}catch{return (await caches.open(CACHE)).match(HOME).then(r=>r||Response.error());}})());return;
+  // Serve a coherent shell from the active version; updates activate after existing tabs close.
+  event.respondWith((async()=>{const cache=await caches.open(CACHE);return (await cache.match(HOME))||fetch(request);})());return;
  }
  if(!ALLOWED.has(url.href))return;
  event.respondWith((async()=>{const cache=await caches.open(CACHE);return (await cache.match(request))||fetch(request);})());
 });
 `;
-   this.emitFile({type:"asset",fileName:"sw.js",source});
+   writeFileSync(join(outputDir,"sw.js"),source);
   }
  };
 }

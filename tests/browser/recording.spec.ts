@@ -130,7 +130,12 @@ test("creates a synthesized beat in the mixer and undoes the addition",async({pa
 
 test("production app reloads offline after service worker installation",async({page,context})=>{
  await page.goto("/");
- await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise<void>(resolve=>navigator.serviceWorker.addEventListener("controllerchange",()=>resolve(),{once:true}));});
+ await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+ await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+ const assets=await page.evaluate(async()=>{const keys=await caches.keys();const cache=await caches.open(keys.find(k=>k.startsWith("zk-studio:"))!);return (await cache.keys()).map(r=>r.url);});
+ expect(assets.some(url=>url.includes("sequence.worker"))).toBe(true);
+ expect(assets.some(url=>url.includes("pcm.worklet"))).toBe(true);
+ expect(assets.some(url=>url.endsWith("/index.html"))).toBe(true);
  await context.setOffline(true);
  try{
   await page.reload();
