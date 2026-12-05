@@ -1,0 +1,29 @@
+# Release readiness
+
+A green build is necessary, not sufficient for professional audio release.
+
+## Automated release gate
+
+- TypeScript and all DSP/data unit tests
+- Production build
+- Chromium recording with simulated microphone (all capture modes)
+- WAV format and nonempty samples, edit, mix, local persistence
+- Project backup round trip, session recovery, deliberate deletion
+- Sequencer and timeline
+- Offline startup and worker assets
+- Compact viewport smoke test
+- Publish the built artifact only after all checks pass
+
+## Manual release gate (not completed by CI)
+
+1. Windows Chrome/Edge: record dry, processed and mix with a physical microphone. Verify clipping meter, device removal, repeated stop/start, latency and monitoring with headphones.
+2. Firefox/Safari and Android/iOS browsers: permissions, actual recording, foreground/background, offline loading, recovery, export.
+3. Audio listening: vocal correction at several pitches, sibilants, transients, artifacts, latency, beat alignment.
+4. Mastering: compare LUFS/inter-sample peak estimates against a calibrated reference meter; verify clipping and dynamic response.
+5. Storage pressure: fill local quota, interrupt during recording and save, verify original remains downloadable and recovery is clearly described.
+6. Accessibility: keyboard focus, screen reader, touch targets, contrast and narrow layout.
+7. Security: review dependency lock/reproducibility, vulnerabilities, hosted HTTPS and content security policy, no network upload.
+
+## Known limits
+
+Not a certified DAW; pitch correction lacks formant preservation. PWA is not an EXE/APK. Recovery snapshot is debounced and browser-local, not a durable backup. No unsupported claim of universal browser compatibility.

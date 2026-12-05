@@ -8,6 +8,8 @@ export default defineConfig({
   reporter: "list",
   use: {
     browserName: "chromium",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
     baseURL: "http://127.0.0.1:4173",
     permissions: ["microphone"],
     launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },

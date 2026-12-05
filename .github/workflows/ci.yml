@@ -11,7 +11,7 @@ permissions:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -36,3 +36,21 @@ jobs:
 
       - name: Browser recording smoke tests
         run: npm run test:browser
+
+      - name: Upload browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload verified production build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zk-music-web-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

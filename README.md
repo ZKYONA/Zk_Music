@@ -10,7 +10,7 @@ Local-first music studio for recording, vocal processing, non-destructive editin
 - Non-destructive take editor with trim, fades, gain, peak normalization and preview.
 - Up to eight tracks: synchronized live pre-master playback, draggable clips, trim, split, gain, stereo balance, mute/solo and offline WAV render at 48 kHz.
 - Local mastering presets with gated K-weighted loudness estimate and sample peak ceiling.
-- IndexedDB take/project library and portable .zkmix backups.
+- IndexedDB take/project library, portable .zkmix backups, and a separate debounced recovery snapshot.
 - Responsive interface; no new runtime dependencies beyond React.
 - Installable web app manifest, generated offline asset cache and local production workflow.
 
@@ -35,4 +35,8 @@ Copyright (c) 2026 ZK Music. All rights reserved.
 
 ## Install and offline use
 
-Serve the production build over HTTPS or localhost. Compatible browsers can install the web app using their install/add-to-home-screen menu. After the first complete online load, the service worker caches the application assets (not microphone audio or project files); projects remain in IndexedDB. Export .zkmix backups. This is a PWA, not a signed native Windows or Android installer.
+Serve the production build over HTTPS or localhost. Compatible browsers can install the web app using their install/add-to-home-screen menu. The service worker is intended to cache the application assets (not microphone audio or project files); offline navigation remains subject to passing the release smoke test. After installation, projects remain in IndexedDB. Export .zkmix backups. This is a PWA, not a signed native Windows or Android installer.
+
+## Quality gate
+
+A passing CI build publishes the exact tested `dist/` artifact. Failed browser runs preserve Playwright diagnostics. Do not deploy an unverified branch as a production release. Local recovery is best effort; export .zkmix files before important changes. Browser storage is not a permanent backup.
