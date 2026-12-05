@@ -1,6 +1,6 @@
 import type {PcmTake} from './pcm';
 import workletUrl from './pcm.worklet.js?url&no-inline';
-export interface Capture { result:Promise<CapturedPcm>; stop():Promise<CapturedPcm>; abort():void }
+export interface Capture { result:Promise<CapturedPcm>; stop(reason?:string):Promise<CapturedPcm>; abort():void }
 export interface CapturedPcm extends PcmTake { interrupted?:string }
 const registered=new WeakMap<AudioContext,Promise<void>>();
 async function ensureWorklet(ctx:AudioContext){
@@ -19,12 +19,12 @@ export async function recordPcm(ctx:AudioContext, source:AudioNode, options:{cha
   if(maxFrames<1 || maxFrames*count*4>128*1024*1024)throw new Error('Grabación supera el límite de memoria');
   const node=new AudioWorkletNode(ctx,'zk-pcm-capture-v1',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:count,channelCountMode:'explicit',processorOptions:{channels:count,maxFrames}});
   const mute=ctx.createGain(); mute.gain.value=0;
-  const chunks:Float32Array[][]=Array.from({length:count},()=>[]);let frames=0, ended=false, stopping=false, timer:ReturnType<typeof setTimeout>|undefined;
+  const chunks:Float32Array[][]=Array.from({length:count},()=>[]);let frames=0, ended=false, stopping=false, timer:ReturnType<typeof setTimeout>|undefined, stopReason:string|undefined;
   let resolve!:(take:CapturedPcm)=>void, reject!:(reason:Error)=>void;
   const result=new Promise<CapturedPcm>((r,j)=>{resolve=r;reject=j;});
   // Prevent an unhandled rejection if caller attaches a handler after a device failure.
   void result.catch(()=>{});
-  function cleanup(){if(timer!==undefined)clearTimeout(timer);try{source.disconnect(node);}catch{};node.disconnect();mute.disconnect();node.port.onmessage=null;node.port.onmessageerror=null;node.onprocessorerror=null;node.port.close();ctx.removeEventListener('statechange',stateChanged);}
+  function cleanup(){if(timer!==undefined)clearTimeout(timer);for(const disconnect of [()=>source.disconnect(node),()=>node.disconnect(),()=>mute.disconnect()])try{disconnect();}catch{};node.port.onmessage=null;node.port.onmessageerror=null;node.onprocessorerror=null;try{node.port.close();}catch{}ctx.removeEventListener('statechange',stateChanged);}
   function fail(reason:Error){if(ended)return;ended=true;cleanup();for(const c of chunks)c.length=0;reject(reason);}
   function finish(interrupted?:string){
     if(ended)return;
@@ -45,7 +45,7 @@ export async function recordPcm(ctx:AudioContext, source:AudioNode, options:{cha
         for(let c=0;c<count;c++)chunks[c].push(arrays[c]);frames+=n;
       }else if(d.type==='done'){
         if(d.frames!==frames){finish('Grabación incompleta: se conservaron los bloques recibidos.');return;}
-        finish();
+        finish(stopReason);
       }
     }catch(e){finish(e instanceof Error?e.message:String(e));}
   };
@@ -53,5 +53,5 @@ export async function recordPcm(ctx:AudioContext, source:AudioNode, options:{cha
   node.port.onmessageerror=()=>finish('Falló la comunicación PCM; toma parcial.');
   ctx.addEventListener('statechange',stateChanged);
   try{source.connect(node);node.connect(mute);mute.connect(ctx.destination);}catch(e){fail(e instanceof Error?e:new Error(String(e)));throw e;}
-  return {result,stop(){if(!ended&&!stopping){stopping=true;try{node.port.postMessage('stop');timer=setTimeout(()=>finish('El procesador no confirmó el cierre; toma parcial.'),3000);}catch(e){fail(e instanceof Error?e:new Error(String(e)));}}return result;},abort(){fail(new Error('Grabación cancelada'));}};
+  return {result,stop(reason){if(reason)stopReason=reason;if(!ended&&!stopping){stopping=true;try{node.port.postMessage('stop');timer=setTimeout(()=>finish('El procesador no confirmó el cierre; toma parcial.'),3000);}catch(e){finish('No se pudo cerrar el procesador; se conservaron los bloques recibidos.');}}return result;},abort(){fail(new Error('Grabación cancelada'));}};
 }

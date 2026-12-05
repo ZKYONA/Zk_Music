@@ -282,10 +282,8 @@ export class AudioEngine {
   private async initializeContext(): Promise<AudioContext> {
     if (!this.context) {
       const config = PERFORMANCE_PROFILES[this.profile];
-      this.context = new AudioContext({
-        latencyHint: config.latencyHint,
-        sampleRate: config.sampleRate,
-      });
+      try{this.context = new AudioContext({latencyHint: config.latencyHint,sampleRate: config.sampleRate});}
+      catch(error){if(!(error instanceof DOMException)||!['NotSupportedError','NotAllowedError'].includes(error.name))throw error;this.context=new AudioContext({latencyHint:config.latencyHint});}
 
       this.highPass = this.context.createBiquadFilter();
       this.highPass.type = "highpass";
@@ -487,7 +485,7 @@ export class AudioEngine {
     for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => {
       if (this.micStream === stream && this.capture) {
         // Finalize the audio already captured if the device is removed.
-        void this.capture.stop().catch(() => {});
+        void this.capture.stop("El micrófono se desconectó durante la grabación.").catch(() => {});
       }
     }, { once: true });
   }
@@ -968,7 +966,7 @@ export class AudioEngine {
     this.disconnectMicrophone();
 
     if (this.context) {
-      void this.context.close();
+      if(this.context.state!=="closed")void this.context.close().catch(()=>{});
       this.context = null;
       this.contextTask = null;
       this.analyser = null;

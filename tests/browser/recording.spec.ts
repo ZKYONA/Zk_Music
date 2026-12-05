@@ -218,3 +218,24 @@ test("a processor interruption preserves captured blocks as a partial WAV",async
  await page.reload();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
 });
+
+test("WAV export survives a failed encoding worker",async({page})=>{
+ await page.addInitScript(()=>{
+  const Native=window.Worker;
+  window.Worker=class extends Native{
+   private failExport:boolean;
+   constructor(url:string|URL,options?:WorkerOptions){super(url,options);this.failExport=String(url).includes("capture-export.worker");}
+   postMessage(message:unknown,options?:any){if(this.failExport)throw new Error("Simulated encoder failure");super.postMessage(message,options);}
+  };
+ });
+ await page.goto("/");
+ await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("dry");
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(600);
+ await page.getByRole("button",{name:"Detener",exact:true}).click();
+ await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
+ const download=page.waitForEvent("download");await page.getByRole("button",{name:"WAV",exact:true}).click();
+ const wav=await readFile((await (await download).path())!);
+ expect(wav.toString("ascii",0,4)).toBe("RIFF");expect(wav.readUInt16LE(34)).toBe(24);expect(wav.readUInt32LE(40)).toBeGreaterThan(5000);
+});

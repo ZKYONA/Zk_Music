@@ -30,3 +30,5 @@ A green build is necessary, not sufficient for professional audio release.
 Not a certified DAW; pitch correction lacks formant preservation. PWA is not an EXE/APK. Recovery snapshot is debounced and browser-local, not a durable backup. No unsupported claim of universal browser compatibility.
 
 Storage compatibility: new IndexedDB writes store audio as ArrayBuffer records, while reads accept older Blob records. Named project and recovery writes are serialized. Browser storage quota and eviction remain possible; external backups are required.
+
+Capture recovery also handles a failed stop message, physical device-ended events, and failed encoder workers. Large PCM buffers above 48 MiB use the synchronous encoder to avoid a duplicate worker input allocation; this can briefly block the interface. The browser test injects a failed worker postMessage and verifies a downloadable WAV.
