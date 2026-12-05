@@ -32,3 +32,5 @@ Not a certified DAW; pitch correction lacks formant preservation. PWA is not an 
 Storage compatibility: new IndexedDB writes store audio as ArrayBuffer records, while reads accept older Blob records. Named project and recovery writes are serialized. Browser storage quota and eviction remain possible; external backups are required.
 
 Capture recovery also handles a failed stop message, physical device-ended events, and failed encoder workers. Large PCM buffers above 48 MiB use the synchronous encoder to avoid a duplicate worker input allocation; this can briefly block the interface. The browser test injects a failed worker postMessage and verifies a downloadable WAV.
+
+Portable backups use ZKMIX002 with per-track SHA-256 integrity checks. Legacy ZKMIX001 remains readable without integrity verification. Checksums detect accidental corruption of audio; they are not digital signatures or proof of authenticity. Hashing reads one audio blob at a time.

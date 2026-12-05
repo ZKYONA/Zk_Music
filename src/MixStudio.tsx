@@ -84,8 +84,15 @@ export function MixStudio({takes,onSave,onClose}:Props){
     try{await deleteProject(selectedProject);if(projectId===selectedProject){setProjectId(null);setProjectDirty(true);}const rows=await listProjects();setProjectList(rows);setSelectedProject(rows[0]?.id??"");setProjectMessage("Proyecto eliminado.");}
     catch(e){setError(e instanceof Error?e.message:"No se pudo eliminar.");}finally{lock.current=false;setBusy(false);}
   }
-  function exportProject(){
-    try{const p=currentProject(),blob=encodeProject(p),u=URL.createObjectURL(blob),link=document.createElement("a");link.href=u;link.download=(p.name.replace(/[\\/:*?"<>|]/g,"_")||"proyecto")+".zkmix";link.click();setTimeout(()=>URL.revokeObjectURL(u),2000);setProjectMessage("Archivo de proyecto preparado.");}catch(e){setError(e instanceof Error?e.message:"No se pudo exportar.");}
+  async function exportProject(){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("Verificando audio del respaldo…");
+    try{
+      const p=currentProject(),blob=await encodeProject(p),u=URL.createObjectURL(blob),link=document.createElement("a");
+      link.href=u;link.download=(p.name.replace(/[\\/:*?"<>|]/g,"_")||"proyecto")+".zkmix";
+      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+      setProjectMessage("Archivo de proyecto preparado.");
+    }catch(e){setProjectMessage("");setError(e instanceof Error?e.message:"No se pudo exportar.");}
+    finally{lock.current=false;setBusy(false);}
   }
   async function importProject(file:File|undefined){
     if(!file||lock.current)return;
