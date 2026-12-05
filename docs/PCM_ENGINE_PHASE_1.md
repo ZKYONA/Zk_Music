@@ -21,3 +21,5 @@ Transporte multipista: fuentes Web Audio sincronizadas por reloj común, play/pa
 Biblioteca local de varios proyectos y archivo portable .zkmix: cabecera versionada, metadatos JSON y blobs de audio originales. Importación valida tamaño, offsets, formato y metadatos; no modifica un proyecto existente hasta guardarlo. El borrador anterior sigue accesible.
 
 Clips con recorte inicial/final no destructivo, división en cursor y forma de onda en los clips importados o añadidos desde tomas. El transporte y el render usan los mismos límites de origen. Los proyectos locales y .zkmix conservan los recortes y las formas de onda.
+
+Mejora vocal: de-esser dinámico por banda alrededor de 6,5 kHz, con ataque/release y detección de proporción de energía. Raw desactivado; Clean/Flagship activan reducción moderada/fuerte. Si falla AudioWorklet se conserva EQ estática original. No es eliminación de ruido espectral ni separación de fuentes.

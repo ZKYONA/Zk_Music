@@ -1,3 +1,4 @@
+import deesserUrl from "./zk-next/deesser.worklet.js?url&no-inline";
 import { correctionRatio, DEFAULT_CORRECTION, type CorrectionSettings } from "./zk-next/correction";
 import { DEFAULT_TUNING, type TuningSettings } from "./tuning";
 import pitchShiftUrl from "./zk-next/pitch-shift.worklet.js?url&no-inline";
@@ -170,6 +171,7 @@ export class AudioEngine {
   private midEq: BiquadFilterNode | null = null;
   private clarityEq: BiquadFilterNode | null = null;
   private deEssEq: BiquadFilterNode | null = null;
+  private dynamicDeesser: AudioWorkletNode | null = null;
   private highEq: BiquadFilterNode | null = null;
   private airEq: BiquadFilterNode | null = null;
   private characterHighPass: BiquadFilterNode | null = null;
@@ -389,11 +391,14 @@ export class AudioEngine {
         this.sendCorrection(null);
       } else this.highPass.connect(this.lowEq);
 
-      this.lowEq
-        .connect(this.midEq)
-        .connect(this.clarityEq)
-        .connect(this.deEssEq)
-        .connect(this.highEq)
+      try {
+        await this.context.audioWorklet.addModule(deesserUrl);
+        this.dynamicDeesser=new AudioWorkletNode(this.context,"zk-deesser-v1",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit"});
+      } catch {this.dynamicDeesser=null;}
+      this.lowEq.connect(this.midEq).connect(this.clarityEq).connect(this.deEssEq);
+      if(this.dynamicDeesser)this.deEssEq.connect(this.dynamicDeesser).connect(this.highEq);
+      else this.deEssEq.connect(this.highEq);
+      this.highEq
         .connect(this.airEq)
         .connect(this.characterHighPass)
         .connect(this.characterLowPass)
@@ -639,7 +644,8 @@ export class AudioEngine {
 
     const now = this.context.currentTime;
     this.clarityEq?.gain.setTargetAtTime(enhancement.clarityDb, now, 0.015);
-    this.deEssEq?.gain.setTargetAtTime(enhancement.deEssDb, now, 0.015);
+    this.deEssEq?.gain.setTargetAtTime(this.dynamicDeesser?0:enhancement.deEssDb, now, 0.015);
+    this.dynamicDeesser?.parameters.get("amount")?.setTargetAtTime(this.enhancementMode==="raw"?0:this.enhancementMode==="clean"?6:9,now,.015);
     this.airEq?.gain.setTargetAtTime(enhancement.airDb, now, 0.015);
 
     if (this.noiseGate) {
@@ -948,6 +954,7 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.dynamicDeesser?.port.close();this.dynamicDeesser=null;
     this.pitchShift?.port.close();
     this.pitchShift=null;
     this.pitchWorker?.terminate();
