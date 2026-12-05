@@ -15,7 +15,7 @@ export default defineConfig({
     launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
   },
   webServer: {
-    command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+    command: "node scripts/serve-studio.mjs --port=4173",
     url: "http://127.0.0.1:4173",
     reuseExistingServer: false,
     timeout: 30_000,

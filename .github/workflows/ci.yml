@@ -85,3 +85,16 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Package verified local studio
+        if: success()
+        run: npm run package:portable
+
+      - name: Upload local studio package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zk-music-local-${{ github.sha }}
+          path: portable/
+          if-no-files-found: error
+          retention-days: 14

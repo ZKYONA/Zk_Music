@@ -45,3 +45,7 @@ A passing CI build publishes the exact tested `dist/` artifact. Failed browser r
 Beat Lab supports synthesized drums, bass and a polyphonic piano roll with editable `.zkbeat` pattern backups. The mixer supports individually aligned pre-fader WAV stems; the editor includes noise-profile spectral reduction.
 
 The installation panel reports service-worker control and network status, provides browser install instructions, and warns about waiting updates without forcing an active session to reload. PWA installation does not produce a signed EXE or APK.
+
+## Local portable distribution
+
+After a successful CI run, download the local studio artifact, extract all files and run `Iniciar ZK Music.cmd` on Windows (requires Node.js 22+, no npm install). Open `http://127.0.0.1:4173/`. On macOS/Linux run `node scripts/serve-studio.mjs`. Server binds only to loopback and serves enumerated build files with a restrictive CSP. All browser CI tests use this server. This is a portable web package, not a native executable or signed installer. Keep the same origin and back up .zkmix projects.
