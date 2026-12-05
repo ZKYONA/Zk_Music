@@ -76,6 +76,13 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await expect(page.getByRole("button",{name:"Pausar pistas",exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Detener pistas",exact:true}).click();
  await expect(page.getByRole("button",{name:"Reproducir pistas",exact:true})).toBeEnabled();
+ const stemPromise=page.waitForEvent("download");
+ await page.getByRole("button",{name:"Exportar stem pista 2",exact:true}).click();
+ const stem=await readFile((await (await stemPromise).path())!);
+ expect(stem.readUInt16LE(22)).toBe(1);expect(stem.readUInt16LE(34)).toBe(24);
+ expect(stem.readUInt32LE(40)).toBeGreaterThanOrEqual(28800*3);
+ expect(stem.subarray(44,44+4800*3).every(v=>v===0)).toBe(true);
+ expect(stem.subarray(44+4800*3).some(v=>v!==0)).toBe(true);
  await page.getByRole("combobox",{name:"Preset de masterización",exact:true}).selectOption("balanced");
  await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Proyecto prueba");
  await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();

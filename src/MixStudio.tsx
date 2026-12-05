@@ -1,3 +1,4 @@
+import {exportStem} from "./audio/zk-next/stemClient";
 import {BeatSequencer} from "./BeatSequencer";
 import {initialHistory,commitHistory,undoHistory,redoHistory} from "./audio/zk-next/history";
 import {clipLength,splitClip} from "./audio/zk-next/clips";
@@ -126,6 +127,17 @@ export function MixStudio({takes,onSave,onClose}:Props){
     }catch(e){setError(e instanceof Error?e.message:"No se pudo importar.");}
     finally{lock.current=false;setBusy(false);}
   }
+  async function downloadStem(track:StudioTrack,index:number){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      const length=Math.max(0,...tracks.map(t=>t.offset+clipLength(t)));
+      const blob=await exportStem(track,length),u=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=u;a.download=`${String(index+1).padStart(2,"0")}-${track.name.replace(/[\\/:*?"<>|]/g,"_").slice(0,100)}-stem.wav`;
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+      setProjectMessage("Pista WAV alineada exportada.");
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo exportar la pista.");}
+    finally{lock.current=false;setBusy(false);}
+  }
   async function render(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");
     try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master);setPreview(result);setDirty(false);if(save)await onSave(result);}
@@ -135,7 +147,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
     <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
-    <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas.</p>
+    <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de volumen, panorámica y master.</p>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={newProject}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
     <div className="mix-project-bar"><button className="ghost-button" disabled={busy||!tracks.length} onClick={exportProject}>Exportar proyecto .zkmix</button><label className="control"><span><strong>Importar proyecto</strong></span><input aria-label="Importar proyecto ZK" type="file" accept=".zkmix" disabled={busy} onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label></div>
@@ -169,6 +181,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
         <label className="control"><span><strong>Recorte final</strong><output>{(t.trimEnd??t.duration).toFixed(2)} s</output></span><input aria-label={`Recorte final pista ${i+1}`} type="number" min={Math.min(t.duration,(t.trimStart??0)+.01)} max={Math.min(t.duration,300-t.offset+(t.trimStart??0))} step={.01} value={t.trimEnd??t.duration} disabled={busy||playing} onChange={e=>update(t.id,{trimEnd:Math.max(Math.min(t.duration,(t.trimStart??0)+.01),Math.min(t.duration,300-t.offset+(t.trimStart??0),+e.target.value||0))})}/></label>
         <button className="ghost-button" disabled={busy||playing||tracks.length>=8||playhead<=t.offset+.01||playhead>=t.offset+clipLength(t)-.01} onClick={()=>splitTrack(t)}>Dividir en cursor</button>
         <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{trimStart:undefined,trimEnd:undefined,fadeIn:undefined,fadeOut:undefined,offset:Math.min(t.offset,300-t.duration)})}>Restaurar clip</button>
+        <button className="ghost-button" aria-label={`Exportar stem pista ${i+1}`} disabled={busy||playing} onClick={()=>void downloadStem(t,i)}>Stem WAV</button>
       </div>
       <div className="clip-edit-row">
         {(["fadeIn","fadeOut"] as const).map(key=><label className="control" key={key}><span><strong>{key==="fadeIn"?"Fundido entrada":"Fundido salida"}</strong><output>{(t[key]??0).toFixed(2)} s</output></span><input aria-label={`${key==="fadeIn"?"Fundido entrada":"Fundido salida"} pista ${i+1}`} type="number" min={0} max={5} step={.01} value={t[key]??0} disabled={busy||playing} onChange={e=>update(t.id,{[key]:Math.max(0,Math.min(5,+e.target.value||0))})}/></label>)}

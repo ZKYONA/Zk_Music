@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {alignStem} from "../src/audio/zk-next/stems.ts";
+test("aligned stem includes leading and trailing silence and keeps mono",()=>{const take={sampleRate:48000,channels:[Float32Array.of(.25,-.5)]};const result=alignStem(take,2,6);assert.deepEqual([...result.channels[0]],[0,0,.25,-.5,0,0]);assert.deepEqual([...take.channels[0]],[.25,-.5]);});
+test("aligned stem preserves stereo and rejects overflow",()=>{const take={sampleRate:48000,channels:[Float32Array.of(.25),Float32Array.of(-.5)]};assert.deepEqual(alignStem(take,1,3).channels.map(c=>[...c]),[[0,.25,0],[0,-.5,0]]);assert.throws(()=>alignStem(take,3,3));assert.throws(()=>alignStem(take,-1,3));});
