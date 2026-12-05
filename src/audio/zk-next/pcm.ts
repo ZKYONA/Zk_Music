@@ -82,6 +82,7 @@ export function analyzePcm(take:PcmTake, points=96):{duration:number;peaks:numbe
 
 export interface EditOptions {
   start: number; end: number; fadeIn: number; fadeOut: number; gainDb: number; normalize: boolean;
+  noise?: {start:number;duration:number;reductionDb:number};
 }
 /** Non-destructive trim, linear fades and gain with a -1 dBFS sample ceiling. */
 export function editPcm(take:PcmTake, options:EditOptions):PcmTake {

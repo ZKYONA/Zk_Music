@@ -21,7 +21,7 @@ export function TakeEditor({take,onClose,onSave}:Props){
     catch(reason){setError(reason instanceof Error?reason.message:"No se pudo editar la toma.");}
     finally{lock.current=false;setBusy(false);}
   }
-  const valid=options.end>options.start && options.start>=0 && options.end<=duration+.001;
+  const valid=options.end>options.start && options.start>=0 && options.end<=duration+.001 && (!options.noise || (options.noise.duration>=.2 && options.noise.start+options.noise.duration<=duration+.0001));
   return <section className="panel take-editor" aria-label="Editor de toma">
     <div className="panel-heading"><div><p className="eyebrow">EDICIÓN NO DESTRUCTIVA</p><h2>{take.name}</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar editor</button></div>
     <div className="editor-waveform" role="img" aria-label="Selección de audio">
@@ -34,6 +34,14 @@ export function TakeEditor({take,onClose,onSave}:Props){
       <label className="control"><span><strong>Ganancia</strong><output>{options.gainDb} dB</output></span><input aria-label="Ganancia de edición" type="range" min={-36} max={18} step={.5} disabled={busy} value={options.gainDb} onChange={e=>set("gainDb",+e.target.value)}/></label>
       <label className="toggle-row"><input type="checkbox" disabled={busy} checked={options.normalize} onChange={e=>set("normalize",e.target.checked)}/><span>Normalizar pico a -1 dBFS</span><small>No es masterización LUFS; aumento limitado a 24 dB.</small></label>
     </div>
+    <section className="correction-controls" aria-label="Limpieza espectral">
+      <label className="toggle-row"><input type="checkbox" checked={!!options.noise} disabled={busy||duration<.2} onChange={e=>set("noise",e.target.checked?{start:0,duration:Math.min(.5,duration),reductionDb:12}:undefined)}/><span>Reducción espectral de ruido</span><small>Selecciona una muestra que contenga solo ruido ambiente, sin voz ni música. Limpieza offline; no separa instrumentos ni elimina reverberación.</small></label>
+      {options.noise&&<div className="controls-grid">
+        <label className="control"><span><strong>Inicio de muestra</strong><output>{options.noise.start.toFixed(2)} s</output></span><input aria-label="Inicio de muestra de ruido" type="number" min={0} max={Math.max(0,duration-options.noise.duration)} step={.01} value={options.noise.start} disabled={busy} onChange={e=>set("noise",{...options.noise!,start:Math.max(0,Math.min(duration-options.noise!.duration,+e.target.value||0))})}/></label>
+        <label className="control"><span><strong>Duración de muestra</strong><output>{options.noise.duration.toFixed(2)} s</output></span><input aria-label="Duración de muestra de ruido" type="number" min={.2} max={Math.min(3,duration-options.noise.start)} step={.01} value={options.noise.duration} disabled={busy} onChange={e=>set("noise",{...options.noise!,duration:Math.max(.2,Math.min(3,duration-options.noise!.start,+e.target.value||.2))})}/></label>
+        <label className="control"><span><strong>Reducción máxima</strong><output>{options.noise.reductionDb} dB</output></span><input aria-label="Reducción máxima de ruido" type="range" min={0} max={24} step={1} value={options.noise.reductionDb} disabled={busy} onChange={e=>set("noise",{...options.noise!,reductionDb:+e.target.value})}/></label>
+      </div>}
+    </section>
     <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setOptions(defaults);setDirty(true);}}>Restablecer</button><button className="ghost-button" disabled={busy||!valid} onClick={()=>void render(false)}>Preescuchar edición</button><button className="primary-button" disabled={busy||!valid} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar copia WAV"}</button></div>
     {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Previsualización anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ${preview.analysis.duration.toFixed(2)} s`}</small></div>}
     {error&&<p role="alert">{error}</p>}

@@ -46,6 +46,7 @@ test("edits a recording and preserves the original",async({page})=>{
  await page.getByRole("button",{name:"Detener",exact:true}).click();
  await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
  await page.getByRole("button",{name:"Editar",exact:true}).click();
+ await page.getByRole("checkbox",{name:/Reducción espectral de ruido/}).check();
  await page.getByRole("button",{name:"Guardar copia WAV",exact:true}).click();
  await expect(page.getByText("Copia editada guardada localmente.")).toBeVisible();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(2);
