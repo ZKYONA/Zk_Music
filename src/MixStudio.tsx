@@ -16,8 +16,8 @@ import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
-interface Props {takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
-export function MixStudio({takes,onSave,onClose}:Props){
+interface Props {navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
+export function MixStudio({takes,onSave,onClose,navigation}:Props){
   const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
   const tracks=history.present;
   function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
@@ -26,6 +26,9 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const dragPreview=useRef<number|null>(null);
   const [dragOffset,setDragOffset]=useState<number|null>(null);
   const [beatLab,setBeatLab]=useState(false);
+  const handledNavigation=useRef(-1);
+  const projectRegion=useRef<HTMLDivElement|null>(null);
+  const beatRegion=useRef<HTMLDivElement|null>(null);
   const [playhead,setPlayhead]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [meters,setMeters]=useState<Record<string,number>>({});
@@ -51,6 +54,13 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const [recoveryState,setRecoveryState]=useState("");
   const recoveryReady=useRef(false);
   const [recoveryLoaded,setRecoveryLoaded]=useState(false);
+  useEffect(()=>{
+    if(!navigation||handledNavigation.current===navigation.request)return;
+    if(navigation.page==="beat"&&(busy||playing))return;
+    handledNavigation.current=navigation.request;
+    if(navigation.page==="beat"){setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}
+    if(navigation.page==="projects")projectRegion.current?.scrollIntoView({block:"start",behavior:"instant"});
+  },[navigation,busy,playing]);
   useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
   useEffect(()=>{let alive=true;void listProjects().then(rows=>{if(alive){setProjectList(rows);setSelectedProject(rows[0]?.id??"");}}).catch(()=>{});return()=>{alive=false;};},[]);
   useEffect(()=>{let alive=true;void loadRecovery().then(p=>{if(alive){recoveryReady.current=true;setRecovery(p);}}).catch(()=>{if(alive){recoveryReady.current=false;setRecoveryState("Recuperación no disponible: conserva un respaldo manual.");}}).finally(()=>{if(alive)setRecoveryLoaded(true);});return()=>{alive=false;};},[]);
@@ -186,17 +196,17 @@ export function MixStudio({takes,onSave,onClose}:Props){
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
     <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>void closeMixer()}>Cerrar mezclador</button></div>
     <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de ecualización, compresión, volumen, panorámica y master.</p>
-    <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true,true)}>Guardar copia del proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
+    <div ref={projectRegion} className="studio-anchor"><div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true,true)}>Guardar copia del proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={()=>void newProject()}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
     <div className="mix-project-bar"><button className="ghost-button" disabled={busy||!tracks.length} onClick={exportProject}>Exportar proyecto .zkmix</button><label className="control"><span><strong>Importar proyecto</strong></span><input aria-label="Importar proyecto ZK" type="file" accept=".zkmix" disabled={busy} onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label></div>
-    {recovery&&<div className="recovery-banner"><strong>Se encontró una sesión sin guardar: {recovery.name}</strong><span>{new Date(recovery.updatedAt).toLocaleString("es-CL")} · {recovery.tracks.length} pistas</span><div className="editor-actions"><button className="primary-button" disabled={busy} onClick={restoreRecovery}>Recuperar sesión</button><button className="ghost-button" disabled={busy} onClick={()=>{if(window.confirm("¿Eliminar únicamente el respaldo de recuperación?"))void discardRecovery().catch(()=>setRecoveryState("No se pudo eliminar el respaldo."));}}>Descartar respaldo</button></div></div>}
+    </div>{recovery&&<div className="recovery-banner"><strong>Se encontró una sesión sin guardar: {recovery.name}</strong><span>{new Date(recovery.updatedAt).toLocaleString("es-CL")} · {recovery.tracks.length} pistas</span><div className="editor-actions"><button className="primary-button" disabled={busy} onClick={restoreRecovery}>Recuperar sesión</button><button className="ghost-button" disabled={busy} onClick={()=>{if(window.confirm("¿Eliminar únicamente el respaldo de recuperación?"))void discardRecovery().catch(()=>setRecoveryState("No se pudo eliminar el respaldo."));}}>Descartar respaldo</button></div></div>}
     {recoveryState&&<small role="status">{recoveryState}</small>}
     {projectMessage&&<p role="status">{projectMessage}</p>}
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
       <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
-    {!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=8} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
-    {beatLab&&<BeatSequencer disabled={busy||playing||tracks.length>=8} onAdd={item=>{add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}
+    <div ref={beatRegion} className="studio-anchor beat-region">{!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=8} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
+    {beatLab&&<BeatSequencer disabled={busy||playing||tracks.length>=8} onAdd={item=>{add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}</div>
     <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
     <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
     <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>

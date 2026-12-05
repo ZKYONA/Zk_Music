@@ -53,3 +53,7 @@ After a successful CI run, download the local studio artifact, extract all files
 ## Windows x64 standalone portable package
 
 The Windows CI job downloads the tested web build, bundles the official Node 22.23.5 x64 runtime and its license, then runs the Chromium browser suite against that packaged runtime before publishing it. If the job succeeds, download the `zk-music-windows-x64-*` artifact and extract it. No separately installed Node.js is needed; a compatible browser is still required. This is not a native DAW executable or signed installer. The Linux/macOS portable package still requires Node.
+
+## Studio navigation
+
+The menu opens actual recording, take library, mixer, Beat Lab, saved projects, vocal processing and performance sections, including mobile layout. Browser CI captures the real desktop menu, mixer and mobile screen as an interface artifact after successful checks. No rendered mockup is used.

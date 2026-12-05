@@ -15,3 +15,4 @@ test-results/
 dependency-audit.json
 portable/
 portable-windows/
+ui-preview/

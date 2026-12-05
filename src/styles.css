@@ -1065,3 +1065,25 @@ nav { display: grid; gap: 8px; }
 .automation-curve{display:block;width:100%;height:100px;background:#151922;border-radius:6px;margin:8px 0;color:#a1b2c9}.automation-points{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.automation-point{display:flex;gap:5px;align-items:end;min-width:0}.automation-point label{display:grid;flex:1;min-width:0;gap:3px}.automation-point input{width:100%;min-width:0;padding:5px;background:transparent;color:inherit;border:1px solid rgba(167,139,250,.3);border-radius:5px}
 .track-level{grid-column:1/-1;display:grid;grid-template-columns:minmax(95px,auto) minmax(40px,1fr) minmax(78px,auto);align-items:center;gap:8px;font-size:.72rem;color:#aeb9d1}.track-level output{text-align:right;font-variant-numeric:tabular-nums}.track-meter{height:7px;overflow:hidden;border-radius:4px;background:#242a38}.track-meter i{display:block;height:100%;background:#49b99e;transition:width .09s linear}.track-meter i.peak-over{background:#ff7474}@media(max-width:430px){.track-level{grid-template-columns:minmax(0,1fr) minmax(75px,auto)}.track-level>span{grid-column:1/-1}}
 .install-studio{display:grid;gap:7px;margin-top:12px;padding:12px;border:1px solid rgba(167,139,250,.2);border-radius:12px;min-width:0;font-size:.76rem}.install-studio p{margin:0;line-height:1.5;color:#acb5c8}.install-studio button{text-align:left;white-space:normal}.install-studio small{line-height:1.45}
+/* Studio navigation: compact production workspace, accessible at every viewport. */
+.sidebar{overflow-y:auto;scrollbar-width:thin;gap:12px;padding:24px 16px}
+.sidebar .brand{margin-bottom:12px;padding:0 5px}
+.studio-menu{display:grid;gap:19px}
+.studio-menu-group{display:grid;gap:4px;min-width:0}
+.studio-menu-label{margin:0 0 5px 10px;font-size:10px;letter-spacing:.15em;font-weight:800;color:#8d96aa}
+.studio-menu-link{position:relative;width:100%;display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;min-height:44px;padding:10px;border:1px solid transparent;border-radius:10px;background:transparent;color:#b6bfd1;cursor:pointer;font-size:12px;font-weight:650}
+.studio-menu-link small{color:#8895ac;font-size:9px;font-weight:600;white-space:nowrap}
+.studio-menu-link:hover:not(:disabled){background:#1c2332;color:#f2f5ff}
+.studio-menu-link.active{color:#e6ddff;border-color:#6a54a3;background:linear-gradient(90deg,#29203e,#161c2a);box-shadow:inset 3px 0 #ad92ff}
+.studio-menu-link.active svg{color:#b59cff}
+.studio-menu-link:focus-visible{outline:2px solid #c3adff;outline-offset:2px}
+.studio-anchor{scroll-margin-top:16px;min-width:0}
+.sidebar .privacy-card{margin-top:auto}
+@media(max-width:980px){
+ .sidebar{position:relative;height:auto;overflow:visible;padding:14px 18px;display:grid;gap:10px;border-right:none;border-bottom:1px solid #272c38}
+ .sidebar .brand{margin:0;padding:0}.sidebar nav.studio-menu{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}
+ .studio-menu-group{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.studio-menu-label{grid-column:1/-1;margin:0 0 3px 4px}
+ .studio-menu-link{grid-template-columns:20px minmax(0,1fr);padding:9px;min-height:44px;gap:7px}.studio-menu-link small{display:none}
+ .sidebar .install-studio{margin:0}.sidebar .install-studio strong{display:none}
+}
+@media(max-width:520px){.sidebar nav.studio-menu{grid-template-columns:minmax(0,1fr)}.studio-menu-group{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-menu-link{font-size:12px}.sidebar{padding:12px}.studio-menu{gap:10px}}

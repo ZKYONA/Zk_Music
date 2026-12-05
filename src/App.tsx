@@ -1,3 +1,4 @@
+import {StudioMenu,type StudioPage} from "./StudioMenu";
 import {InstallStudio} from "./InstallStudio";
 import {MixStudio} from "./MixStudio";
 import type {RenderedMix} from "./audio/zk-next/mixClient";
@@ -124,6 +125,9 @@ export default function App() {
   const [takes, setTakes] = useState<RecordedTake[]>([]);
   const [editingId,setEditingId] = useState<string|null>(null);
   const [mixOpen,setMixOpen]=useState(false);
+  const [activePage,setActivePage]=useState<StudioPage>("record");
+  const [mixNavigation,setMixNavigation]=useState<{page:"mix"|"beat"|"projects";request:number}>({page:"mix",request:0});
+  const navigationSequence=useRef(0);
   const mixRegion=useRef<HTMLDivElement|null>(null);
   const recordRegion=useRef<HTMLElement|null>(null);
   const editingTake = takes.find(take=>take.id===editingId);
@@ -144,7 +148,7 @@ export default function App() {
   const [error, setError] = useState("");
 
   useEffect(()=>{engineRef.current?.setCorrection(correction,tuning);},[correction,tuning]);
-  useEffect(()=>{if(mixOpen)mixRegion.current?.scrollIntoView({block:"start",behavior:"instant"});},[mixOpen]);
+  useEffect(()=>{if(mixOpen&&mixNavigation.page==="mix")mixRegion.current?.scrollIntoView({block:"start",behavior:"instant"});},[mixOpen,mixNavigation]);
 
   useEffect(() => {
     engineRef.current?.setProfile(profile);
@@ -338,13 +342,18 @@ export default function App() {
     }
   }
 
-  function openMixer(){
-    engineRef.current?.stopBeat();
-    engineRef.current?.setMonitor(false);
-    setMonitor(false);
-    setMixOpen(true);
-    if(mixOpen)mixRegion.current?.scrollIntoView({block:"start",behavior:"instant"});
+  function navigate(page:StudioPage){
+    if(page==="mix"||page==="beat"||page==="projects"){
+      if(recording||busy||editingTake)return;
+      engineRef.current?.stopBeat();engineRef.current?.setMonitor(false);setMonitor(false);
+      setActivePage(page);setMixNavigation({page,request:++navigationSequence.current});setMixOpen(true);
+      return;
+    }
+    setActivePage(page);
+    const ids:Record<string,string>={record:"studio-record",takes:"studio-takes",voice:"studio-voice",performance:"studio-performance"};
+    document.getElementById(ids[page])?.scrollIntoView({block:"start",behavior:"instant"});
   }
+  function openMixer(){navigate("mix");}
   async function enableMic() {
     setError("");
     try {
@@ -574,17 +583,13 @@ export default function App() {
           </div>
         </div>
 
-        <nav>
-          <button className="nav-item" onClick={()=>recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"})}>Grabación <small>PCM</small></button>
-          <button className={"nav-item "+(mixOpen?"active":"")} disabled={recording || busy || !!editingTake} onClick={openMixer}>Mezcla y master <small>8 pistas</small></button>
-          <button className="nav-item" disabled={recording || busy || !!editingTake} onClick={openMixer}>Proyectos <small>local</small></button>
-        </nav>
+        <StudioMenu active={activePage} locked={recording||busy||!!editingTake} onNavigate={navigate} takes={takes.length}/>
 
         <section className="privacy-card">
           <span className="status-dot" />
           <div>
             <strong>Local-first</strong>
-            <p>Tu audio no se sube a ningún servidor en este MVP.</p>
+            <p>Tu audio y tus proyectos permanecen en este dispositivo.</p>
           </div>
         </section>
         <InstallStudio />
@@ -593,7 +598,7 @@ export default function App() {
       <section className="workspace">
         <header className="topbar">
           <div>
-            <p className="eyebrow">PROYECTO NUEVO</p>
+            <p className="eyebrow">ZK MUSIC / ESTUDIO LOCAL</p>
             <h1>Tu estudio, sin el laberinto.</h1>
           </div>
           <div className="engine-state">
@@ -602,7 +607,7 @@ export default function App() {
           </div>
         </header>
 
-        <section className="hero-grid" ref={recordRegion}>
+        <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>
           <article className="panel recorder-panel">
             <div className="panel-heading">
               <div>
@@ -723,7 +728,7 @@ export default function App() {
               <small>Usa audífonos para evitar feedback.</small>
             </label>
 
-            <TakeLibrary
+            <div className="studio-anchor" id="studio-takes"><TakeLibrary
               takes={takes}
               onRename={renameTake}
               onEdit={id=>setEditingId(id)}
@@ -731,12 +736,12 @@ export default function App() {
               onDownload={downloadTake}
               onDownloadWav={(take) => void downloadWavTake(take)}
               onDelete={deleteTake}
-            />
+            /></div>
             {editingTake && <TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> }
             {!mixOpen && <button className="ghost-button studio-launch" disabled={recording || busy || !!editingTake} onClick={openMixer}>Abrir mezclador multipista</button>}
           </article>
 
-          <article className="panel profile-panel">
+          <article className="panel profile-panel studio-anchor" id="studio-performance">
             <div className="panel-heading">
               <div>
                 <p className="eyebrow">MOTOR</p>
@@ -764,9 +769,9 @@ export default function App() {
           </article>
         </section>
 
-        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio takes={takes} onSave={saveMix} onClose={()=>{setMixOpen(false);recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio takes={takes} navigation={mixNavigation} onSave={saveMix} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
 
-        <section className="panel enhancement-panel">
+        <section className="panel enhancement-panel studio-anchor" id="studio-voice">
           <div className="panel-heading">
             <div>
               <p className="eyebrow">02 · CALIDAD DE MICRÓFONO</p>
@@ -962,7 +967,7 @@ export default function App() {
             <span className={error ? "status-dot error-dot" : "status-dot live"} />
             <span>{error || status}</span>
           </div>
-          <span>ZK Music MVP · procesamiento local</span>
+          <span>ZK Music Studio · procesamiento local</span>
         </footer>
       </section>
     </main>
