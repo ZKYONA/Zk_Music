@@ -406,7 +406,7 @@ export default function App() {
       const url = URL.createObjectURL(blob);
       takeUrlsRef.current.add(url);
       const take: RecordedTake = {
-        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : "Directa"}`, url,
+        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : "Directa"}${interrupted?" · Parcial":""}`, url,
         type: blob.type, createdAt: Date.now(), duration: analysis.duration,
         peaks: analysis.peaks, blob,
       };

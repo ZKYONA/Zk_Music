@@ -31,7 +31,7 @@ export async function recordPcm(ctx:AudioContext, source:AudioNode, options:{cha
     if(!frames){fail(new Error(interrupted??'La toma está vacía'));return;}
     try{
       const channels=chunks.map(parts=>{const out=new Float32Array(frames);let offset=0;for(const p of parts){out.set(p,offset);offset+=p.length;}parts.length=0;return out;});
-      ended=true;cleanup();resolve({sampleRate:ctx.sampleRate,channels,interrupted});
+      cleanup();ended=true;resolve({sampleRate:ctx.sampleRate,channels,interrupted});
     }catch(error){fail(error instanceof Error?error:new Error(String(error)));}
   }
   function stateChanged(){if(ctx.state==='closed')finish('AudioContext cerrado: se conservaron los bloques recibidos.');}

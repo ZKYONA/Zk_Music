@@ -190,3 +190,31 @@ test("cancelled deletion retains a take and confirmed deletion persists",async({
  await page.reload();
  await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(0);
 });
+
+test("a processor interruption preserves captured blocks as a partial WAV",async({page})=>{
+ await page.addInitScript(()=>{
+  const Native=window.AudioWorkletNode;
+  class InstrumentedWorklet extends Native{
+   constructor(context:BaseAudioContext,name:string,options?:AudioWorkletNodeOptions){
+    super(context,name,options);
+    if(name==="zk-pcm-capture-v1")window.addEventListener("zk-test-interrupt",()=>this.dispatchEvent(new Event("processorerror")),{once:true});
+   }
+  }
+  window.AudioWorkletNode=InstrumentedWorklet;
+ });
+ await page.goto("/");
+ await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("dry");
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(800);
+ await page.evaluate(()=>window.dispatchEvent(new Event("zk-test-interrupt")));
+ await expect(page.getByText(/Toma parcial WAV guardada localmente/)).toBeVisible();
+ const downloadPromise=page.waitForEvent("download");
+ await page.getByRole("button",{name:"WAV",exact:true}).click();
+ const download=await downloadPromise;
+ const wav=await readFile((await download.path())!);
+ expect(wav.toString("ascii",0,4)).toBe("RIFF");
+ expect(wav.readUInt32LE(40)).toBeGreaterThan(4096*3);
+ await page.reload();
+ await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
+});
