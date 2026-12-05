@@ -12,6 +12,7 @@ createRoot(document.getElementById("root")!).render(
 
 // Production assets only. Microphone audio and IndexedDB projects are never cached by the service worker.
 if(import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext){
-  const register=()=>{void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(error=>console.warn('Modo sin conexión no disponible:',error));};
-  if(document.readyState==='complete')register();else window.addEventListener('load',register,{once:true});
+  // Register immediately rather than depending on the window load event.
+  const register=async()=>{try{await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);}catch(error){console.warn("Modo sin conexión no disponible:",error);}};
+  void register();
 }

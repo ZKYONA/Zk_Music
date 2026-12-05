@@ -40,3 +40,5 @@ Portable backups use ZKMIX002 with per-track SHA-256 integrity checks. Legacy ZK
 The initial package-lock.json is recovered byte-for-byte from the successful CI run 47549027079. Reported SHA-256: `47a4e2c05e5b2b06c9c40b3127e9ff1f83782877a63006725b5f45d32bf22837`. CI now requires npm ci. Registry integrity hashes are checked by npm; the same versions are installed on subsequent builds.
 
 Windows standalone distribution gate: package official x64 Node runtime with license and version/hash, then run Chromium recording and studio tests against the exact packaged server. A passing Windows run verifies software behavior with a simulated mic, not real hardware. The executable included is Node, not a signed native ZK Music installer.
+
+Windows CI exposed an intermittent installation readiness failure while the separate offline navigation test passed. Registration starts immediately; the installation panel rechecks active control and actual cached shell/module rather than relying on one event. Browser failures retain diagnostic registration/cache state. No claim of offline readiness before verification.

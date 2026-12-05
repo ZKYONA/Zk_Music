@@ -7,12 +7,38 @@ export function InstallStudio(){
   const capture=(event:Event)=>{event.preventDefault();setPrompt(event as InstallPrompt);};
   const network=()=>setOnline(navigator.onLine);
   const done=()=>{setInstalled(true);setPrompt(null);setMessage("Estudio instalado.");};
-  const controller=()=>{if(alive)setCached(!!navigator.serviceWorker.controller);};
+  // Inspect actual cached shell plus active control. Retry while installation is pending:
+  // controllerchange and ready may arrive in a different order on different engines.
+  let checking=false;
+  const controller=async()=>{
+   if(!alive||checking)return;checking=true;
+   try{
+    const sw=navigator.serviceWorker.controller;
+    if(!sw||!("caches" in window)){if(alive)setCached(false);return;}
+    const scope=registration?.scope??new URL(import.meta.env.BASE_URL,location.href).href;
+    const names=(await caches.keys()).filter(k=>k.startsWith("zk-studio:"+scope+":"));
+    let ready=false;
+    for(const name of names){
+     const cache=await caches.open(name);
+     const shell=await cache.match(new URL("index.html",scope).href,{ignoreVary:true});
+     if(!shell)continue;
+     const html=await shell.text(),modulePath=html.match(/<script[^>]+src="([^"]+)"/)?.[1];
+     if(modulePath&&await cache.match(new URL(modulePath,scope).href,{ignoreVary:true})){ready=true;break;}
+    }
+    if(alive)setCached(ready);
+   }catch{if(alive)setCached(false);}
+   finally{checking=false;}
+  };
   function checkWaiting(){if(alive)setWaiting(!!registration?.waiting);}
   function checkWorker(){checkWaiting();worker?.removeEventListener("statechange",checkWaiting);worker=registration?.installing??null;worker?.addEventListener("statechange",checkWaiting);}
   window.addEventListener("beforeinstallprompt",capture);window.addEventListener("appinstalled",done);window.addEventListener("online",network);window.addEventListener("offline",network);
-  if("serviceWorker" in navigator){navigator.serviceWorker.addEventListener("controllerchange",controller);controller();void navigator.serviceWorker.ready.then(r=>{if(!alive)return;registration=r;r.addEventListener("updatefound",checkWorker);checkWorker();controller();}).catch(()=>{});}
-  return ()=>{alive=false;window.removeEventListener("beforeinstallprompt",capture);window.removeEventListener("appinstalled",done);window.removeEventListener("online",network);window.removeEventListener("offline",network);if("serviceWorker" in navigator)navigator.serviceWorker.removeEventListener("controllerchange",controller);registration?.removeEventListener("updatefound",checkWorker);worker?.removeEventListener("statechange",checkWaiting);};
+  let timer:ReturnType<typeof setInterval>|undefined;
+  if("serviceWorker" in navigator){
+   navigator.serviceWorker.addEventListener("controllerchange",controller);
+   void controller();timer=setInterval(()=>{void controller();checkWaiting();},1000);
+   void navigator.serviceWorker.ready.then(r=>{if(!alive)return;registration=r;r.addEventListener("updatefound",checkWorker);checkWorker();void controller();}).catch(()=>{});
+  }
+  return ()=>{alive=false;if(timer!==undefined)clearInterval(timer);window.removeEventListener("beforeinstallprompt",capture);window.removeEventListener("appinstalled",done);window.removeEventListener("online",network);window.removeEventListener("offline",network);if("serviceWorker" in navigator)navigator.serviceWorker.removeEventListener("controllerchange",controller);registration?.removeEventListener("updatefound",checkWorker);worker?.removeEventListener("statechange",checkWaiting);};
  },[]);
  async function install(){
   if(!prompt){setExpanded(true);return;}

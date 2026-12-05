@@ -354,7 +354,14 @@ test("recording and WAV export do not send audio to a network endpoint",async({p
 test("installation helper reports offline readiness and network transitions",async({page,context})=>{
  await page.goto("/");
  const status=page.getByRole("status",{name:"Estado sin conexión"});
- await expect(status).toContainText("Recursos sin conexión preparados",{timeout:15000});
+ const diagnostics:string[]=[];
+ page.on("console",m=>{if(m.type()==="error"||m.type()==="warning")diagnostics.push(m.text());});
+ try{
+  await expect(status).toContainText("Recursos sin conexión preparados",{timeout:20000});
+ }catch(error){
+  console.error("installation diagnostic",JSON.stringify({messages:diagnostics,state:await page.evaluate(async()=>({secure:isSecureContext,controller:navigator.serviceWorker.controller?.state,registrations:(await navigator.serviceWorker.getRegistrations()).map(r=>({scope:r.scope,active:r.active?.state,installing:r.installing?.state,waiting:r.waiting?.state})),caches:await caches.keys()}))}));
+  throw error;
+ }
  await page.getByRole("button",{name:"Ayuda de instalación",exact:true}).click();
  await expect(page.getByText(/Requiere HTTPS o localhost/)).toBeVisible();
  await context.setOffline(true);
