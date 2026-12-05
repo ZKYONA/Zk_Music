@@ -1,3 +1,5 @@
+import {loadInstruments} from "./audio/zk-next/instrumentLoader";
+import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument} from "./audio/zk-next/sequencer";
 import {BEAT_GENRES,BEAT_TEMPOS,suggestBeat,type BeatGenre} from "./audio/zk-next/beatAssistant";
 import {exportMidi} from "./audio/zk-next/midi";
 import {useEffect,useRef,useState} from "react";
@@ -9,7 +11,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  const [pattern,setPattern]=useState<Pattern>(DEFAULT_PATTERN),[busy,setBusy]=useState(false),[error,setError]=useState(""),[url,setUrl]=useState("");
  const [octave,setOctave]=useState(4);
  const [genre,setGenre]=useState<BeatGenre>("trap"),[root,setRoot]=useState(0),[seed,setSeed]=useState(1);
- function suggest(){const next=suggestBeat(genre,root,seed,BEAT_TEMPOS[genre]);setPattern(next);setSeed(x=>x+1);setRendered(null);setPatternMessage("Patrón sugerido · editable y exportable.");}
+ function suggest(){const next=suggestBeat(genre,root,seed,BEAT_TEMPOS[genre]);const pair:Record<BeatGenre,[RecordedInstrument,RecordedInstrument]>={trap:["piano","harp"],reggaeton:["guitar","flute"],drill:["piano","flute"],lofi:["piano","guitar"]};const [instrument,layer]=pair[genre];next.humanize=35;next.melody={...next.melody!,instrument,layer,layerVolume:24};setPattern(next);setSeed(x=>x+1);setRendered(null);setPatternMessage("Patrón sugerido · editable y exportable.");}
  const [patternMessage,setPatternMessage]=useState("");
  const melody=pattern.melody??DEFAULT_MELODY;
  const [rendered,setRendered]=useState<{blob:Blob;duration:number;peaks:number[]}|null>(null);
@@ -52,13 +54,13 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   if(worker.current)return;setError("");setBusy(true);
   try{
    let result=rendered;
-   if(!result){result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
+   if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer]):{};if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
     const w=new Worker(new URL("./audio/zk-next/sequence.worker.ts",import.meta.url),{type:"module"});worker.current=w;
     const timer=setTimeout(()=>finish(new Error("Tiempo de render excedido.")),30000);
     function finish(error?:Error,value?:NonNullable<typeof rendered>){clearTimeout(timer);w.terminate();worker.current=null;if(error)reject(error);else resolve(value!);}
     w.onmessage=e=>e.data.ok?finish(undefined,{blob:new Blob([e.data.wav],{type:"audio/wav"}),duration:e.data.analysis.duration,peaks:e.data.analysis.peaks}):finish(new Error(e.data.error));
     w.onerror=()=>finish(new Error("No se pudo generar el patrón."));
-    try{w.postMessage(pattern);}catch(e){finish(e instanceof Error?e:new Error(String(e)));}
+    try{w.postMessage({pattern,banks});}catch(e){finish(e instanceof Error?e:new Error(String(e)));}
    });}
    if(!alive.current)return;
    setRendered(result);
@@ -67,16 +69,17 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  }
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
   <div className="panel-heading"><div><p className="eyebrow">PRODUCCIÓN · SÍNTESIS LOCAL</p><h2>Beat Lab</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar Beat Lab</button></div>
-  <p className="quality-note">Programa un compás de 16 pasos. Sintetiza batería, bajo y melodías originales sin muestras externas. Repite el patrón y añádelo como pista WAV.</p>
+  <p className="quality-note">Programa un compás de 16 pasos con batería, bajo y melodías. Incluye instrumentos grabados disponibles sin conexión, síntesis local y capas combinables. <a href={`${import.meta.env.BASE_URL}instruments/CREDITS.txt`} download>Créditos y licencias de instrumentos</a>.</p>
   <section className="creative-assist" aria-label="Asistente de beats"><p className="eyebrow">ZK CREATIVE / BEAT</p><h3>Inspírate con un patrón</h3><div className="controls-grid">
     <label className="control"><span><strong>Género</strong></span><select aria-label="Género sugerido" disabled={busy} value={genre} onChange={e=>setGenre(e.target.value as BeatGenre)}>{BEAT_GENRES.map(g=><option key={g} value={g}>{g==="lofi"?"Lo-fi":g==="reggaeton"?"Reggaetón":g==="drill"?"Drill":"Trap"}</option>)}</select></label>
     <label className="control"><span><strong>Tonalidad</strong></span><select aria-label="Tonalidad sugerida" disabled={busy} value={root} onChange={e=>setRoot(+e.target.value)}>{Array.from({length:12},(_,i)=><option key={i} value={i}>{noteName(60+i).slice(0,-1)}</option>)}</select></label>
-    <button className="primary-button" disabled={busy} onClick={suggest}>Sugerir beat editable</button></div><small>Generación procedural de batería, bajo y acordes; reemplaza el patrón actual, no usa samples externos. Puedes variar y modificar cada nota.</small></section>
+    <button className="primary-button" disabled={busy} onClick={suggest}>Sugerir beat editable</button></div><small>Genera batería, bajo y acordes compatibles, con dos instrumentos grabados y variación humana. Reemplaza el patrón actual; puedes editar cada nota.</small></section>
   <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><button className="ghost-button" disabled={busy} onClick={downloadMidi}>Exportar MIDI</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
   {patternMessage&&<small role="status">{patternMessage}</small>}
   <div className="controls-grid">
    <label className="control"><span><strong>Tempo</strong><output>{pattern.bpm} BPM</output></span><input aria-label="Tempo del beat" type="range" min={60} max={200} value={pattern.bpm} disabled={busy} onChange={e=>change({bpm:+e.target.value})}/></label>
    <label className="control"><span><strong>Compases</strong></span><select aria-label="Compases del beat" value={pattern.bars} disabled={busy} onChange={e=>change({bars:+e.target.value})}>{[1,2,4,8,16].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+   <label className="control"><span><strong>Interpretación humana</strong><output>{pattern.humanize??0}%</output></span><input aria-label="Humanización del beat" type="range" min={0} max={100} value={pattern.humanize??0} disabled={busy} onChange={e=>change({humanize:+e.target.value})}/></label>
    <label className="control"><span><strong>Swing</strong><output>{pattern.swing}%</output></span><input type="range" min={0} max={50} value={pattern.swing} disabled={busy} onChange={e=>change({swing:+e.target.value})}/></label>
   </div>
   <div className="beat-grid-scroll"><div className="beat-grid">
@@ -88,7 +91,10 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   <label className="toggle-row"><input type="checkbox" checked={melody.enabled} disabled={busy} onChange={e=>changeMelody({enabled:e.target.checked})}/><span>Piano roll polifónico</span><small>Hasta cuatro notas por paso; tres octavas, 16 pasos.</small></label>
   {melody.enabled&&<section className="melody-lab" aria-label="Piano roll">
    <div className="controls-grid">
-    <label className="control"><span><strong>Instrumento</strong></span><select aria-label="Instrumento melódico" disabled={busy} value={melody.voice} onChange={e=>changeMelody({voice:e.target.value as MelodyVoice})}><option value="keys">Teclas · síntesis aditiva</option><option value="pluck">Pluck</option><option value="soft">Suave</option></select></label>
+    <label className="control"><span><strong>Instrumento grabado</strong></span><select aria-label="Instrumento grabado principal" disabled={busy} value={melody.instrument??""} onChange={e=>changeMelody({instrument:e.target.value?e.target.value as RecordedInstrument:undefined})}><option value="">Sintetizador</option>{RECORDED_INSTRUMENTS.map(id=><option key={id} value={id}>{INSTRUMENT_NAMES[id]}</option>)}</select></label>
+    <label className="control"><span><strong>Combinar con</strong></span><select aria-label="Instrumento de capa" disabled={busy} value={melody.layer??""} onChange={e=>changeMelody({layer:e.target.value?e.target.value as RecordedInstrument:undefined})}><option value="">Sin capa</option>{RECORDED_INSTRUMENTS.map(id=><option key={id} value={id}>{INSTRUMENT_NAMES[id]}</option>)}</select></label>
+    {melody.layer&&<label className="control"><span><strong>Nivel de capa</strong><output>{melody.layerVolume??35}%</output></span><input aria-label="Volumen de capa" type="range" min={0} max={100} disabled={busy} value={melody.layerVolume??35} onChange={e=>changeMelody({layerVolume:+e.target.value})}/></label>}
+    <label className="control"><span><strong>Sintetizador alternativo</strong></span><select aria-label="Instrumento melódico" disabled={busy} value={melody.voice} onChange={e=>changeMelody({voice:e.target.value as MelodyVoice})}><option value="keys">Teclas · síntesis aditiva</option><option value="pluck">Pluck</option><option value="soft">Suave</option></select></label>
     <label className="control"><span><strong>Octava visible</strong></span><select aria-label="Octava del piano roll" disabled={busy} value={octave} onChange={e=>setOctave(+e.target.value)}>{[3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
     <label className="control"><span><strong>Duración de nota</strong></span><select aria-label="Duración de nota" disabled={busy} value={melody.length} onChange={e=>changeMelody({length:+e.target.value as Melody["length"]})}><option value={1}>1 paso</option><option value={2}>2 pasos</option><option value={4}>4 pasos</option></select></label>
     <label className="control"><span><strong>Volumen melódico</strong><output>{melody.volume}%</output></span><input aria-label="Volumen melódico" type="range" min={0} max={100} disabled={busy} value={melody.volume} onChange={e=>changeMelody({volume:+e.target.value})}/></label>

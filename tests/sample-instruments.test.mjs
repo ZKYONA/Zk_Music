@@ -1,0 +1,6 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {DEFAULT_PATTERN,renderPattern,encodePattern,decodePattern,validatePattern} from "../src/audio/zk-next/sequencer.ts";
+const wave=Float32Array.from({length:48000},(_,i)=>.7*Math.sin(2*Math.PI*261.625*i/48000));
+const banks={piano:[{root:60,channels:[wave]}],harp:[{root:60,channels:[wave]}]};
+const melody={enabled:true,voice:"keys",length:2,volume:70,steps:Array.from({length:16},(_,i)=>i===0?[60]:[]),instrument:"piano",layer:"harp",layerVolume:30};
+const pattern={...DEFAULT_PATTERN,bars:1,bass:false,drums:Object.fromEntries(Object.keys(DEFAULT_PATTERN.drums).map(k=>[k,Array(16).fill(false)])),melody,humanize:40};
+test("sampled layers and humanization survive pattern backup and render actual PCM",()=>{assert.deepEqual(decodePattern(encodePattern(pattern)),pattern);assert.throws(()=>renderPattern(pattern,{}));const a=renderPattern(pattern,banks),b=renderPattern(pattern,banks);assert.deepEqual(a.channels,b.channels);assert.ok(a.channels[0].some(x=>Math.abs(x)>.1));const solo=renderPattern({...pattern,melody:{...melody,layer:undefined}},banks);assert.notDeepEqual(a.channels[0],solo.channels[0]);assert.ok(a.channels[0].every(x=>Number.isFinite(x)&&Math.abs(x)<=.881));assert.throws(()=>validatePattern({...pattern,humanize:999}));});

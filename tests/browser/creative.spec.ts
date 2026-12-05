@@ -17,6 +17,9 @@ test("genre suggestion creates an editable playable beat",async({page})=>{
  await page.getByRole("button",{name:"Sugerir beat editable",exact:true}).click();
  await expect(page.getByRole("slider",{name:"Tempo del beat"})).toHaveValue("94");
  await expect(page.getByRole("region",{name:"Piano roll",exact:true})).toBeVisible();
+ await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("guitar");
+ await expect(page.getByRole("combobox",{name:"Instrumento de capa"})).toHaveValue("flute");
+ await expect(page.getByRole("slider",{name:"Humanización del beat"})).toHaveValue("35");
  await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
  await expect(page.getByText("1. Beat 94 BPM",{exact:true})).toBeVisible();

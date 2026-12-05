@@ -5,7 +5,7 @@ import {readdir,stat} from "node:fs/promises";
 import {dirname,resolve,join,relative,extname} from "node:path";
 import {fileURLToPath} from "node:url";
 const ROOT=dirname(fileURLToPath(import.meta.url));
-const MIME={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".webmanifest":"application/manifest+json",".png":"image/png",".svg":"image/svg+xml",".ico":"image/x-icon",".wav":"audio/wav",".woff2":"font/woff2",".wasm":"application/wasm"};
+const MIME={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".webmanifest":"application/manifest+json",".png":"image/png",".svg":"image/svg+xml",".ico":"image/x-icon",".mp3":"audio/mpeg",".txt":"text/plain; charset=utf-8",".wav":"audio/wav",".woff2":"font/woff2",".wasm":"application/wasm"};
 const CSP="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 /** Serve only enumerated distribution files; never source files or arbitrary local paths. */
 export async function createStudioServer(directory,{localAi=false,generate}={}){

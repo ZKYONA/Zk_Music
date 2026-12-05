@@ -1,0 +1,10 @@
+ZK Music - instrument recordings / Créditos
+Piano: Salamander Grand Piano, Alexander Holm (Yamaha C5), CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+Source MP3 recordings: https://github.com/Tonejs/audio/tree/master/salamander
+Guitar: Lawrence Fritts / University of Iowa Electronic Music Studios, Musical Instrument Samples, via Nicholaus P. Brosowsky's tonejs-instruments.
+Original source: https://theremin.music.uiowa.edu/mis.html
+Flute and harp: Versilian Studios / VSCO 2 Community Edition (CC0) https://versilian-studios.com/vsco-community/
+MP3 distribution for guitar, flute, harp: https://github.com/nbrosowsky/tonejs-instruments
+Distribution sample license: CC BY 3.0 https://github.com/nbrosowsky/tonejs-instruments/blob/master/LICENSE.md
+Original source details: https://github.com/nbrosowsky/tonejs-instruments/blob/master/sample-source-info.txt
+These MP3 files are redistributed unchanged. ZK Music selects nearest recorded note, resamples pitch, truncates/normalizes decoded PCM and applies amplitude envelopes/velocity in render. Credit the relevant recordings and licenses when distributing derived material as required. No endorsement is implied. These assets have separate licenses from the ZK Music code.

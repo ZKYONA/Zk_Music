@@ -1,0 +1,34 @@
+import type {InstrumentBanks,RecordedInstrument,InstrumentSample} from "./sequencer";
+const notes:Record<RecordedInstrument,[string,number][]>={
+ piano:[["C3",48],["A3",57],["C4",60],["A4",69],["C5",72]],
+ guitar:[["G3",55],["C4",60],["G4",67],["C5",72]],
+ flute:[["C4",60],["A4",69],["C5",72]],
+ harp:[["G3",55],["A4",69],["C5",72]]
+};
+const cache=new Map<RecordedInstrument,InstrumentSample[]>();
+export async function loadInstruments(ids:readonly (RecordedInstrument|undefined)[]):Promise<InstrumentBanks>{
+ const result:InstrumentBanks={};
+ for(const id of new Set(ids.filter((x):x is RecordedInstrument=>!!x))){
+  let bank=cache.get(id);
+  if(!bank){
+   const context=new OfflineAudioContext(2,1,48000);bank=[];
+   for(const [name,root] of notes[id]){
+    const response=await fetch(import.meta.env.BASE_URL+"instruments/"+id+"/"+name+".mp3",{signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw new Error("Falta una muestra de "+id+".");
+    const bytes=await response.arrayBuffer();if(bytes.byteLength>2*1024*1024)throw new Error("Muestra demasiado grande.");
+    const decoded=await context.decodeAudioData(bytes);
+    const limit=Math.min(decoded.length,48000*6),count=Math.min(2,decoded.numberOfChannels);
+    if(!limit||!count)throw new Error("Muestra vacía.");
+    const channels=Array.from({length:count},(_,c)=>decoded.getChannelData(c).slice(0,limit));
+    let peak=0;for(const ch of channels)for(const x of ch)if(Number.isFinite(x))peak=Math.max(peak,Math.abs(x));
+    if(peak<1e-5)throw new Error("Muestra silenciosa.");
+    let start=0;while(start<Math.min(limit-1,5760)&&channels.every(ch=>Math.abs(ch[start])<peak*.005))start++;
+    const gain=Math.min(4,.9/peak);
+    bank.push({root,channels:channels.map(ch=>Float32Array.from(ch.subarray(start),x=>Number.isFinite(x)?x*gain:0))});
+   }
+   cache.set(id,bank);
+  }
+  result[id]=bank;
+ }
+ return result;
+}
