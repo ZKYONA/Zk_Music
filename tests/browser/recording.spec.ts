@@ -147,3 +147,21 @@ test("production app reloads offline after service worker installation",async({p
   await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
  }finally{await context.setOffline(false);}
 });
+
+test("recovers an unsaved arrangement without replacing a saved project",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Sesión recuperable");
+ await expect(page.getByText("Respaldo de recuperación guardado.",{exact:true})).toBeVisible();
+ await page.reload();
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ await page.getByRole("button",{name:"Recuperar sesión",exact:true}).click();
+ await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Sesión recuperable");
+ await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
+ await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("combobox",{name:"Proyectos guardados",exact:true}).locator("option")).toHaveCount(2);
+});

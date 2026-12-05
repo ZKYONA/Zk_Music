@@ -2,7 +2,7 @@ import type {MasterTarget} from "../audio/zk-next/mastering";
 import type {StudioTrack} from "../audio/zk-next/mixClient";
 export interface MixProject {version:1;id?:string;name:string;updatedAt:number;tracks:StudioTrack[];master?:MasterTarget}
 export interface ProjectSummary {id:string;name:string;updatedAt:number;trackCount:number}
-const DATABASE="zk-music-projects", STORE="drafts", KEY="current";
+const DATABASE="zk-music-projects", STORE="drafts", KEY="current", RECOVERY_KEY="__zk_recovery__";
 function open():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
     if(!("indexedDB" in window)){reject(new Error("Almacenamiento no disponible."));return;}
@@ -17,7 +17,7 @@ export function validateProject(value:unknown):MixProject{
   if(!value||typeof value!=="object")throw new Error("Proyecto inválido.");
   const p=value as MixProject;
   if(p.version!==1||typeof p.name!=="string"||p.name.length>120||!Number.isFinite(p.updatedAt)||!Array.isArray(p.tracks)||p.tracks.length>8)throw new Error("Proyecto incompatible.");
-  if(p.id!==undefined&&(typeof p.id!=="string"||!p.id||p.id.length>128))throw new Error("Identificador inválido.");
+  if(p.id!==undefined&&(typeof p.id!=="string"||!p.id||p.id.length>128||p.id===RECOVERY_KEY))throw new Error("Identificador inválido.");
   if(p.master!==undefined&&!["off","balanced","dynamic","loud"].includes(p.master))throw new Error("Preset master inválido.");
   let bytes=0;const ids=new Set<string>();
   for(const t of p.tracks){
@@ -49,7 +49,7 @@ export async function listProjects():Promise<ProjectSummary[]>{
     const summaries=await new Promise<ProjectSummary[]>((resolve,reject)=>{
       const rows:ProjectSummary[]=[],req=tx.objectStore(STORE).openCursor();
       req.onsuccess=()=>{const cursor=req.result;if(!cursor){resolve(rows);return;}
-        try{const p=validateProject(cursor.value);rows.push({id:String(cursor.key),name:p.name,updatedAt:p.updatedAt,trackCount:p.tracks.length});}catch{}
+        try{if(cursor.key===RECOVERY_KEY){cursor.continue();return;}const p=validateProject(cursor.value);rows.push({id:String(cursor.key),name:p.name,updatedAt:p.updatedAt,trackCount:p.tracks.length});}catch{}
         cursor.continue();
       };req.onerror=()=>reject(req.error);
     });
@@ -61,3 +61,15 @@ export async function deleteProject(id:string):Promise<void>{
   try{const tx=db.transaction(STORE,"readwrite"),completion=done(tx);tx.objectStore(STORE).delete(id);await completion;}
   finally{db.close();}
 }
+
+/** Recovery is a separate snapshot, never overwrites a named project. */
+export async function saveRecovery(project:MixProject):Promise<void>{
+ const snapshot={...project,id:undefined};validateProject(snapshot);const db=await open();
+ try{const tx=db.transaction(STORE,"readwrite"),completion=done(tx);tx.objectStore(STORE).put(snapshot,RECOVERY_KEY);await completion;}
+ finally{db.close();}
+}
+export async function loadRecovery():Promise<MixProject|null>{
+ const p=await loadProject(RECOVERY_KEY);
+ return p?{...p,id:undefined}:null;
+}
+export async function clearRecovery():Promise<void>{await deleteProject(RECOVERY_KEY);}

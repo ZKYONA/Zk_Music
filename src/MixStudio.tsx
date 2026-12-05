@@ -4,7 +4,7 @@ import {clipLength,splitClip} from "./audio/zk-next/clips";
 import {analyzePcm} from "./audio/zk-next/pcm";
 import {StudioTransport} from "./StudioTransport";
 import type {MasterTarget} from "./audio/zk-next/mastering";
-import {loadProject,saveProject,listProjects,deleteProject,type ProjectSummary} from "./storage/projectStore";
+import {loadProject,saveProject,listProjects,deleteProject,saveRecovery,loadRecovery,clearRecovery,type MixProject,type ProjectSummary} from "./storage/projectStore";
 import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
@@ -37,14 +37,40 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const [dirty,setDirty]=useState(true);
   const [error,setError]=useState("");
   const lock=useRef(false);
+  const recoveryQueue=useRef<Promise<void>>(Promise.resolve());
+  const recoveryEpoch=useRef(0);
+  const [recovery,setRecovery]=useState<MixProject|null>(null);
+  const [recoveryState,setRecoveryState]=useState("");
+  const recoveryReady=useRef(false);
+  const [recoveryLoaded,setRecoveryLoaded]=useState(false);
   useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
   useEffect(()=>{let alive=true;void listProjects().then(rows=>{if(alive){setProjectList(rows);setSelectedProject(rows[0]?.id??"");}}).catch(()=>{});return()=>{alive=false;};},[]);
+  useEffect(()=>{let alive=true;void loadRecovery().then(p=>{if(alive)setRecovery(p);}).catch(()=>{if(alive)setRecoveryState("Recuperación no disponible.");}).finally(()=>{if(alive){recoveryReady.current=true;setRecoveryLoaded(true);}});return()=>{alive=false;};},[]);
+  useEffect(()=>{
+    if(!recoveryLoaded||!recoveryReady.current||!projectDirty||!tracks.length||recovery)return;
+    const epoch=recoveryEpoch.current;
+    const snapshot:MixProject={version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master};
+    setRecoveryState("Preparando respaldo…");
+    const timer=setTimeout(()=>{
+      recoveryQueue.current=recoveryQueue.current.catch(()=>{}).then(async()=>{
+        if(epoch!==recoveryEpoch.current)return;
+        try{await saveRecovery(snapshot);if(epoch===recoveryEpoch.current)setRecoveryState("Respaldo de recuperación guardado.");}
+        catch{if(epoch===recoveryEpoch.current)setRecoveryState("No se pudo respaldar: exporta el proyecto manualmente.");}
+      });
+    },700);
+    return()=>clearTimeout(timer);
+  },[tracks,master,projectName,projectDirty,recoveryLoaded,recovery]);
+  useEffect(()=>{if(!projectDirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[projectDirty]);
+  async function discardRecovery(){
+    recoveryEpoch.current++;await recoveryQueue.current.catch(()=>{});await clearRecovery();setRecovery(null);setRecoveryState("");
+  }
+  function restoreRecovery(){if(!recovery)return;if(projectDirty&&!window.confirm("¿Reemplazar la edición actual por el respaldo?"))return;applyProject(recovery);setRecovery(null);setRecoveryState("Respaldo recuperado como copia sin guardar.");}
   const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});
   function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;resetTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
-      if(save){const p=currentProject();await saveProject(p);setProjectId(p.id);setSelectedProject(p.id);setProjectList(await listProjects());setProjectDirty(false);setProjectMessage("Proyecto guardado localmente.");}
+      if(save){const p=currentProject();await saveProject(p);setProjectId(p.id);setSelectedProject(p.id);setProjectList(await listProjects());setProjectDirty(false);try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}setProjectMessage("Proyecto guardado localmente.");}
       else{const p=await loadProject(selectedProject||undefined);if(!p){setProjectMessage("No hay un proyecto guardado.");return;}applyProject(p);setProjectMessage("Proyecto restaurado.");}
     }catch(e){setError(e instanceof Error?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
   }
@@ -69,6 +95,8 @@ export function MixStudio({takes,onSave,onClose}:Props){
     catch(e){setError(e instanceof Error?e.message:"No se pudo importar el proyecto.");}finally{lock.current=false;setBusy(false);}
   }
   function add(items:{name:string;blob:Blob;duration:number;peaks?:number[]}[]){
+    if(items.some(t=>!Number.isFinite(t.duration)||t.duration<=0||t.duration>300)){setError("Duración de pista inválida.");return;}
+    if(tracks.reduce((sum,t)=>sum+t.blob.size,0)+items.reduce((sum,t)=>sum+t.blob.size,0)>128*1024*1024){setError("El proyecto supera 128 MiB de archivos.");return;}
     setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({name:t.name,blob:t.blob,duration:t.duration,peaks:t.peaks,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
   }
   function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);setProjectDirty(true);}
@@ -104,6 +132,8 @@ export function MixStudio({takes,onSave,onClose}:Props){
     <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={newProject}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
     <div className="mix-project-bar"><button className="ghost-button" disabled={busy||!tracks.length} onClick={exportProject}>Exportar proyecto .zkmix</button><label className="control"><span><strong>Importar proyecto</strong></span><input aria-label="Importar proyecto ZK" type="file" accept=".zkmix" disabled={busy} onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label></div>
+    {recovery&&<div className="recovery-banner"><strong>Se encontró una sesión sin guardar: {recovery.name}</strong><span>{new Date(recovery.updatedAt).toLocaleString("es-CL")} · {recovery.tracks.length} pistas</span><div className="editor-actions"><button className="primary-button" disabled={busy} onClick={restoreRecovery}>Recuperar sesión</button><button className="ghost-button" disabled={busy} onClick={()=>{if(window.confirm("¿Eliminar únicamente el respaldo de recuperación?"))void discardRecovery().catch(()=>setRecoveryState("No se pudo eliminar el respaldo."));}}>Descartar respaldo</button></div></div>}
+    {recoveryState&&<small role="status">{recoveryState}</small>}
     {projectMessage&&<p role="status">{projectMessage}</p>}
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
