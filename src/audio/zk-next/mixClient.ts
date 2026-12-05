@@ -1,7 +1,8 @@
+import {clipRange} from "./clips";
 import type {MasterTarget,MasterReport} from "./mastering";
 import type {MixTrack} from "./pcm";
 import type {EditedAudio} from "./editClient";
-export interface StudioTrack {id:string;name:string;blob:Blob;gainDb:number;pan:number;offset:number;mute:boolean;solo:boolean;duration:number}
+export interface StudioTrack {id:string;name:string;blob:Blob;gainDb:number;pan:number;offset:number;mute:boolean;solo:boolean;duration:number;trimStart?:number;trimEnd?:number;peaks?:number[]}
 export interface RenderedMix extends EditedAudio {attenuationDb:number;master:MasterReport|null}
 export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="off"):Promise<RenderedMix>{
   const solo=tracks.some(t=>t.solo&&!t.mute);
@@ -14,9 +15,10 @@ export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="
     if(!Number.isFinite(t.offset)||t.offset<0||t.offset>300)throw new Error("Desplazamiento inválido.");
     const b=await context.decodeAudioData(await t.blob.arrayBuffer());
     const n=Math.min(2,b.numberOfChannels);
-    bytes+=b.length*n*4;
-    if(bytes>128*1024*1024||b.duration+t.offset>300)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
-    const channels=Array.from({length:n},(_,i)=>new Float32Array(b.getChannelData(i)));
+    const range=clipRange(t,b.duration,b.sampleRate);
+    bytes+=(range.last-range.first)*n*4;
+    if(bytes>128*1024*1024||range.length+t.offset>300)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
+    const channels=Array.from({length:n},(_,i)=>b.getChannelData(i).slice(range.first,range.last));
     entries.push({take:{sampleRate:b.sampleRate,channels},gainDb:t.gainDb,pan:t.pan,offsetFrames:Math.round(t.offset*b.sampleRate)});
   }
   const worker=new Worker(new URL("./mix.worker.ts",import.meta.url),{type:"module"});

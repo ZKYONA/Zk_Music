@@ -19,3 +19,5 @@ Master local opcional en el mezclador: sonoridad K-weighted con bloques de 400 m
 Transporte multipista: fuentes Web Audio sincronizadas por reloj común, play/pause/stop/seek, ganancia, balance y mute/solo en vivo; preescucha pre-master con margen de seguridad. Clips desplazables con ratón/táctil/teclado y ajuste opcional a 0,1 s. No es reproducción del master offline exacta.
 
 Biblioteca local de varios proyectos y archivo portable .zkmix: cabecera versionada, metadatos JSON y blobs de audio originales. Importación valida tamaño, offsets, formato y metadatos; no modifica un proyecto existente hasta guardarlo. El borrador anterior sigue accesible.
+
+Clips con recorte inicial/final no destructivo, división en cursor y forma de onda en los clips importados o añadidos desde tomas. El transporte y el render usan los mismos límites de origen. Los proyectos locales y .zkmix conservan los recortes y las formas de onda.

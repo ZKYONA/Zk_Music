@@ -1,3 +1,4 @@
+import {clipRange} from "./clips";
 import type {StudioTrack} from "./mixClient";
 
 interface Voice { source:AudioBufferSourceNode; gain:GainNode; left:GainNode; right:GainNode; nodes:AudioNode[] }
@@ -47,18 +48,19 @@ export class MixTransport {
       let b=this.buffers.get(t.blob);
       if(!b){b=await ctx.decodeAudioData(await t.blob.arrayBuffer());if(token!==this.generation)return false;}
       bytes+=b.length*b.numberOfChannels*4;
-      if(bytes>128*1024*1024||b.duration+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
+      if(bytes>128*1024*1024||clipRange(t,b.duration,b.sampleRate).length+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
       this.buffers.set(t.blob,b);
     }
-    this.duration=Math.max(...tracks.map(t=>t.offset+(this.buffers.get(t.blob)?.duration??t.duration)));
+    this.duration=Math.max(...tracks.map(t=>{const b=this.buffers.get(t.blob)!;return t.offset+clipRange(t,b.duration,b.sampleRate).length;}));
     this.position=Math.max(0,Math.min(this.duration,from));
     if(this.position>=this.duration)this.position=0;
     this.anchor=ctx.currentTime+.04;
     try{
       for(const t of tracks){
         const buffer=this.buffers.get(t.blob)!;
+        const range=clipRange(t,buffer.duration,buffer.sampleRate);
         const offset=Math.max(0,this.position-t.offset);
-        if(offset>=buffer.duration)continue;
+        if(offset>=range.length)continue;
         const source=ctx.createBufferSource();source.buffer=buffer;
         const gain=ctx.createGain();const left=ctx.createGain(),right=ctx.createGain();
         const merger=ctx.createChannelMerger(2);
@@ -68,7 +70,7 @@ export class MixTransport {
         else{const split=ctx.createChannelSplitter(buffer.numberOfChannels);gain.connect(split);split.connect(left,0);split.connect(right,1);nodes.push(split);}
         left.connect(merger,0,0);right.connect(merger,0,1);merger.connect(this.master);
         this.voices.set(t.id,{source,gain,left,right,nodes});
-        source.start(this.anchor+Math.max(0,t.offset-this.position),offset);
+        source.start(this.anchor+Math.max(0,t.offset-this.position),range.first/buffer.sampleRate+offset,range.length-offset);
       }
       this.running=true;this.update(tracks,true);return true;
     }catch(error){this.pause();throw error;}

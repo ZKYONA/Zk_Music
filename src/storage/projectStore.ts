@@ -21,7 +21,10 @@ export function validateProject(value:unknown):MixProject{
   if(p.master!==undefined&&!["off","balanced","dynamic","loud"].includes(p.master))throw new Error("Preset master inválido.");
   let bytes=0;const ids=new Set<string>();
   for(const t of p.tracks){
-    if(!t||typeof t.id!=="string"||ids.has(t.id)||typeof t.name!=="string"||!(t.blob instanceof Blob)||!Number.isFinite(t.duration)||t.duration<=0||t.duration>300||!Number.isFinite(t.offset)||t.offset<0||t.offset+t.duration>300.01||!Number.isFinite(t.gainDb)||t.gainDb< -36||t.gainDb>12||!Number.isFinite(t.pan)||Math.abs(t.pan)>1||typeof t.mute!=="boolean"||typeof t.solo!=="boolean")throw new Error("Pista de proyecto inválida.");
+    if(!t||typeof t.id!=="string"||ids.has(t.id)||typeof t.name!=="string"||!(t.blob instanceof Blob)||!Number.isFinite(t.duration)||t.duration<=0||t.duration>300||!Number.isFinite(t.offset)||t.offset<0||!Number.isFinite(t.gainDb)||t.gainDb< -36||t.gainDb>12||!Number.isFinite(t.pan)||Math.abs(t.pan)>1||typeof t.mute!=="boolean"||typeof t.solo!=="boolean")throw new Error("Pista de proyecto inválida.");
+    const start=t.trimStart??0,end=t.trimEnd??t.duration;
+    if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>t.duration+.001||end<=start||t.offset+end-start>300.01)throw new Error("Recorte inválido.");
+    if(t.peaks!==undefined&&(!Array.isArray(t.peaks)||t.peaks.length>240||!t.peaks.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))throw new Error("Forma de onda inválida.");
     ids.add(t.id);bytes+=t.blob.size;
   }
   if(bytes>128*1024*1024)throw new Error("El proyecto supera 128 MiB.");

@@ -1,3 +1,5 @@
+import {clipLength,splitClip} from "./audio/zk-next/clips";
+import {analyzePcm} from "./audio/zk-next/pcm";
 import {StudioTransport} from "./StudioTransport";
 import type {MasterTarget} from "./audio/zk-next/mastering";
 import {loadProject,saveProject,listProjects,deleteProject,type ProjectSummary} from "./storage/projectStore";
@@ -57,10 +59,14 @@ export function MixStudio({takes,onSave,onClose}:Props){
     try{const p=await decodeProject(file);applyProject(p);setProjectMessage("Proyecto importado. Guárdalo para conservarlo localmente.");}
     catch(e){setError(e instanceof Error?e.message:"No se pudo importar el proyecto.");}finally{lock.current=false;setBusy(false);}
   }
-  function add(items:{name:string;blob:Blob;duration:number}[]){
+  function add(items:{name:string;blob:Blob;duration:number;peaks?:number[]}[]){
     setTracks(old=>[...old,...items.slice(0,Math.max(0,8-old.length)).map(t=>({...t,id:crypto.randomUUID(),gainDb:0,pan:0,offset:0,mute:false,solo:false}))]);setDirty(true);setProjectDirty(true);
   }
   function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);setProjectDirty(true);}
+  function splitTrack(t:StudioTrack){
+    try{const [a,b]=splitClip(t,playhead,crypto.randomUUID());setTracks(old=>old.flatMap(x=>x.id===t.id?[a,b]:[x]));setDirty(true);setProjectDirty(true);setError("");}
+    catch(e){setError(e instanceof Error?e.message:"No se pudo dividir.");}
+  }
   async function importFiles(files:FileList|null){
     if(!files||lock.current)return;lock.current=true;setBusy(true);setError("");
     try{
@@ -69,7 +75,8 @@ export function MixStudio({takes,onSave,onClose}:Props){
         bytes+=file.size;if(bytes>128*1024*1024)throw new Error("Límite de archivos: 128 MiB.");
         const b=await new OfflineAudioContext(1,1,48000).decodeAudioData(await file.arrayBuffer());
         if(b.duration>300)throw new Error("Cada pista debe durar menos de 5 minutos.");
-        items.push({name:file.name,blob:file,duration:b.duration});
+        const peaks=analyzePcm({sampleRate:b.sampleRate,channels:Array.from({length:Math.min(2,b.numberOfChannels)},(_,i)=>b.getChannelData(i))},96).peaks;
+        items.push({name:file.name,blob:file,duration:b.duration,peaks});
       }
       add(items);
     }catch(e){setError(e instanceof Error?e.message:"No se pudo importar.");}
@@ -80,7 +87,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
     try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master);setPreview(result);setDirty(false);if(save)await onSave(result);}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
-  const total=Math.max(0,...tracks.map(t=>t.offset+t.duration));
+  const total=Math.max(0,...tracks.map(t=>t.offset+clipLength(t)));
   const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
     <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
@@ -98,19 +105,26 @@ export function MixStudio({takes,onSave,onClose}:Props){
     {tracks.map((t,i)=><article key={t.id} className="mix-track">
       <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
       <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}>
-        <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-t.duration)} aria-valuenow={t.offset} aria-disabled={busy||playing}
-          className="timeline-clip" style={{left:`${t.offset/timelineSpan*100}%`,width:`${t.duration/timelineSpan*100}%`,opacity:t.mute ? .25 : 1}}
+        <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-clipLength(t))} aria-valuenow={t.offset} aria-disabled={busy||playing}
+          className="timeline-clip" style={{left:`${t.offset/timelineSpan*100}%`,width:`${clipLength(t)/timelineSpan*100}%`,opacity:t.mute ? .25 : 1}}
           onPointerDown={e=>{if(busy||playing)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:t.id,x:e.clientX,offset:t.offset,width:e.currentTarget.parentElement!.getBoundingClientRect().width,span:timelineSpan};}}
-          onPointerMove={e=>{const d=drag.current;if(!d||d.id!==t.id)return;const raw=d.offset+(e.clientX-d.x)/Math.max(1,d.width)*d.span;const value=snap?Math.round(raw*10)/10:Math.round(raw*100)/100;update(t.id,{offset:Math.max(0,Math.min(300-t.duration,value))});}}
+          onPointerMove={e=>{const d=drag.current;if(!d||d.id!==t.id)return;const raw=d.offset+(e.clientX-d.x)/Math.max(1,d.width)*d.span;const value=snap?Math.round(raw*10)/10:Math.round(raw*100)/100;update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),value))});}}
           onPointerUp={()=>{drag.current=null;setTracks(old=>[...old]);}} onPointerCancel={()=>{drag.current=null;setTracks(old=>[...old]);}}
-          onKeyDown={e=>{if(busy||playing||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();update(t.id,{offset:Math.max(0,Math.min(300-t.duration,Math.round((t.offset+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?1:.1))*100)/100))});}}>
+          onKeyDown={e=>{if(busy||playing||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),Math.round((t.offset+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?1:.1))*100)/100))});}}>
+          {t.peaks&&<span className="clip-waveform" aria-hidden="true">{t.peaks.filter((_,i)=>{const sec=(i+.5)*t.duration/t.peaks!.length;return sec>=(t.trimStart??0)&&sec<=(t.trimEnd??t.duration);}).map((peak,j)=><i key={j} style={{height:`${Math.max(6,peak*100)}%`}}/>)}</span>}
           <small>{t.name}</small>
         </span><i className="timeline-playhead" style={{left:`${Math.min(100,playhead/timelineSpan*100)}%`}}/>
+      </div>
+      <div className="clip-edit-row">
+        <label className="control"><span><strong>Recorte inicial</strong><output>{(t.trimStart??0).toFixed(2)} s</output></span><input aria-label={`Recorte inicial pista ${i+1}`} type="number" min={0} max={Math.max(0,(t.trimEnd??t.duration)-.01)} step={.01} value={t.trimStart??0} disabled={busy||playing} onChange={e=>update(t.id,{trimStart:Math.max(0,Math.min((t.trimEnd??t.duration)-.01,+e.target.value||0))})}/></label>
+        <label className="control"><span><strong>Recorte final</strong><output>{(t.trimEnd??t.duration).toFixed(2)} s</output></span><input aria-label={`Recorte final pista ${i+1}`} type="number" min={Math.min(t.duration,(t.trimStart??0)+.01)} max={Math.min(t.duration,300-t.offset+(t.trimStart??0))} step={.01} value={t.trimEnd??t.duration} disabled={busy||playing} onChange={e=>update(t.id,{trimEnd:Math.max(Math.min(t.duration,(t.trimStart??0)+.01),Math.min(t.duration,300-t.offset+(t.trimStart??0),+e.target.value||0))})}/></label>
+        <button className="ghost-button" disabled={busy||playing||tracks.length>=8||playhead<=t.offset+.01||playhead>=t.offset+clipLength(t)-.01} onClick={()=>splitTrack(t)}>Dividir en cursor</button>
+        <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{trimStart:undefined,trimEnd:undefined,offset:Math.min(t.offset,300-t.duration)})}>Restaurar clip</button>
       </div>
       <div className="controls-grid">
         <label className="control"><span><strong>Volumen</strong><output>{t.gainDb} dB</output></span><input type="range" min={-36} max={12} step={.5} value={t.gainDb} disabled={busy} onChange={e=>update(t.id,{gainDb:+e.target.value})}/></label>
         <label className="control"><span><strong>Panorámica</strong><output>{t.pan===0?"Centro":t.pan<0?`L ${Math.round(-t.pan*100)}`:`R ${Math.round(t.pan*100)}`}</output></span><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={busy} onChange={e=>update(t.id,{pan:+e.target.value})}/></label>
-        <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-t.duration)} step={.01} value={t.offset} disabled={busy||playing} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-t.duration,+e.target.value||0))})}/></label>
+        <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-clipLength(t))} step={.01} value={t.offset} disabled={busy||playing} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),+e.target.value||0))})}/></label>
       </div>
     </article>)}
     <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo y ajuste de sonoridad con techo de pico de muestra -1 dBFS. El objetivo puede no alcanzarse sin saturar. No es true peak ni IA.</small></label>

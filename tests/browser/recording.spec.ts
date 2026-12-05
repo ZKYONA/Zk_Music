@@ -62,6 +62,7 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await page.getByLabel("Importar pistas",{exact:true}).setInputFiles([{name:"voz.wav",mimeType:"audio/wav",buffer:b},{name:"beat.wav",mimeType:"audio/wav",buffer:b}]);
  await expect(page.getByText("1. voz.wav",{exact:true})).toBeVisible();
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
+ await page.getByRole("spinbutton",{name:"Recorte inicial pista 1",exact:true}).fill("0.1");
  await page.getByRole("slider",{name:"Mover pista 2",exact:true}).focus();
  await page.keyboard.press("ArrowRight");
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");
@@ -81,6 +82,7 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
  await expect(page.getByText("Proyecto restaurado.",{exact:true})).toBeVisible();
  await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Proyecto prueba");
+ await expect(page.getByRole("spinbutton",{name:"Recorte inicial pista 1",exact:true})).toHaveValue("0.1");
  await expect(page.getByRole("combobox",{name:"Preset de masterización",exact:true})).toHaveValue("balanced");
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");
