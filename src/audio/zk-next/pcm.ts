@@ -79,3 +79,37 @@ export function analyzePcm(take:PcmTake, points=96):{duration:number;peaks:numbe
   const max=Math.max(0.0001,...peaks);
   return {duration:frames/take.sampleRate,peaks:peaks.map(p=>p/max)};
 }
+
+export interface EditOptions {
+  start: number; end: number; fadeIn: number; fadeOut: number; gainDb: number; normalize: boolean;
+}
+/** Non-destructive trim, linear fades and gain with a -1 dBFS sample ceiling. */
+export function editPcm(take:PcmTake, options:EditOptions):PcmTake {
+  const frames=validatePcm(take), sr=take.sampleRate;
+  const {start,end,fadeIn,fadeOut,gainDb,normalize}=options;
+  if(![start,end,fadeIn,fadeOut,gainDb].every(Number.isFinite)||start<0||end<=start||fadeIn<0||fadeOut<0||gainDb< -36||gainDb>18)throw new Error("Ajustes de edición inválidos.");
+  const first=Math.min(frames,Math.round(start*sr)), last=Math.min(frames,Math.round(end*sr)), length=last-first;
+  if(length<1)throw new Error("Selecciona un fragmento de audio válido.");
+  if(length*take.channels.length*4>128*1024*1024)throw new Error("La edición supera el límite de memoria.");
+  const fi=Math.min(length,Math.round(fadeIn*sr)),fo=Math.min(length,Math.round(fadeOut*sr)),gain=10**(gainDb/20);
+  let peak=0;
+  const channels=take.channels.map(channel=>{
+    const output=new Float32Array(length);
+    for(let i=0;i<length;i++){
+      const raw=channel[first+i], a=fi?Math.min(1,i/Math.max(1,fi-1)):1, b=fo?Math.min(1,(length-1-i)/Math.max(1,fo-1)):1;
+      const value=(Number.isFinite(raw)?raw:0)*a*b*gain;
+      output[i]=value;peak=Math.max(peak,Math.abs(value));
+    }
+    return output;
+  });
+  const ceiling=10**(-1/20);
+  const scale=peak>0&&(normalize||peak>ceiling)?Math.min(normalize?10**(24/20):1,ceiling/peak):1;
+  if(scale!==1)for(const ch of channels)for(let i=0;i<ch.length;i++)ch[i]*=scale;
+  return {sampleRate:sr,channels};
+}
+export function pcmStats(take:PcmTake):{peakDb:number;rmsDb:number;duration:number}{
+  const frames=validatePcm(take);let peak=0,sum=0;
+  for(const ch of take.channels)for(const x of ch)if(Number.isFinite(x)){peak=Math.max(peak,Math.abs(x));sum+=x*x;}
+  const db=(v:number)=>20*Math.log10(Math.max(v,1e-9));
+  return {peakDb:db(peak),rmsDb:db(Math.sqrt(sum/Math.max(1,frames*take.channels.length))),duration:frames/take.sampleRate};
+}

@@ -1,3 +1,5 @@
+import { TakeEditor } from "./TakeEditor";
+import type { EditedAudio } from "./audio/zk-next/editClient";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RecordingControls } from "./RecordingControls";
 import { PitchMonitor } from "./PitchMonitor";
@@ -116,6 +118,8 @@ export default function App() {
   const [monitor, setMonitor] = useState(savedPreferences.monitor ?? false);
   const [calibrating, setCalibrating] = useState(false);
   const [takes, setTakes] = useState<RecordedTake[]>([]);
+  const [editingId,setEditingId] = useState<string|null>(null);
+  const editingTake = takes.find(take=>take.id===editingId);
   const takeUrlsRef = useRef(new Set<string>());
   const renameTimersRef = useRef(new Map<string, number>());
   const lastPitchUpdateRef = useRef(0);
@@ -495,7 +499,19 @@ export default function App() {
     });
   }
 
+  async function saveEditedTake(result:EditedAudio) {
+    if(!editingTake) return;
+    const url=URL.createObjectURL(result.blob);takeUrlsRef.current.add(url);
+    const take:RecordedTake={id:crypto.randomUUID(),name:editingTake.name+" · Editada",url,type:result.blob.type,createdAt:Date.now(),duration:result.analysis.duration,peaks:result.analysis.peaks,blob:result.blob};
+    setTakes(current=>[take,...current]);
+    const {url:_url,...stored}=take;
+    try{await putStoredTake(stored);setStatus("Copia editada guardada localmente.");}
+    catch{setStatus("Copia disponible en esta sesión; descarga antes de cerrar.");}
+    setEditingId(null);
+  }
+
   function deleteTake(id: string) {
+    if(editingId===id)setEditingId(null);
     const timer = renameTimersRef.current.get(id);
     if (timer !== undefined) window.clearTimeout(timer);
     renameTimersRef.current.delete(id);
@@ -670,7 +686,7 @@ export default function App() {
               </button>
 
               {!recording ? (
-                <button className="record-button" onClick={startRecording} disabled={busy || calibrating}>
+                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake}>
                   <span /> Grabar
                 </button>
               ) : (
@@ -693,10 +709,13 @@ export default function App() {
             <TakeLibrary
               takes={takes}
               onRename={renameTake}
+              onEdit={id=>setEditingId(id)}
+              editDisabled={recording || busy}
               onDownload={downloadTake}
               onDownloadWav={(take) => void downloadWavTake(take)}
               onDelete={deleteTake}
             />
+            {editingTake && <TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> }
           </article>
 
           <article className="panel profile-panel">

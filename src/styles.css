@@ -996,3 +996,11 @@ nav { display: grid; gap: 8px; }
     animation-iteration-count: 1 !important;
   }
 }
+.take-editor { margin-top: 1rem; min-width:0; }
+.take-editor .panel-heading { flex-wrap:wrap; }
+.editor-waveform {height:88px;display:flex;align-items:center;gap:2px;background:rgba(0,0,0,.2);padding:10px;border-radius:12px;margin:14px 0;overflow:hidden}
+.editor-waveform span {flex:1;min-width:1px;border-radius:3px;background:#a78bfa}
+.editor-waveform .excluded {opacity:.22}
+.editor-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.editor-preview {display:grid;gap:8px;margin-top:12px}
+.editor-preview audio {width:100%}

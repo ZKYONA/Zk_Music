@@ -12,6 +12,8 @@ export interface RecordedTake {
 interface TakeLibraryProps {
   takes: RecordedTake[];
   onRename: (id: string, name: string) => void;
+  onEdit: (id:string)=>void;
+  editDisabled?:boolean;
   onDownload: (take: RecordedTake) => void;
   onDownloadWav: (take: RecordedTake) => void;
   onDelete: (id: string) => void;
@@ -34,6 +36,8 @@ function formatDuration(seconds: number): string {
 export function TakeLibrary({
   takes,
   onRename,
+  onEdit,
+  editDisabled=false,
   onDownload,
   onDownloadWav,
   onDelete,
@@ -85,6 +89,7 @@ export function TakeLibrary({
             </div>
 
             <div className="take-actions">
+              <button className="ghost-button" disabled={editDisabled || take.duration<=0} onClick={()=>onEdit(take.id)}>Editar</button>
               <button
                 className="primary-button"
                 onClick={() => onDownloadWav(take)}

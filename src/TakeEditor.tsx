@@ -1,0 +1,41 @@
+import {useEffect,useRef,useState} from "react";
+import type {RecordedTake} from "./TakeLibrary";
+import {editAudio,type EditedAudio} from "./audio/zk-next/editClient";
+import type {EditOptions} from "./audio/zk-next/pcm";
+interface Props {take:RecordedTake;onClose:()=>void;onSave:(result:EditedAudio)=>Promise<void>}
+export function TakeEditor({take,onClose,onSave}:Props){
+  const duration=Math.max(.001,take.duration);
+  const defaults:EditOptions={start:0,end:duration,fadeIn:0,fadeOut:0,gainDb:0,normalize:false};
+  const [options,setOptions]=useState<EditOptions>(defaults);
+  const [preview,setPreview]=useState<EditedAudio|null>(null);
+  const [url,setUrl]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [dirty,setDirty]=useState(true);
+  const lock=useRef(false);
+  useEffect(()=>{if(!preview)return;const objectUrl=URL.createObjectURL(preview.blob);setUrl(objectUrl);return()=>URL.revokeObjectURL(objectUrl);},[preview]);
+  function set<K extends keyof EditOptions>(key:K,value:EditOptions[K]){setOptions(old=>({...old,[key]:value}));setDirty(true);}
+  async function render(save:boolean){
+    if(lock.current)return;lock.current=true;setBusy(true);setError("");
+    try{const result=!dirty&&preview?preview:await editAudio(take.blob,options);setPreview(result);setDirty(false);if(save)await onSave(result);}
+    catch(reason){setError(reason instanceof Error?reason.message:"No se pudo editar la toma.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  const valid=options.end>options.start && options.start>=0 && options.end<=duration+.001;
+  return <section className="panel take-editor" aria-label="Editor de toma">
+    <div className="panel-heading"><div><p className="eyebrow">EDICIÓN NO DESTRUCTIVA</p><h2>{take.name}</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar editor</button></div>
+    <div className="editor-waveform" role="img" aria-label="Selección de audio">
+      {take.peaks.map((peak,i)=><span key={i} className={(i+.5)*duration/take.peaks.length>=options.start&&(i+.5)*duration/take.peaks.length<=options.end?"included":"excluded"} style={{height:`${Math.max(3,peak*100)}%`}}/>)}
+    </div>
+    <div className="controls-grid">
+      <label className="control"><span><strong>Inicio</strong><output>{options.start.toFixed(2)} s</output></span><input aria-label="Inicio del recorte" type="range" min={0} max={duration} step={.01} value={options.start} disabled={busy} onChange={e=>set("start",Math.min(+e.target.value,options.end-.001))}/></label>
+      <label className="control"><span><strong>Final</strong><output>{options.end.toFixed(2)} s</output></span><input aria-label="Final del recorte" type="range" min={0} max={duration} step={.01} value={options.end} disabled={busy} onChange={e=>set("end",Math.max(+e.target.value,options.start+.001))}/></label>
+      {(["fadeIn","fadeOut"] as const).map((key)=><label className="control" key={key}><span><strong>{key==="fadeIn"?"Fade entrada":"Fade salida"}</strong><output>{options[key].toFixed(2)} s</output></span><input type="range" min={0} max={Math.min(3,duration)} step={.01} disabled={busy} value={options[key]} onChange={e=>set(key,+e.target.value)}/></label>)}
+      <label className="control"><span><strong>Ganancia</strong><output>{options.gainDb} dB</output></span><input aria-label="Ganancia de edición" type="range" min={-36} max={18} step={.5} disabled={busy} value={options.gainDb} onChange={e=>set("gainDb",+e.target.value)}/></label>
+      <label className="toggle-row"><input type="checkbox" disabled={busy} checked={options.normalize} onChange={e=>set("normalize",e.target.checked)}/><span>Normalizar pico a -1 dBFS</span><small>No es masterización LUFS; aumento limitado a 24 dB.</small></label>
+    </div>
+    <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setOptions(defaults);setDirty(true);}}>Restablecer</button><button className="ghost-button" disabled={busy||!valid} onClick={()=>void render(false)}>Preescuchar edición</button><button className="primary-button" disabled={busy||!valid} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar copia WAV"}</button></div>
+    {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Previsualización anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ${preview.analysis.duration.toFixed(2)} s`}</small></div>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
+}
