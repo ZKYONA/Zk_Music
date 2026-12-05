@@ -573,10 +573,10 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell sakura-studio">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">ZK</div>
+          <div className="brand-mark">ZK<span aria-hidden="true" className="brand-wave">⌁</span></div>
           <div>
             <strong>ZK Music</strong>
             <span>Local Studio</span>
@@ -596,10 +596,11 @@ export default function App() {
       </aside>
 
       <section className="workspace">
-        <header className="topbar">
+        <header className="topbar sakura-hero">
           <div>
             <p className="eyebrow">ZK MUSIC / ESTUDIO LOCAL</p>
             <h1>Tu estudio, sin el laberinto.</h1>
+            <p className="studio-tagline">Graba, produce, mezcla y perfecciona tu música.</p>
           </div>
           <div className="engine-state">
             <span className={micReady ? "status-dot live" : "status-dot"} />
@@ -607,6 +608,7 @@ export default function App() {
           </div>
         </header>
 
+        <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:"8 pistas · EQ y dinámica",symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
         <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>
           <article className="panel recorder-panel">
             <div className="panel-heading">

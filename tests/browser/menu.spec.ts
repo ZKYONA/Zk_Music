@@ -5,6 +5,9 @@ test("studio menu navigates real tools and produces actual UI screenshots",async
  await page.goto("/");
  const menu=page.getByRole("navigation",{name:"Menú del estudio"});
  await expect(menu).toBeVisible();
+ const art=await page.request.get("/art/sakura-studio.svg");expect(art.ok()).toBe(true);expect(art.headers()["content-type"]).toContain("image/svg+xml");
+ await expect(page.locator(".sakura-hero")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Mezclador 8 pistas · EQ y dinámica"})).toBeVisible();
  await expect(menu.getByRole("button",{name:"Grabación PCM",exact:true})).toHaveAttribute("aria-current","location");
  await mkdir("ui-preview",{recursive:true});
  await page.screenshot({path:"ui-preview/01-menu-desktop.png",animations:"disabled"});

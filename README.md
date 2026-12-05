@@ -57,3 +57,7 @@ The Windows CI job downloads the tested web build, bundles the official Node 22.
 ## Studio navigation
 
 The menu opens actual recording, take library, mixer, Beat Lab, saved projects, vocal processing and performance sections, including mobile layout. Browser CI captures the real desktop menu, mixer and mobile screen as an interface artifact after successful checks. No rendered mockup is used.
+
+## Sakura Studio theme
+
+Character-free Japanese garden artwork (original local SVG, cherry blossoms, mountain, lake, temple, red bridge), violet dark panels, color-coded timeline clips and functional quick navigation. The illustration is decorative; controls remain live and responsive. Art is included in the offline asset cache, with no external network requirement.
