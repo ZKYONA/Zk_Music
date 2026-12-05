@@ -39,9 +39,9 @@
 - [x] Multiple local projects and portable .zkmix backups
 - [x] Non-destructive take editing
 - Piano roll
-- Drum sequencer
+- [x] 16-step synthesized drum and bass sequencer (Beat Lab)
 - Sampler
-- Built-in instruments
+- [x] Initial synthesized drums and monophonic bass; further instruments pending
 - MIDI
 - Tempo map
 - Stem handling

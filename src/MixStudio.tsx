@@ -1,3 +1,4 @@
+import {BeatSequencer} from "./BeatSequencer";
 import {initialHistory,commitHistory,undoHistory,redoHistory} from "./audio/zk-next/history";
 import {clipLength,splitClip} from "./audio/zk-next/clips";
 import {analyzePcm} from "./audio/zk-next/pcm";
@@ -17,6 +18,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   function historyAction(redo:boolean){setHistory(old=>redo?redoHistory(old):undoHistory(old));setDirty(true);setProjectDirty(true);}
   const dragPreview=useRef<number|null>(null);
   const [dragOffset,setDragOffset]=useState<number|null>(null);
+  const [beatLab,setBeatLab]=useState(false);
   const [playhead,setPlayhead]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [snap,setSnap]=useState(true);
@@ -106,6 +108,8 @@ export function MixStudio({takes,onSave,onClose}:Props){
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
       <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
+    {!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=8} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
+    {beatLab&&<BeatSequencer disabled={busy||playing||tracks.length>=8} onAdd={item=>{add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}
     <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
     <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying}/>
     <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>

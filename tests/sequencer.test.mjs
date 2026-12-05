@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {renderPattern,DEFAULT_PATTERN} from "../src/audio/zk-next/sequencer.ts";
+test("sequencer returns deterministic bounded stereo PCM at exact tempo",()=>{const p={...DEFAULT_PATTERN,bpm:120,bars:1};const a=renderPattern(p),b=renderPattern(p);assert.equal(a.sampleRate,48000);assert.equal(a.channels[0].length,96000);assert.deepEqual(a.channels,b.channels);assert.ok(a.channels[0].some(v=>Math.abs(v)>.01));assert.ok(a.channels.every(c=>c.every(v=>Number.isFinite(v)&&Math.abs(v)<=.881)));});
+test("empty beat is silent and bass adds sound",()=>{const p={...DEFAULT_PATTERN,bars:1,drums:{kick:Array(16).fill(false),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)}};assert.ok(renderPattern(p).channels[0].every(v=>v===0));assert.ok(renderPattern({...p,bass:true}).channels[0].some(v=>Math.abs(v)>.1));assert.throws(()=>renderPattern({...p,bpm:0}));});
