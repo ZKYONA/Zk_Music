@@ -1,3 +1,4 @@
+import {InstallStudio} from "./InstallStudio";
 import {MixStudio} from "./MixStudio";
 import type {RenderedMix} from "./audio/zk-next/mixClient";
 import {DEFAULT_CORRECTION,type CorrectionSettings} from "./audio/zk-next/correction";
@@ -586,6 +587,7 @@ export default function App() {
             <p>Tu audio no se sube a ningún servidor en este MVP.</p>
           </div>
         </section>
+        <InstallStudio />
       </aside>
 
       <section className="workspace">

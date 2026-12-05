@@ -30,6 +30,12 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
+      - name: Record public registry lockfile for initial repository pinning
+        run: |
+          if ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
+            node scripts/emit-public-lock.mjs
+          fi
+
       - name: Audit production and development dependencies
         run: npm audit --audit-level=high --json > dependency-audit.json
 

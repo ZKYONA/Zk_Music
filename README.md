@@ -43,3 +43,5 @@ Serve the production build over HTTPS or localhost. Compatible browsers can inst
 A passing CI build publishes the exact tested `dist/` artifact. Failed browser runs preserve Playwright diagnostics. Do not deploy an unverified branch as a production release. Local recovery is best effort; export .zkmix files before important changes. Browser storage is not a permanent backup.
 
 Beat Lab supports synthesized drums, bass and a polyphonic piano roll with editable `.zkbeat` pattern backups. The mixer supports individually aligned pre-fader WAV stems; the editor includes noise-profile spectral reduction.
+
+The installation panel reports service-worker control and network status, provides browser install instructions, and warns about waiting updates without forcing an active session to reload. PWA installation does not produce a signed EXE or APK.

@@ -350,3 +350,14 @@ test("recording and WAV export do not send audio to a network endpoint",async({p
  const wav=await readFile((await (await event).path())!);expect(wav.toString("ascii",0,4)).toBe("RIFF");
  expect(violations).toEqual([]);
 });
+
+test("installation helper reports offline readiness and network transitions",async({page,context})=>{
+ await page.goto("/");
+ const status=page.getByRole("status",{name:"Estado sin conexión"});
+ await expect(status).toContainText("Recursos sin conexión preparados",{timeout:15000});
+ await page.getByRole("button",{name:"Ayuda de instalación",exact:true}).click();
+ await expect(page.getByText(/Requiere HTTPS o localhost/)).toBeVisible();
+ await context.setOffline(true);
+ try{await expect(status).toContainText("Sin conexión");}finally{await context.setOffline(false);}
+ await expect(status).toContainText("Con conexión");
+});
