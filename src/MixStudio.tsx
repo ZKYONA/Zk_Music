@@ -53,7 +53,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const [recoveryLoaded,setRecoveryLoaded]=useState(false);
   useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
   useEffect(()=>{let alive=true;void listProjects().then(rows=>{if(alive){setProjectList(rows);setSelectedProject(rows[0]?.id??"");}}).catch(()=>{});return()=>{alive=false;};},[]);
-  useEffect(()=>{let alive=true;void loadRecovery().then(p=>{if(alive)setRecovery(p);}).catch(()=>{if(alive)setRecoveryState("Recuperación no disponible.");}).finally(()=>{if(alive){recoveryReady.current=true;setRecoveryLoaded(true);}});return()=>{alive=false;};},[]);
+  useEffect(()=>{let alive=true;void loadRecovery().then(p=>{if(alive){recoveryReady.current=true;setRecovery(p);}}).catch(()=>{if(alive){recoveryReady.current=false;setRecoveryState("Recuperación no disponible: conserva un respaldo manual.");}}).finally(()=>{if(alive)setRecoveryLoaded(true);});return()=>{alive=false;};},[]);
   useEffect(()=>{
     if(!recoveryLoaded||!recoveryReady.current||!projectDirty||!tracks.length||recovery)return;
     const epoch=recoveryEpoch.current;
@@ -74,17 +74,43 @@ export function MixStudio({takes,onSave,onClose}:Props){
   }
   function restoreRecovery(){if(!recovery)return;if(projectDirty&&!window.confirm("¿Reemplazar la edición actual por el respaldo?"))return;applyProject(recovery);setRecovery(null);setRecoveryState("Respaldo recuperado como copia sin guardar.");}
   const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});
-  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;resetTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
+  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean,copy=false){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
-      if(save){const current=currentProject();const p=copy?{...current,id:crypto.randomUUID(),name:(current.name.slice(0,112)+" · Copia")}:current;await saveProject(p);setProjectName(p.name);setProjectId(p.id);setSelectedProject(p.id);setProjectDirty(false);try{setProjectList(await listProjects());}catch{setRecoveryState("Proyecto guardado; no se pudo actualizar la lista.");}try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}setProjectMessage("Proyecto guardado localmente.");}
-      else{const p=await loadProject(selectedProject||undefined);if(!p){setProjectMessage("No hay un proyecto guardado.");return;}applyProject(p);setProjectMessage("Proyecto restaurado.");}
+      if(save){const current=currentProject();const p=copy?{...current,id:crypto.randomUUID(),name:(current.name.slice(0,112)+" · Copia")}:current;await saveProject(p);setProjectName(p.name);setProjectId(p.id);setSelectedProject(p.id);setProjectDirty(false);try{setProjectList(await listProjects());}catch{setRecoveryState("Proyecto guardado; no se pudo actualizar la lista.");}// Never clear an unresolved recovery belonging to a previous session.
+        if(recoveryReady.current&&!recovery){try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}}setProjectMessage("Proyecto guardado localmente.");}
+      else{const p=await loadProject(selectedProject||undefined);if(!p){setProjectMessage("No hay un proyecto guardado.");return;}await clearCurrentRecovery();applyProject(p);setProjectMessage("Proyecto restaurado.");}
     }catch(e){setError(e instanceof Error||e instanceof DOMException?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
   }
-  function newProject(){
+  async function clearCurrentRecovery(){
+    recoveryEpoch.current++;
+    await recoveryQueue.current.catch(()=>{});
+    if(recoveryReady.current&&!recovery){try{await clearRecovery();setRecoveryState("");}catch{setRecoveryState("No se pudo limpiar el respaldo anterior.");}}
+  }
+  async function newProject(){
+    if(lock.current)return;
     if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
-    setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");
+    lock.current=true;setBusy(true);
+    try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function closeMixer(){
+    if(lock.current)return;
+    if(!projectDirty){onClose();return;}
+    if(!recoveryLoaded||!recoveryReady.current){setError("No se pudo comprobar la recuperación. Guarda el proyecto o exporta un respaldo antes de cerrar.");return;}
+    if(recovery){setError("Hay una sesión anterior pendiente. Guarda este proyecto o resuelve el respaldo antes de cerrar.");return;}
+    lock.current=true;setBusy(true);setError("");
+    try{
+      recoveryEpoch.current++;
+      await recoveryQueue.current.catch(()=>{});
+      if(tracks.length){
+        const {id:_,...snapshot}=currentProject();
+        await saveRecovery(snapshot);
+      }else{await clearRecovery();}
+      onClose();
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo respaldar la sesión; el mezclador sigue abierto.");}
+    finally{lock.current=false;setBusy(false);}
   }
   async function removeProject(){
     if(!selectedProject||lock.current||!window.confirm("¿Eliminar el proyecto guardado? Las tomas originales no se eliminan."))return;
@@ -106,7 +132,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
     if(!file||lock.current)return;
     if(projectDirty&&!window.confirm("¿Reemplazar los cambios sin guardar?"))return;
     lock.current=true;setBusy(true);setError("");
-    try{const p=await decodeProject(file);applyProject(p);setProjectMessage("Proyecto importado. Guárdalo para conservarlo localmente.");}
+    try{const p=await decodeProject(file);await clearCurrentRecovery();applyProject(p);setProjectMessage("Proyecto importado. Guárdalo para conservarlo localmente.");}
     catch(e){setError(e instanceof Error?e.message:"No se pudo importar el proyecto.");}finally{lock.current=false;setBusy(false);}
   }
   function add(items:{name:string;blob:Blob;duration:number;peaks?:number[]}[]){
@@ -158,10 +184,10 @@ export function MixStudio({takes,onSave,onClose}:Props){
   const total=Math.max(0,...tracks.map(t=>t.offset+clipLength(t)));
   const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
-    <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("Hay cambios sin guardar en el proyecto. ¿Cerrar de todos modos?"))onClose();}}>Cerrar mezclador</button></div>
+    <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>void closeMixer()}>Cerrar mezclador</button></div>
     <p className="quality-note">Hasta ocho pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de ecualización, compresión, volumen, panorámica y master.</p>
     <div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true,true)}>Guardar copia del proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>
-    <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={newProject}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
+    <div className="mix-project-bar"><label className="control"><span><strong>Proyectos guardados</strong></span><select aria-label="Proyectos guardados" value={selectedProject} disabled={busy} onChange={e=>setSelectedProject(e.target.value)}><option value="">Seleccionar proyecto</option>{projectList.map(p=><option key={p.id} value={p.id}>{p.name} · {p.trackCount} pistas</option>)}</select></label><button className="ghost-button" disabled={busy} onClick={()=>void newProject()}>Nuevo proyecto</button><button className="ghost-button danger-button" disabled={busy||!selectedProject} onClick={()=>void removeProject()}>Eliminar proyecto</button></div>
     <div className="mix-project-bar"><button className="ghost-button" disabled={busy||!tracks.length} onClick={exportProject}>Exportar proyecto .zkmix</button><label className="control"><span><strong>Importar proyecto</strong></span><input aria-label="Importar proyecto ZK" type="file" accept=".zkmix" disabled={busy} onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label></div>
     {recovery&&<div className="recovery-banner"><strong>Se encontró una sesión sin guardar: {recovery.name}</strong><span>{new Date(recovery.updatedAt).toLocaleString("es-CL")} · {recovery.tracks.length} pistas</span><div className="editor-actions"><button className="primary-button" disabled={busy} onClick={restoreRecovery}>Recuperar sesión</button><button className="ghost-button" disabled={busy} onClick={()=>{if(window.confirm("¿Eliminar únicamente el respaldo de recuperación?"))void discardRecovery().catch(()=>setRecoveryState("No se pudo eliminar el respaldo."));}}>Descartar respaldo</button></div></div>}
     {recoveryState&&<small role="status">{recoveryState}</small>}

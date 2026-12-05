@@ -368,3 +368,23 @@ test("installation helper reports offline readiness and network transitions",asy
  try{await expect(status).toContainText("Sin conexión");}finally{await context.setOffline(false);}
  await expect(status).toContainText("Con conexión");
 });
+
+test("closing immediately preserves current edits and saving another project keeps prior recovery",async({page})=>{
+ await page.goto("/");
+ const open=async()=>{await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();};
+ const add=async()=>{await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();};
+ await open();await add();
+ await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Sesión rápida");
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Mezclador multipista",exact:true})).toHaveCount(0);
+ await open();
+ await expect(page.getByText("Se encontró una sesión sin guardar: Sesión rápida",{exact:true})).toBeVisible();
+ await add();await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Otro proyecto");
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
+ await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await expect(page.getByText("Se encontró una sesión sin guardar: Sesión rápida",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await open();
+ await page.getByRole("button",{name:"Recuperar sesión",exact:true}).click();
+ await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Sesión rápida");
+ await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
+});
