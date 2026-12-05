@@ -1,3 +1,4 @@
+import {automationAt,validateAutomation} from "./automation";
 import compressorUrl from "./track-compressor.worklet.js?url&no-inline";
 import {eqCoefficients} from "./trackEq";
 import {clipRange,fadeEnvelope,envelopeAt} from "./clips";
@@ -76,8 +77,9 @@ export class MixTransport {
         let tail:AudioNode=fade;
         for(const {a,b} of eqCoefficients(t.eq,ctx.sampleRate)){const filter=ctx.createIIRFilter(b,a);tail.connect(filter);tail=filter;nodes.push(filter);}
         if(t.compressor){const count=Math.min(2,buffer.numberOfChannels);const dynamics=new AudioWorkletNode(ctx,"zk-track-compressor",{numberOfInputs:1,numberOfOutputs:1,channelCount:count,channelCountMode:"explicit",channelInterpretation:"discrete",outputChannelCount:[count],processorOptions:t.compressor});tail.connect(dynamics);tail=dynamics;nodes.push(dynamics);}
-        tail.connect(gain);
+        const automation=ctx.createGain();tail.connect(automation).connect(gain);nodes.push(automation);
         const startAt=this.anchor+Math.max(0,t.offset-this.position);
+        if(t.automation){if(!validateAutomation(t.automation))throw new Error("Automatización inválida.");automation.gain.setValueAtTime(automationAt(t.automation,offset/range.length),startAt);for(const p of t.automation){const time=p.position*range.length;if(time>offset)automation.gain.linearRampToValueAtTime(p.gain,startAt+time-offset);}}
         const envelope=fadeEnvelope(range.length,t.fadeIn,t.fadeOut);
         fade.gain.setValueAtTime(envelopeAt(envelope,offset),startAt);
         for(const point of envelope)if(point.time>offset)fade.gain.linearRampToValueAtTime(point.value,startAt+point.time-offset);

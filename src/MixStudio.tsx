@@ -1,3 +1,5 @@
+import {TrackAutomation} from "./TrackAutomation";
+import {sliceAutomation} from "./audio/zk-next/automation";
 import type {TrackCompressor} from "./audio/zk-next/track-compressor.worklet.js";
 import {canDuplicate,duplicateTrack,moveTrack} from "./audio/zk-next/arrangement";
 import {FLAT_EQ} from "./audio/zk-next/trackEq";
@@ -113,7 +115,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   function update(id:string,patch:Partial<StudioTrack>){setTracks(old=>old.map(t=>t.id===id?{...t,...patch}:t));setDirty(true);setProjectDirty(true);}
   function splitTrack(t:StudioTrack){
     if(!canDuplicate(tracks,t)){setError("La división supera el límite de pistas o memoria.");return;}
-    try{const [a,b]=splitClip(t,playhead,crypto.randomUUID());setTracks(old=>old.flatMap(x=>x.id===t.id?[a,b]:[x]));setDirty(true);setProjectDirty(true);setError("");}
+    try{const [a,b]=splitClip(t,playhead,crypto.randomUUID());if(t.automation){const cut=(playhead-t.offset)/clipLength(t);a.automation=sliceAutomation(t.automation,0,cut);b.automation=sliceAutomation(t.automation,cut,1);}setTracks(old=>old.flatMap(x=>x.id===t.id?[a,b]:[x]));setDirty(true);setProjectDirty(true);setError("");}
     catch(e){setError(e instanceof Error?e.message:"No se pudo dividir.");}
   }
   function duplicate(t:StudioTrack){
@@ -213,6 +215,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
         ] as [keyof TrackCompressor,string,number,number,number,string][]).map(([key,label,min,max,step,unit])=><label className="control" key={key}><span><strong>{label}</strong><output>{t.compressor![key]} {unit}</output></span><input aria-label={`${label} compresor pista ${i+1}`} type="number" min={min} max={max} step={step} disabled={busy||playing} value={t.compressor![key]} onChange={e=>update(t.id,{compressor:{...t.compressor!,[key]:Math.max(min,Math.min(max,+e.target.value||0))}})}/></label>)}</div>}
         <small>Compresor de pico sin anticipación, después del EQ y antes del fader. No es un limitador. Ajustes guardados en el proyecto; detén el transporte para modificarlos.</small>
       </details>
+      <TrackAutomation index={i+1} points={t.automation} disabled={busy||playing} onChange={automation=>update(t.id,{automation})}/>
     </article>)}
     <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo y ajuste de sonoridad con techo interpolado estimado de -1 dBTP (4×). El objetivo puede no alcanzarse sin saturar. No es un medidor certificado ni IA.</small></label>
     <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button></div>

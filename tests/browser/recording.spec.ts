@@ -73,6 +73,10 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await page.getByText("Compresor de pista 1",{exact:true}).click();
  await page.getByRole("checkbox",{name:"Activar compresor pista 1",exact:true}).check();
  await page.getByRole("spinbutton",{name:"Umbral compresor pista 1",exact:true}).fill("-24");
+ await page.getByText("Automatización de pista 1",{exact:true}).click();
+ await page.getByRole("checkbox",{name:"Activar automatización pista 1",exact:true}).check();
+ await page.getByRole("button",{name:"Añadir punto pista 1",exact:true}).click();
+ await page.getByRole("spinbutton",{name:"Volumen punto 2 pista 1",exact:true}).fill("50");
  await page.getByRole("slider",{name:"Mover pista 2",exact:true}).focus();
  await page.keyboard.press("ArrowRight");
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");
@@ -118,6 +122,8 @@ test("renders two imported tracks into a persisted WAV mix",async({page})=>{
  await expect(page.getByRole("combobox",{name:"Pasa-altos pista 1",exact:true})).toHaveValue("80");
  await page.getByText("Compresor de pista 1",{exact:true}).click();
  await expect(page.getByRole("spinbutton",{name:"Umbral compresor pista 1",exact:true})).toHaveValue("-24");
+ await page.getByText("Automatización de pista 1",{exact:true}).click();
+ await expect(page.getByRole("spinbutton",{name:"Volumen punto 2 pista 1",exact:true})).toHaveValue("50");
  await expect(page.getByRole("combobox",{name:"Preset de masterización",exact:true})).toHaveValue("balanced");
  await expect(page.getByText("2. beat.wav",{exact:true})).toBeVisible();
  await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveAttribute("aria-valuenow","0.1");
