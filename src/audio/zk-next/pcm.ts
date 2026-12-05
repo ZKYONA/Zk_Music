@@ -85,6 +85,7 @@ export interface EditOptions {
   start: number; end: number; fadeIn: number; fadeOut: number; gainDb: number; normalize: boolean;
   noise?: {start:number;duration:number;reductionDb:number};
   harmony?: {semitones:number;mix:number;double:boolean};
+  vocalAssist?: "natural"|"clean"|"punch";
 }
 /** Non-destructive trim, linear fades and gain with a -1 dBFS sample ceiling. */
 export function editPcm(take:PcmTake, options:EditOptions):PcmTake {

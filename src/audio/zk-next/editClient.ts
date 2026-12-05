@@ -1,6 +1,7 @@
+import type {VocalReport} from "./vocalAssistant";
 import {readPcmWav} from "./wavReader";
 import {type EditOptions} from "./pcm";
-export interface EditedAudio { blob:Blob; analysis:{duration:number;peaks:number[]}; stats:{peakDb:number;rmsDb:number;duration:number} }
+export interface EditedAudio { blob:Blob; analysis:{duration:number;peaks:number[]}; stats:{peakDb:number;rmsDb:number;duration:number};vocalReport?:VocalReport }
 export async function editAudio(blob:Blob, options:EditOptions):Promise<EditedAudio>{
   if(blob.size>128*1024*1024)throw new Error("El archivo supera los 128 MiB.");
   const input=await blob.arrayBuffer();
@@ -24,7 +25,7 @@ export async function editAudio(blob:Blob, options:EditOptions):Promise<EditedAu
     worker.onmessage=event=>{
       const d=event.data;
       if(!d.ok){finish(new Error(d.error));return;}
-      finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats});
+      finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats,vocalReport:d.vocalReport});
     };
     worker.onerror=()=>finish(new Error("No se pudo procesar la edición."));
     worker.onmessageerror=()=>finish(new Error("Falló la comunicación con el editor."));

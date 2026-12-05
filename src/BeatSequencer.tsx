@@ -1,3 +1,4 @@
+import {BEAT_GENRES,BEAT_TEMPOS,suggestBeat,type BeatGenre} from "./audio/zk-next/beatAssistant";
 import {exportMidi} from "./audio/zk-next/midi";
 import {useEffect,useRef,useState} from "react";
 import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,encodePattern,decodePattern,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
@@ -7,6 +8,8 @@ const noteName=(midi:number)=>["C","C♯","D","D♯","E","F","F♯","G","G♯","
 export function BeatSequencer({disabled,onAdd,onClose}:Props){
  const [pattern,setPattern]=useState<Pattern>(DEFAULT_PATTERN),[busy,setBusy]=useState(false),[error,setError]=useState(""),[url,setUrl]=useState("");
  const [octave,setOctave]=useState(4);
+ const [genre,setGenre]=useState<BeatGenre>("trap"),[root,setRoot]=useState(0),[seed,setSeed]=useState(1);
+ function suggest(){const next=suggestBeat(genre,root,seed,BEAT_TEMPOS[genre]);setPattern(next);setSeed(x=>x+1);setRendered(null);setPatternMessage("Patrón sugerido · editable y exportable.");}
  const [patternMessage,setPatternMessage]=useState("");
  const melody=pattern.melody??DEFAULT_MELODY;
  const [rendered,setRendered]=useState<{blob:Blob;duration:number;peaks:number[]}|null>(null);
@@ -65,6 +68,10 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
   <div className="panel-heading"><div><p className="eyebrow">PRODUCCIÓN · SÍNTESIS LOCAL</p><h2>Beat Lab</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar Beat Lab</button></div>
   <p className="quality-note">Programa un compás de 16 pasos. Sintetiza batería, bajo y melodías originales sin muestras externas. Repite el patrón y añádelo como pista WAV.</p>
+  <section className="creative-assist" aria-label="Asistente de beats"><p className="eyebrow">ZK CREATIVE / BEAT</p><h3>Inspírate con un patrón</h3><div className="controls-grid">
+    <label className="control"><span><strong>Género</strong></span><select aria-label="Género sugerido" disabled={busy} value={genre} onChange={e=>setGenre(e.target.value as BeatGenre)}>{BEAT_GENRES.map(g=><option key={g} value={g}>{g==="lofi"?"Lo-fi":g==="reggaeton"?"Reggaetón":g==="drill"?"Drill":"Trap"}</option>)}</select></label>
+    <label className="control"><span><strong>Tonalidad</strong></span><select aria-label="Tonalidad sugerida" disabled={busy} value={root} onChange={e=>setRoot(+e.target.value)}>{Array.from({length:12},(_,i)=><option key={i} value={i}>{noteName(60+i).slice(0,-1)}</option>)}</select></label>
+    <button className="primary-button" disabled={busy} onClick={suggest}>Sugerir beat editable</button></div><small>Generación procedural de batería, bajo y acordes; reemplaza el patrón actual, no usa samples externos. Puedes variar y modificar cada nota.</small></section>
   <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><button className="ghost-button" disabled={busy} onClick={downloadMidi}>Exportar MIDI</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
   {patternMessage&&<small role="status">{patternMessage}</small>}
   <div className="controls-grid">

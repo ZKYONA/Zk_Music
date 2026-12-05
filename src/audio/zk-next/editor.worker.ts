@@ -1,3 +1,4 @@
+import {enhanceVoice} from "./vocalAssistant";
 import {harmonize} from "./harmony";
 import {reduceNoise} from "./denoise";
 import {editPcm,wav24,analyzePcm,pcmStats,type PcmTake,type EditOptions} from "./pcm";
@@ -17,8 +18,14 @@ self.onmessage=(event:MessageEvent<{take:PcmTake;options:EditOptions}>)=>{
       source=harmonize(source,options.harmony);
       editOptions={...options,start:0,end:source.channels[0].length/source.sampleRate};
     }
+    let vocalReport;
+    if(options.vocalAssist){
+      const selected=editPcm(source,{...editOptions,fadeIn:0,fadeOut:0,gainDb:0,normalize:false});
+      const enhanced=enhanceVoice(selected,options.vocalAssist);source=enhanced.take;vocalReport=enhanced.report;
+      editOptions={...editOptions,start:0,end:source.channels[0].length/source.sampleRate};
+    }
     const edited=editPcm(source,editOptions);
     const wav=wav24(edited);
-    self.postMessage({ok:true,wav,analysis:analyzePcm(edited),stats:pcmStats(edited)},{transfer:[wav]});
+    self.postMessage({ok:true,wav,analysis:analyzePcm(edited),stats:pcmStats(edited),vocalReport},{transfer:[wav]});
   }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };

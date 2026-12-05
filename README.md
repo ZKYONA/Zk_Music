@@ -65,3 +65,7 @@ Character-free Japanese garden artwork (original local SVG, cherry blossoms, mou
 The Sakura mixer desk provides a compact arrangement overview and per-track vertical gain fader, pan, mute/solo, live sample peak meter and direct navigation to the detailed clip/FX editor. It reflects actual project data; waveforms are shown only when recorded peak data is available. Changes use the same project history and persistence as the detailed editor.
 
 Recording transport and capture mode are now placed first, with the take library beside recording and the non-destructive editor in a full-width workspace. The main recording action is tested to be visible in the desktop viewport.
+
+## ZK Creative local assistants
+
+Take Editor includes adaptive vocal enhancement with signal analysis, high-pass, bounded expansion/compression, compensation and measured report. It is deterministic DSP, not neural enhancement; use isolated voice. Beat Lab provides reproducible, scale-based procedural suggestions for trap, reggaeton, drill and lo-fi with editable drums, bass and polyphonic harmony. Originals remain unchanged.
