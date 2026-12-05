@@ -12,7 +12,11 @@ test("local server restricts hosts, methods and files, with security headers",as
  const get=(path,options={})=>new Promise((resolve,reject)=>{const r=request({host:"127.0.0.1",port,path,...options},res=>{let data="";res.on("data",c=>data+=c);res.on("end",()=>resolve({status:res.statusCode,headers:res.headers,data}));});r.on("error",reject);r.end();});
  try{
   const home=await get("/?test=1");assert.equal(home.status,200);assert.equal(home.data,"studio");assert.match(home.headers["content-security-policy"],/frame-ancestors 'none'/);assert.equal(home.headers["permissions-policy"],"microphone=(self), camera=(), geolocation=()");
-  assert.equal((await get("/assets/worker.js")).headers["content-type"],"text/javascript; charset=utf-8");
+  const worker=await get("/assets/worker.js");
+  assert.equal(worker.status,200,JSON.stringify(worker));
+  assert.equal(worker.headers["content-type"],"text/javascript; charset=utf-8");
+  assert.equal(worker.data,"self.onmessage=()=>{}");
+  for(let i=0;i<5;i++)assert.equal((await get("/assets/worker.js")).status,200);
   assert.equal((await get("/",{method:"HEAD"})).data,"");
   assert.equal((await get("/",{method:"POST"})).status,405);
   assert.equal((await get("/",{headers:{host:"evil.example"}})).status,403);

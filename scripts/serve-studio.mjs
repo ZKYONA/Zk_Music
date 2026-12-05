@@ -21,8 +21,9 @@ export async function createStudioServer(directory){
  }
  await walk(root);
  if(!files.has("/index.html"))throw new Error("Falta dist/index.html. Usa una compilación verificada o ejecuta npm run build.");
- return createServer((req,res)=>{
-  const address=res.socket?.localPort;
+ const server=createServer((req,res)=>{
+  const bound=server.address();
+  const address=bound&&typeof bound==="object"?bound.port:null;
   res.setHeader("Content-Security-Policy",CSP);
   res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("X-Frame-Options","DENY");
@@ -30,7 +31,7 @@ export async function createStudioServer(directory){
   res.setHeader("Permissions-Policy","microphone=(self), camera=(), geolocation=()");
   res.setHeader("Cache-Control","no-cache");
   const fail=(status,message)=>{res.writeHead(status,{"Content-Type":"text/plain; charset=utf-8"});res.end(message);};
-  if(req.headers.host!==`127.0.0.1:${address}`)return fail(403,"Acceso local únicamente.");
+  if(address===null||req.headers.host!==`127.0.0.1:${address}`)return fail(403,"Acceso local únicamente.");
   if(req.method!=="GET"&&req.method!=="HEAD"){res.setHeader("Allow","GET, HEAD");return fail(405,"Método no permitido.");}
   if(!req.url?.startsWith("/")||req.url.startsWith("//"))return fail(400,"Ruta inválida.");
   let url;try{url=new URL(req.url,"http://127.0.0.1");}catch{return fail(400,"Ruta inválida.");}
@@ -40,6 +41,9 @@ export async function createStudioServer(directory){
   if(req.method==="HEAD"){res.end();return;}
   const stream=createReadStream(entry.path);stream.on("error",()=>res.destroy());stream.pipe(res);
  });
+ server.requestTimeout=15000;
+ server.headersTimeout=10000;
+ return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const arg=process.argv.find(x=>x.startsWith("--port=")),port=arg?Number(arg.slice(7)):4173;
