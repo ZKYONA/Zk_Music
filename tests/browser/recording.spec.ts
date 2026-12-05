@@ -165,3 +165,21 @@ test("recovers an unsaved arrangement without replacing a saved project",async({
  await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
  await expect(page.getByRole("combobox",{name:"Proyectos guardados",exact:true}).locator("option")).toHaveCount(2);
 });
+
+test("cancelled deletion retains a take and confirmed deletion persists",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("dry");
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(500);
+ await page.getByRole("button",{name:"Detener",exact:true}).click();
+ await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
+ page.once("dialog",d=>d.dismiss());
+ await page.getByRole("button",{name:/Eliminar Toma/}).click();
+ await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(1);
+ page.once("dialog",d=>d.accept());
+ await page.getByRole("button",{name:/Eliminar Toma/}).click();
+ await expect(page.getByText("Toma eliminada del almacenamiento local.",{exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(0);
+});

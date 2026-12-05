@@ -128,6 +128,7 @@ export default function App() {
   const editingTake = takes.find(take=>take.id===editingId);
   const takeUrlsRef = useRef(new Set<string>());
   const renameTimersRef = useRef(new Map<string, number>());
+  const deletingTakesRef=useRef(new Set<string>());
   const lastPitchUpdateRef = useRef(0);
   const [level, setLevel] = useState(0);
   const [peak, setPeak] = useState(0);
@@ -487,36 +488,18 @@ export default function App() {
   }
 
   function renameTake(id: string, name: string) {
-    setTakes((current) => {
-      const next = current.map((take) => (take.id === id ? { ...take, name } : take));
-      const target = next.find((take) => take.id === id);
-
-      const existingTimer = renameTimersRef.current.get(id);
-      if (existingTimer !== undefined) {
-        window.clearTimeout(existingTimer);
-      }
-
-      if (target) {
-        const timer = window.setTimeout(() => {
-          renameTimersRef.current.delete(id);
-          void putStoredTake({
-            id: target.id,
-            name: target.name,
-            type: target.type,
-            createdAt: target.createdAt,
-            duration: target.duration,
-            peaks: target.peaks,
-            blob: target.blob,
-          }).catch(() => {
-            // Keep the in-memory rename even if persistence is unavailable.
-          });
-        }, 450);
-
-        renameTimersRef.current.set(id, timer);
-      }
-
-      return next;
-    });
+    if(deletingTakesRef.current.has(id))return;
+    const target=takes.find(t=>t.id===id);if(!target)return;
+    const next={...target,name:name.slice(0,180)};
+    setTakes(current=>current.map(t=>t.id===id?{...t,name:next.name}:t));
+    const previous=renameTimersRef.current.get(id);if(previous!==undefined)window.clearTimeout(previous);
+    const timer=window.setTimeout(()=>{
+      renameTimersRef.current.delete(id);
+      if(deletingTakesRef.current.has(id))return;
+      const {url:_url,...stored}=next;
+      void putStoredTake(stored).catch(()=>setError("No se pudo guardar el nuevo nombre de la toma."));
+    },450);
+    renameTimersRef.current.set(id,timer);
   }
 
   async function saveEditedTake(result:EditedAudio) {
@@ -539,24 +522,19 @@ export default function App() {
     // Keep the arrangement open after exporting, so it can be saved as a project.
   }
 
-  function deleteTake(id: string) {
-    if(editingId===id)setEditingId(null);
-    const timer = renameTimersRef.current.get(id);
-    if (timer !== undefined) window.clearTimeout(timer);
-    renameTimersRef.current.delete(id);
-    setTakes((current) => {
-      const target = current.find((take) => take.id === id);
-      if (target) {
-        URL.revokeObjectURL(target.url);
-        takeUrlsRef.current.delete(target.url);
-      }
-      return current.filter((take) => take.id !== id);
-    });
-
-    void deleteStoredTake(id).catch(() => {
-      // The in-memory take is already removed.
-    });
-    setStatus("Toma eliminada del almacenamiento local.");
+  async function deleteTake(id: string) {
+    if(deletingTakesRef.current.has(id))return;
+    const target=takes.find(t=>t.id===id);if(!target)return;
+    if(!window.confirm("¿Eliminar esta toma? Los archivos descargados no se borran."))return;
+    deletingTakesRef.current.add(id);
+    const timer=renameTimersRef.current.get(id);if(timer!==undefined)window.clearTimeout(timer);renameTimersRef.current.delete(id);
+    try{
+      await deleteStoredTake(id);
+      if(editingId===id)setEditingId(null);
+      URL.revokeObjectURL(target.url);takeUrlsRef.current.delete(target.url);
+      setTakes(current=>current.filter(t=>t.id!==id));setStatus("Toma eliminada del almacenamiento local.");
+    }catch{setError("No se pudo eliminar la toma del almacenamiento. Se conserva en la biblioteca.");}
+    finally{deletingTakesRef.current.delete(id);}
   }
 
   function downloadTake(take: RecordedTake) {
