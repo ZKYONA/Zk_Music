@@ -1,8 +1,9 @@
+import type {MasterTarget,MasterReport} from "./mastering";
 import type {MixTrack} from "./pcm";
 import type {EditedAudio} from "./editClient";
 export interface StudioTrack {id:string;name:string;blob:Blob;gainDb:number;pan:number;offset:number;mute:boolean;solo:boolean;duration:number}
-export interface RenderedMix extends EditedAudio {attenuationDb:number}
-export async function renderStudioMix(tracks:StudioTrack[]):Promise<RenderedMix>{
+export interface RenderedMix extends EditedAudio {attenuationDb:number;master:MasterReport|null}
+export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="off"):Promise<RenderedMix>{
   const solo=tracks.some(t=>t.solo&&!t.mute);
   const active=tracks.filter(t=>!t.mute&&(!solo||t.solo));
   if(!active.length)throw new Error("No hay pistas audibles.");
@@ -22,9 +23,9 @@ export async function renderStudioMix(tracks:StudioTrack[]):Promise<RenderedMix>
   return new Promise((resolve,reject)=>{
     const timeout=setTimeout(()=>finish(new Error("Tiempo de mezcla excedido.")),60000);
     function finish(error?:Error,result?:RenderedMix){clearTimeout(timeout);worker.terminate();if(error)reject(error);else resolve(result!);}
-    worker.onmessage=event=>{const d=event.data;if(!d.ok){finish(new Error(d.error));return;}finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats,attenuationDb:d.attenuationDb});};
+    worker.onmessage=event=>{const d=event.data;if(!d.ok){finish(new Error(d.error));return;}finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats,attenuationDb:d.attenuationDb,master:d.master});};
     worker.onerror=()=>finish(new Error("No se pudo renderizar la mezcla."));
-    try{worker.postMessage(entries,entries.flatMap(t=>t.take.channels.map(c=>c.buffer as ArrayBuffer)));}
+    try{worker.postMessage({tracks:entries,master},entries.flatMap(t=>t.take.channels.map(c=>c.buffer as ArrayBuffer)));}
     catch(error){finish(error instanceof Error?error:new Error(String(error)));}
   });
 }

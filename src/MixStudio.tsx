@@ -1,3 +1,4 @@
+import type {MasterTarget} from "./audio/zk-next/mastering";
 import {loadProject,saveProject} from "./storage/projectStore";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
@@ -5,6 +6,7 @@ import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next
 interface Props {takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
 export function MixStudio({takes,onSave,onClose}:Props){
   const [tracks,setTracks]=useState<StudioTrack[]>([]);
+  const [master,setMaster]=useState<MasterTarget>("off");
   const [projectName,setProjectName]=useState("Mi proyecto");
   const [projectMessage,setProjectMessage]=useState("");
   const [projectDirty,setProjectDirty]=useState(false);
@@ -19,8 +21,8 @@ export function MixStudio({takes,onSave,onClose}:Props){
   async function projectAction(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
-      if(save){await saveProject({version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks});setProjectDirty(false);setProjectMessage("Proyecto guardado localmente.");}
-      else{const p=await loadProject();if(!p){setProjectMessage("No hay un proyecto guardado.");return;}setTracks(p.tracks);setProjectName(p.name);setPreview(null);setDirty(true);setProjectDirty(false);setProjectMessage("Proyecto restaurado.");}
+      if(save){await saveProject({version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});setProjectDirty(false);setProjectMessage("Proyecto guardado localmente.");}
+      else{const p=await loadProject();if(!p){setProjectMessage("No hay un proyecto guardado.");return;}setTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setPreview(null);setDirty(true);setProjectDirty(false);setProjectMessage("Proyecto restaurado.");}
     }catch(e){setError(e instanceof Error?e.message:"No se pudo acceder al proyecto.");}finally{lock.current=false;setBusy(false);}
   }
   function add(items:{name:string;blob:Blob;duration:number}[]){
@@ -43,7 +45,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   }
   async function render(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");
-    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks);setPreview(result);setDirty(false);if(save)await onSave(result);}
+    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master);setPreview(result);setDirty(false);if(save)await onSave(result);}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
   const total=Math.max(1,...tracks.map(t=>t.offset+t.duration));
@@ -64,8 +66,10 @@ export function MixStudio({takes,onSave,onClose}:Props){
         <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-t.duration)} step={.01} value={t.offset} disabled={busy} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-t.duration,+e.target.value||0))})}/></label>
       </div>
     </article>)}
+    <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo y ajuste de sonoridad con techo de pico de muestra -1 dBFS. El objetivo puede no alcanzarse sin saturar. No es true peak ni IA.</small></label>
     <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button></div>
     {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div>}
+    {preview?.master&&!dirty&&<p className="quality-note">Master: {preview.master.outputLufs===null?"sonoridad no medible":preview.master.outputLufs.toFixed(1)+" LUFS"} · ajuste {preview.master.gainDb.toFixed(1)} dB{preview.master.peakLimited?" · limitado por pico":""}</p>}
     {error&&<p role="alert">{error}</p>}
   </section>;
 }
