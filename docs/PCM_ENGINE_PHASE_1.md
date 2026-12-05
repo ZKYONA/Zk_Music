@@ -41,3 +41,5 @@ Beat Lab piano roll: 16 pasos, tres octavas C3–B5, hasta cuatro notas por paso
 Los patrones de Beat Lab pueden exportarse e importarse como .zkbeat (JSON versionado), con batería, bajo, notas polifónicas y parámetros de síntesis. Validación y límite de 64 KiB. El WAV del proyecto no incluye el patrón; guarda el .zkbeat por separado para editarlo más tarde.
 
 Armonía offline experimental: transposición granular con dos ventanas, intervalos fijos de ±12 semitonos, mezcla seca/procesada y doblaje con retardo modulado. Conserva número de muestras, mono/estéreo y original. No preserva formantes ni genera armonías diatónicas automáticas. Se aplica tras limpieza espectral y antes de fundidos/ganancia final. Límite 180 s / 64 MiB. Pruebas sintéticas de frecuencia y exportación; escuchar voces reales antes de uso profesional.
+
+Exportación MIDI tipo 1 desde Beat Lab: tempo, 4/4, 480 PPQ, pistas separadas para batería GM, bajo y melodía, swing, duración y retrigger de notas. No incluye audio ni replica exactamente los timbres del sintetizador; .zkbeat conserva los parámetros originales.

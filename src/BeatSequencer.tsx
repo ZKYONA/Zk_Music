@@ -1,3 +1,4 @@
+import {exportMidi} from "./audio/zk-next/midi";
 import {useEffect,useRef,useState} from "react";
 import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,encodePattern,decodePattern,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
 interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[]})=>void;onClose:()=>void}
@@ -30,6 +31,14 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
    setPatternMessage("Patrón editable exportado.");
   }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar el patrón.");}
  }
+ function downloadMidi(){
+  setError("");setPatternMessage("");
+  try{
+   const bytes=exportMidi(pattern),blob=new Blob([bytes.buffer as ArrayBuffer],{type:"audio/midi"}),u=URL.createObjectURL(blob),a=document.createElement("a");
+   a.href=u;a.download=`beat-${pattern.bpm}bpm.mid`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+   setPatternMessage("MIDI exportado: notas y tempo, sin audio sintetizado.");
+  }catch(e){setError(e instanceof Error?e.message:"No se pudo exportar MIDI.");}
+ }
  async function importPattern(file:File|undefined){
   if(!file||worker.current)return;setBusy(true);setError("");setPatternMessage("");
   try{if(file.size>65536)throw new Error("Archivo de patrón demasiado grande.");const next=decodePattern(await file.text());if(!alive.current)return;setPattern(next);setRendered(null);setPatternMessage("Patrón editable restaurado.");}
@@ -56,7 +65,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
   <div className="panel-heading"><div><p className="eyebrow">PRODUCCIÓN · SÍNTESIS LOCAL</p><h2>Beat Lab</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar Beat Lab</button></div>
   <p className="quality-note">Programa un compás de 16 pasos. Sintetiza batería, bajo y melodías originales sin muestras externas. Repite el patrón y añádelo como pista WAV.</p>
-  <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
+  <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><button className="ghost-button" disabled={busy} onClick={downloadMidi}>Exportar MIDI</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
   {patternMessage&&<small role="status">{patternMessage}</small>}
   <div className="controls-grid">
    <label className="control"><span><strong>Tempo</strong><output>{pattern.bpm} BPM</output></span><input aria-label="Tempo del beat" type="range" min={60} max={200} value={pattern.bpm} disabled={busy} onChange={e=>change({bpm:+e.target.value})}/></label>

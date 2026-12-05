@@ -136,6 +136,8 @@ test("creates a synthesized beat in the mixer and undoes the addition",async({pa
  await page.getByRole("button",{name:"C4 paso 1",exact:true}).click();
  await page.getByRole("button",{name:"E4 paso 1",exact:true}).click();
  await expect(page.getByRole("button",{name:"E4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
+ const midiEvent=page.waitForEvent("download");await page.getByRole("button",{name:"Exportar MIDI",exact:true}).click();
+ const midi=await readFile((await (await midiEvent).path())!);expect(midi.toString("ascii",0,4)).toBe("MThd");expect(midi.readUInt16BE(8)).toBe(1);expect(midi.readUInt16BE(10)).toBe(3);
  const patternEvent=page.waitForEvent("download");
  await page.getByRole("button",{name:"Exportar patrón .zkbeat",exact:true}).click();
  const patternDownload=await patternEvent;
