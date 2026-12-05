@@ -20,7 +20,7 @@
 - [x] Beat volume and metronome
 - [x] Recording peak/clipping meter
 - [x] Local studio preferences
-- Undo/redo
+- [x] Undo/redo for track arrangement (24 steps, session-local)
 - [x] Local take persistence via IndexedDB
 - [x] Local multi-take library
 - Vocal comping

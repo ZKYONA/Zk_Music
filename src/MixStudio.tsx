@@ -1,3 +1,4 @@
+import {initialHistory,commitHistory,undoHistory,redoHistory} from "./audio/zk-next/history";
 import {clipLength,splitClip} from "./audio/zk-next/clips";
 import {analyzePcm} from "./audio/zk-next/pcm";
 import {StudioTransport} from "./StudioTransport";
@@ -9,7 +10,13 @@ import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
 interface Props {takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
 export function MixStudio({takes,onSave,onClose}:Props){
-  const [tracks,setTracks]=useState<StudioTrack[]>([]);
+  const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
+  const tracks=history.present;
+  function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
+  function resetTracks(next:StudioTrack[]){setHistory(initialHistory(next));}
+  function historyAction(redo:boolean){setHistory(old=>redo?redoHistory(old):undoHistory(old));setDirty(true);setProjectDirty(true);}
+  const dragPreview=useRef<number|null>(null);
+  const [dragOffset,setDragOffset]=useState<number|null>(null);
   const [playhead,setPlayhead]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [snap,setSnap]=useState(true);
@@ -31,7 +38,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   useEffect(()=>{if(!preview)return;const u=URL.createObjectURL(preview.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[preview]);
   useEffect(()=>{let alive=true;void listProjects().then(rows=>{if(alive){setProjectList(rows);setSelectedProject(rows[0]?.id??"");}}).catch(()=>{});return()=>{alive=false;};},[]);
   const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master});
-  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;setTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
+  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;resetTracks(p.tracks);setMaster(p.master??"off");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
@@ -41,7 +48,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
   }
   function newProject(){
     if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
-    setProjectId(null);setProjectName("Mi proyecto");setTracks([]);setMaster("off");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");
+    setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");
   }
   async function removeProject(){
     if(!selectedProject||lock.current||!window.confirm("¿Eliminar el proyecto guardado? Las tomas originales no se eliminan."))return;
@@ -99,6 +106,7 @@ export function MixStudio({takes,onSave,onClose}:Props){
     <div className="mix-add"><label className="control"><span><strong>Toma guardada</strong></span><select aria-label="Toma para mezclar" value={selected} disabled={busy||tracks.length>=8} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar toma</option>{takes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       <button className="ghost-button" disabled={busy||!selected||tracks.length>=8} onClick={()=>{const t=takes.find(t=>t.id===selected);if(t)add([t]);}}>Añadir toma</button>
       <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=8} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
+    <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
     <StudioTransport tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying}/>
     <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>
     <label className="toggle-row"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/><span>Ajustar desplazamiento a 0,1 s</span></label>
@@ -106,10 +114,10 @@ export function MixStudio({takes,onSave,onClose}:Props){
       <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
       <div className="mix-timeline" aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}>
         <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-clipLength(t))} aria-valuenow={t.offset} aria-disabled={busy||playing}
-          className="timeline-clip" style={{left:`${t.offset/timelineSpan*100}%`,width:`${clipLength(t)/timelineSpan*100}%`,opacity:t.mute ? .25 : 1}}
-          onPointerDown={e=>{if(busy||playing)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:t.id,x:e.clientX,offset:t.offset,width:e.currentTarget.parentElement!.getBoundingClientRect().width,span:timelineSpan};}}
-          onPointerMove={e=>{const d=drag.current;if(!d||d.id!==t.id)return;const raw=d.offset+(e.clientX-d.x)/Math.max(1,d.width)*d.span;const value=snap?Math.round(raw*10)/10:Math.round(raw*100)/100;update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),value))});}}
-          onPointerUp={()=>{drag.current=null;setTracks(old=>[...old]);}} onPointerCancel={()=>{drag.current=null;setTracks(old=>[...old]);}}
+          className="timeline-clip" style={{left:`${(drag.current?.id===t.id&&dragOffset!==null?dragOffset:t.offset)/timelineSpan*100}%`,width:`${clipLength(t)/timelineSpan*100}%`,opacity:t.mute ? .25 : 1}}
+          onPointerDown={e=>{if(busy||playing)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:t.id,x:e.clientX,offset:t.offset,width:e.currentTarget.parentElement!.getBoundingClientRect().width,span:timelineSpan};dragPreview.current=t.offset;setDragOffset(t.offset);}}
+          onPointerMove={e=>{const d=drag.current;if(!d||d.id!==t.id)return;const raw=d.offset+(e.clientX-d.x)/Math.max(1,d.width)*d.span;const value=snap?Math.round(raw*10)/10:Math.round(raw*100)/100;dragPreview.current=Math.max(0,Math.min(300-clipLength(t),value));setDragOffset(dragPreview.current);}}
+          onPointerUp={()=>{const next=dragPreview.current;drag.current=null;dragPreview.current=null;setDragOffset(null);if(next!==null&&next!==t.offset)update(t.id,{offset:next});}} onPointerCancel={()=>{drag.current=null;dragPreview.current=null;setDragOffset(null);}}
           onKeyDown={e=>{if(busy||playing||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),Math.round((t.offset+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?1:.1))*100)/100))});}}>
           {t.peaks&&<span className="clip-waveform" aria-hidden="true">{t.peaks.filter((_,i)=>{const sec=(i+.5)*t.duration/t.peaks!.length;return sec>=(t.trimStart??0)&&sec<=(t.trimEnd??t.duration);}).map((peak,j)=><i key={j} style={{height:`${Math.max(6,peak*100)}%`}}/>)}</span>}
           <small>{t.name}</small>
