@@ -271,3 +271,27 @@ test("WAV export survives a failed encoding worker",async({page})=>{
  const wav=await readFile((await (await download).path())!);
  expect(wav.toString("ascii",0,4)).toBe("RIFF");expect(wav.readUInt16LE(34)).toBe(24);expect(wav.readUInt32LE(40)).toBeGreaterThan(5000);
 });
+
+test("arrangement duplication and save-as preserve independent named projects",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByLabel("Nombre pista 1",{exact:true}).fill("Base");
+ await page.getByRole("button",{name:"Duplicar pista 1",exact:true}).click();
+ await expect(page.getByText("2. Base · Copia",{exact:true})).toBeVisible();
+ await page.getByLabel("Nombre pista 2",{exact:true}).fill("Doblaje");
+ await page.getByRole("button",{name:"Subir pista 2",exact:true}).click();
+ await expect(page.getByLabel("Nombre pista 1",{exact:true})).toHaveValue("Doblaje");
+ await page.getByLabel("Nombre del proyecto",{exact:true}).fill("Sesión original");
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();
+ await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Guardar copia del proyecto",exact:true}).click();
+ await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Sesión original · Copia");
+ await expect(page.getByRole("combobox",{name:"Proyectos guardados",exact:true}).locator("option")).toHaveCount(3);
+ await page.getByRole("combobox",{name:"Proyectos guardados",exact:true}).selectOption({label:"Sesión original · 2 pistas"});
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Sesión original");
+ await expect(page.getByLabel("Nombre pista 1",{exact:true})).toHaveValue("Doblaje");
+});
