@@ -97,7 +97,7 @@ export function renderPatternStems(input:Pattern,banks:InstrumentBanks={},drumBa
 export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},stems?:BeatStemAudio):PcmTake{
  const p=validatePattern(input),melody=p.melody;
  const sampleRate=48000,step=60/p.bpm/4,length=Math.round(step*16*songBars(p)*sampleRate);
- const mixLeft=new Float32Array(length),mixRight=new Float32Array(length);let left=mixLeft,right=mixRight;
+ const mixLeft=new Float32Array(length),mixRight=new Float32Array(length);let left:Float32Array=mixLeft,right:Float32Array=mixRight;
  if(stems)for(const role of BEAT_STEMS)stems[role]={sampleRate,channels:[new Float32Array(length),new Float32Array(length)]};
  function route(role:BeatStem){if(stems){[left,right]=stems[role].channels;}}
  const clipIndex=(i:number)=>p.arrangement?(i<length?i:-1):i%length;
