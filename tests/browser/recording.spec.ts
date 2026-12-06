@@ -388,3 +388,16 @@ test("closing immediately preserves current edits and saving another project kee
  await expect(page.getByLabel("Nombre del proyecto",{exact:true})).toHaveValue("Sesión rápida");
  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
 });
+
+test("vocal parallel compressor preference survives reload and processed microphone records",async({page})=>{
+ await page.goto("/");
+ const control=page.getByRole("slider",{name:"Compresión paralela vocal",exact:true});
+ await control.fill("45");await expect(control).toHaveValue("45");
+ await page.reload();await expect(control).toHaveValue("45");
+ await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("vocal");
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(1000);
+ await page.getByRole("button",{name:"Detener",exact:true}).click();
+ await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
+});

@@ -1,3 +1,4 @@
+import {checkMcp} from "./check-mcp.mjs";
 import {cp,mkdir,rm,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {execFileSync} from "node:child_process";
@@ -16,3 +17,6 @@ const mcpEngine=resolve(destination,"scripts/mcp-engine");
 execFileSync(process.execPath,["node_modules/typescript/bin/tsc","--strict","--skipLibCheck","--target","ES2022","--module","ESNext","--moduleResolution","Bundler","--rootDir","src","--outDir",mcpEngine,"src/audio/zk-next/sequencer.ts","src/audio/zk-next/beatAssistant.ts"],{stdio:"inherit"});
 await writeFile(resolve(mcpEngine,"package.json"),JSON.stringify({type:"module"}));
 await writeFile(resolve(destination,"MCP-Configuracion.txt"),"ZK Music MCP (stdio, handshake 2025-11-25)\nConfigura un cliente MCP local con command = ruta absoluta a runtime/node.exe (Windows standalone), args = [ruta absoluta a scripts/zk-mcp.mjs]. En otros sistemas utiliza Node 22.\nHerramientas: studio_info, create_beat, save_custom_pattern. Archivos en MCP-Exports. Importa el archivo .zkbeat en Beat Lab. No controla la sesion en vivo ni microfono. El cliente IA y sus costos se gestionan por separado.\n");
+
+await cp("scripts/check-mcp.mjs",resolve(destination,"scripts/check-mcp.mjs"));
+checkMcp(process.execPath,resolve(destination,"scripts/zk-mcp.mjs"));
