@@ -1,39 +1,56 @@
 // Shared clip-bounded effects for live and offline audio. No external DSP dependencies.
-export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0};
+export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0,chorus:0,chorusRate:.8,chorusDepth:3,limiter:0};
 export function validFx(f){
- return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1;
+ return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1&&[["chorus",0,1],["chorusRate",.1,4],["chorusDepth",1,8],["limiter",0,1]].every(([key,min,max])=>f[key]===undefined||(Number.isFinite(f[key])&&f[key]>=min&&f[key]<=max));
 }
+export function fxEnabled(f){return !!f&&!!(f.reverb||f.echo||f.saturation||f.chorus||f.limiter);}
 export function createFx(f,sr,count){
  if(!validFx(f)||!Number.isFinite(sr)||sr<8000||sr>192000||![1,2].includes(count))throw new Error("Efectos inválidos.");
+ f={...DEFAULT_FX,...f};
  const delay=Math.max(1,Math.round(sr*f.delayMs/1000));
  const lanes=Array.from({length:count},(_,c)=>{
   const taps=[.19,.31,.43,.61,.79,.97].map((x,i)=>Math.max(1,Math.round(sr*f.roomMs/1000*x*(c===1&&i%2?1.045:1))));
-  return {echo:new Float32Array(delay),room:new Float32Array(Math.max(...taps)+1),taps,ep:0,rp:0,damp:0};
+  return {echo:new Float32Array(delay),room:new Float32Array(Math.max(...taps)+1),taps,ep:0,rp:0,damp:0,mod:new Float32Array(Math.ceil(sr*.035)+2),mp:0,phase:c*Math.PI*.5};
  });
- return {f:{...f},lanes};
+ return {f:{...f},lanes,sr,limiterGain:1};
 }
 export function processFx(input,output,state){
- const {f,lanes}=state,n=output[0]?.length??0;
+ const {f,lanes,sr}=state,n=output[0]?.length??0;
  for(let c=0;c<output.length;c++){
   const lane=lanes[c],src=input[c],dest=output[c];if(!lane){dest.fill(0);continue;}
-  const {echo,room,taps}=lane;let {ep,rp,damp}=lane;
+  const {echo,room,taps,mod}=lane;let {ep,rp,damp,mp,phase}=lane;
   for(let i=0;i<n;i++){
    const raw=src?.[i]??0,x=Number.isFinite(raw)?raw:0;
    // Parallel soft clipping; blend preserves the dry path at zero drive.
    const y=f.saturation?x*(1-f.saturation)+Math.tanh(x*(1+4*f.saturation))*f.saturation:x;
+   let signal=y;
+   if(f.chorus){
+    const offset=sr*(.016+f.chorusDepth*.001*Math.sin(phase));
+    const pos=(mp+mod.length-offset)%mod.length,lo=Math.floor(pos),frac=pos-lo;
+    const wet=mod[lo]*(1-frac)+mod[(lo+1)%mod.length]*frac;
+    mod[mp]=y;if(++mp===mod.length)mp=0;
+    phase=(phase+2*Math.PI*f.chorusRate/sr)%(2*Math.PI);
+    signal=y*(1-f.chorus*.45)+wet*f.chorus*.55;
+   }
    let e=0,r=0;
-   if(f.echo){e=echo[ep];echo[ep]=Math.max(-8,Math.min(8,y+e*f.feedback));if(++ep===echo.length)ep=0;}
-   const dry=y*(1-f.echo*.5)+e*f.echo*.65;
+   if(f.echo){e=echo[ep];echo[ep]=Math.max(-8,Math.min(8,signal+e*f.feedback));if(++ep===echo.length)ep=0;}
+   const dry=signal*(1-f.echo*.5)+e*f.echo*.65;
    if(f.reverb){for(const tap of taps)r+=room[(rp+room.length-tap)%room.length];r/=taps.length;damp+=.2*(r-damp);room[rp]=Math.max(-8,Math.min(8,dry+damp*.62));if(++rp===room.length)rp=0;}
    dest[i]=dry*(1-f.reverb*.5)+r*f.reverb*.85;
   }
-  Object.assign(lane,{ep,rp,damp});
+  Object.assign(lane,{ep,rp,damp,mp,phase});
+ }
+ if(f.limiter){
+  // Stereo-linked instantaneous sample-peak protection, with smooth release.
+  const ceiling=10**((-1-5*f.limiter)/20),release=Math.exp(-1/(sr*.08));let g=state.limiterGain;
+  for(let i=0;i<n;i++){let peak=0;for(const c of output)peak=Math.max(peak,Math.abs(c[i]));const target=peak>ceiling?ceiling/peak:1;g=target<g?target:Math.min(target,release*g+(1-release)*target);for(const c of output)c[i]*=g;}
+  state.limiterGain=g;
  }
 }
 export function applyTrackFx(channels,sr,fx){
  if(!fx)return;
  if(!validFx(fx))throw new Error("Efectos inválidos.");
- if(!fx.reverb&&!fx.echo&&!fx.saturation)return;
+ if(!fxEnabled(fx))return;
  processFx(channels,channels,createFx(fx,sr,channels.length));
  // Effects are confined to the clip. A short fade avoids clicks at its boundary.
  const n=channels[0].length,fade=Math.min(n,Math.max(1,Math.round(sr*.005)));
