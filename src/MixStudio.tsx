@@ -1,5 +1,5 @@
 import {VoiceProducer,type VoiceProductionOptions} from "./VoiceProducer";
-import {produceFromVoice} from "./audio/zk-next/voiceProducerClient";
+import {produceMusic} from "./audio/zk-next/voiceProducerClient";
 import {ParametricEq} from "./ParametricEq";
 import {GROUPS,GROUP_NAMES,audibleTracks,type Group,type GroupMixer,type GroupSettings} from "./audio/zk-next/groupMixer";
 import {MAX_TRACKS,MAX_PROJECT_BYTES} from "./audio/zk-next/studioLimits.ts";
@@ -269,15 +269,18 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   }
   async function autoProduce(options:VoiceProductionOptions){
     if(lock.current||busy||playing||tracks.length)return;
-    lock.current=true;setBusy(true);setError("");setAutoReport("Analizando voz y creando instrumental…");
+    lock.current=true;setBusy(true);setError("");setAutoReport("Analizando fuentes y preparando producción…");
     try{
-      const r=await produceFromVoice(options.file,options.bpm,options.genre,options.mood,options.strength,Date.now()>>>0,options.key);
-      const voiceGain=Math.max(-24,Math.min(8,-19-r.voice.stats.rmsDb)),beatGain=Math.max(-30,Math.min(0,-24-r.beat.stats.rmsDb));
-      const next:StudioTrack[]=[{id:crypto.randomUUID(),name:"Voz · afinada y limpia",blob:r.voice.blob,duration:r.voice.analysis.duration,peaks:r.voice.analysis.peaks,gainDb:voiceGain,pan:0,offset:0,mute:false,solo:false,eq:{low:-2,mid:1.5,high:1.5,highpass:80},fx:{...DEFAULT_FX,reverb:.08,echo:.045,delayMs:Math.round(60000/options.bpm/2),feedback:.22}},{id:crypto.randomUUID(),name:"Instrumental · "+options.genre,blob:r.beat.blob,duration:r.beat.analysis.duration,peaks:r.beat.analysis.peaks,gainDb:beatGain,pan:0,offset:0,mute:false,solo:false}];
+      const r=await produceMusic(options,Date.now()>>>0);
+      const gain=(rms:number,target:number,max:number)=>Math.max(-36,Math.min(max,target-rms));
+      const leadCount=Math.max(1,options.voices.filter(v=>v.role==="lead").length);
+      const next:StudioTrack[]=r.voices.map((v,i)=>{const input=options.voices[i],lead=input.role==="lead";return {id:crypto.randomUUID(),name:i===0&&r.voices.length===1?"Voz · afinada y limpia":(lead?"Voz principal · ":"Coro · ")+input.file.name.slice(0,80),blob:v.blob,duration:v.analysis.duration,peaks:v.analysis.peaks,gainDb:gain(v.stats.rmsDb,(lead?-19:-26)-3*Math.log2(leadCount),8),pan:lead?0:i%2===0?-.16:.16,offset:input.offset,mute:false,solo:false,group:lead?"vocals":"backing",eq:{low:-2,mid:1.5,high:1.5,highpass:80},fx:{...DEFAULT_FX,reverb:lead?.08:.13,echo:.045,delayMs:Math.round(60000/options.bpm/2),feedback:.22}};});
+      next.push({id:crypto.randomUUID(),name:"Instrumental · "+options.genre,blob:r.beat.blob,duration:r.beat.analysis.duration,peaks:r.beat.analysis.peaks,gainDb:gain(r.beat.stats.rmsDb,r.voices.length?-24:-19,0),pan:0,offset:0,mute:false,solo:false,group:"instruments"});
       const result=await renderStudioMix(next,"balanced",{});
-      const p:MixProject={version:1,id:crypto.randomUUID(),name:options.file.name.replace(/\.[^.]+$/,"").slice(0,90)+" · Producción ZK",updatedAt:Date.now(),tracks:next,master:"balanced",tempo:options.bpm,grid:"beat",groups:{}};
+      const title=(options.voices[0]?.file.name??options.backing?.name??options.genre).replace(/\.[^.]+$/,"").slice(0,90);
+      const p:MixProject={version:1,id:crypto.randomUUID(),name:title+" · Producción ZK",updatedAt:Date.now(),tracks:next,master:"balanced",tempo:options.bpm,grid:"beat",groups:{}};
       await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(result);setDirty(false);setProjectDirty(false);try{setProjectList(await listProjects());}catch{}
-      setAutoReport("Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · BPM elegido "+options.bpm+". Revisa la preescucha.");
+      setAutoReport("Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.voices.length+" voces · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · BPM elegido "+options.bpm+". Revisa la preescucha.");
     }catch(e){setAutoReport("");setError(e instanceof Error?e.message:"No se pudo producir la canción.");}finally{lock.current=false;setBusy(false);}
   }
   async function sendToRecorder(){

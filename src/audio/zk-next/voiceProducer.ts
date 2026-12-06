@@ -16,10 +16,17 @@ export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenr
  const scale=scales[key.scale],chords=scale.map((_,i)=>[0,2,4].map(j=>{const d=i+j;return key.root+scale[d%7]+12*Math.floor(d/7);}));
  let previous=0;
  return Array.from({length:count},(_,bar)=>{const h=weights(notes,bar*barSeconds,(bar+1)*barSeconds),total=h.reduce((a,b)=>a+b,0);
-  const chosen=total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):previous;previous=chosen;
+  const chosen=total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):notes.length?previous:[0,5,3,4][bar%4];previous=chosen;
   const chord=chords[chosen].map(n=>48+n),p=suggestBeat(genre,key.root,seed+bar,bpm,mood);
   const steps=Array.from({length:16},(_,i)=>i%8===0?chord:i%8===4?[chord[1],chord[2]]:[]);
   p.bars=1;p.humanize=palette.humanize;p.drumKit=palette.drumKit;p.notes=p.notes.map(n=>n===null?null:36+pc(chord[0]));p.melody={...p.melody!,instrument:palette.instrument,layer:palette.layer,layerVolume:16,volume:45,steps,length:4};
   return p;
  });
+}
+
+export type ProductionMode="voice"|"instrumental"|"existing";
+export type VocalRole="lead"|"backing";
+export function productionDuration(voices:{duration:number;offset:number}[],instrumentalDuration?:number):number{
+ if(!Array.isArray(voices)||voices.length>3||voices.some(v=>!Number.isFinite(v.duration)||v.duration<.25||v.duration>60||!Number.isFinite(v.offset)||v.offset<0||v.offset>59.75)||instrumentalDuration!==undefined&&(!Number.isFinite(instrumentalDuration)||instrumentalDuration<.25||instrumentalDuration>60))throw Error("Duración de producción inválida.");
+ const duration=Math.max(instrumentalDuration??0,...voices.map(v=>v.duration+v.offset));if(duration<.25||duration>60.000001)throw Error("La producción completa debe durar como máximo 60 segundos.");return duration;
 }
