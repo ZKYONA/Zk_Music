@@ -135,7 +135,7 @@ export default function App() {
   const [mixOpen,setMixOpen]=useState(false);
   const [quickGenre,setQuickGenre]=useState<BeatGenre>("reggaeton"),[quickMood,setQuickMood]=useState<BeatMood>("dark"),[quickDelivery,setQuickDelivery]=useState<VocalDelivery>("rap");
   const [quickRecording,setQuickRecording]=useState(false);
-  const [quickSplit,setQuickSplit]=useState(false);
+  const [quickSplit,setQuickSplit]=useState(false),[quickCompare,setQuickCompare]=useState(false);
   const [beatSeconds,setBeatSeconds]=useState(30),[quickBeatBpm,setQuickBeatBpm]=useState(94),[beatRoot,setBeatRoot]=useState("9:minor");
   const [pendingProduction,setPendingProduction]=useState<{id:string;options:VoiceProductionOptions}|null>(null);
   const [activePage,setActivePage]=useState<StudioPage>("record");
@@ -374,7 +374,7 @@ export default function App() {
     if(recordingLock.current||recording||busy||mixOpen||editingTake||calibrating)return;
     const [root,scale]=beatRoot.split(":");
     engineRef.current?.stopBeat();engineRef.current?.setMonitor(false);setMonitor(false);
-    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,splitBeat:quickSplit,master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
+    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,splitBeat:quickSplit,compareCompositions:quickCompare,master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
     setPendingProduction({id:crypto.randomUUID(),options});setStatus("Generando instrumental…");setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);
   }
   async function enableMic() {
@@ -432,7 +432,7 @@ export default function App() {
   async function startRecording(automatic=false) {
     if (recordingLock.current || calibrating || busy || mixOpen || editingTake) return;
     const mode:CaptureMode=automatic?"dry":captureMode;
-    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery,splitBeat:quickSplit};
+    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery,splitBeat:quickSplit,compareCompositions:quickCompare};
     setQuickRecording(automatic);
     recordingLock.current = true;
     setBusy(true);
@@ -468,7 +468,7 @@ export default function App() {
         else if(take.duration<.5){setStatus("Toma guardada, pero demasiado corta para producción automática. Graba al menos medio segundo.");}
         else{
           engineRef.current!.stopBeat();engineRef.current!.setMonitor(false);setMonitor(false);
-          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:"balanced",doubleVoice:false,splitBeat:quick.splitBeat};
+          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:"balanced",doubleVoice:false,splitBeat:quick.splitBeat,compareCompositions:quick.compareCompositions};
           setPendingProduction({id:crypto.randomUUID(),options});setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);setStatus("Voz capturada. Creando beat, afinación, mezcla y master automáticamente…");
         }
       }
@@ -683,9 +683,10 @@ export default function App() {
             <div className="japan-beat-fields">
               <label className="control"><span><strong>Tempo</strong><output>{quickBeatBpm} BPM</output></span><input aria-label="BPM del beat rápido" type="range" min={60} max={200} value={quickBeatBpm} disabled={recording||busy||mixOpen} onChange={e=>setQuickBeatBpm(+e.target.value)}/></label>
               <label className="control"><span><strong>Tonalidad</strong></span><select aria-label="Tonalidad del beat rápido" value={beatRoot} disabled={recording||busy||mixOpen} onChange={e=>setBeatRoot(e.target.value)}>{["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"].flatMap((name,k)=>["minor","major"].map(scale=><option key={k+":"+scale} value={k+":"+scale}>{name} {scale==="minor"?"menor":"mayor"}</option>))}</select></label>
-              <label className="control"><span><strong>Duración</strong></span><select aria-label="Duración del beat rápido" value={beatSeconds} disabled={recording||busy||mixOpen} onChange={e=>setBeatSeconds(+e.target.value)}>{[15,30,60,90,120,180].map(s=><option key={s} value={s}>{s} s</option>)}</select></label>
+              <label className="control"><span><strong>Duración</strong></span><select aria-label="Duración del beat rápido" value={beatSeconds} disabled={recording||busy||mixOpen} onChange={e=>setBeatSeconds(+e.target.value)}>{(quickCompare?[15,30]:[15,30,60,90,120,180]).map(s=><option key={s} value={s}>{s} s</option>)}</select></label>
             </div>
             <label className="toggle-row"><input type="checkbox" aria-label="Pistas independientes PRO" checked={quickSplit} disabled={recording||busy||mixOpen} onChange={e=>setQuickSplit(e.target.checked)}/><span>Pistas independientes PRO</span></label>
+            <label className="toggle-row"><input type="checkbox" aria-label="Comparar composiciones rápidas" checked={quickCompare} disabled={recording||busy||mixOpen} onChange={e=>{setQuickCompare(e.target.checked);if(e.target.checked&&beatSeconds>30)setBeatSeconds(30);}}/><span>Composition Lab · 3 arreglos (máx. 30 s)</span></label>
             <div className="japan-beat-info"><span>{BEAT_GENRE_NAMES[quickGenre]}</span><span>{BEAT_MOOD_NAMES[quickMood]}</span><span>WAV 24 bit</span></div>
             <button className="primary-button japan-generate" disabled={recording||busy||mixOpen||calibrating||!!editingTake} onClick={createQuickBeat}>Generar beat automático</button>
             <button className="ghost-button" disabled={recording||busy||!!editingTake} onClick={()=>navigate("beat")}>Abrir Beat Lab avanzado</button>

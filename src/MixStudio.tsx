@@ -1,3 +1,5 @@
+import {CompositionLab,type CompositionCandidate} from "./CompositionLab";
+import {COMPOSITION_STYLES,COMPOSITION_NAMES,type CompositionStyle} from "./audio/zk-next/voiceProducer";
 import {HitLabPanel} from "./HitLabPanel";
 import {HIT_PROFILES,HIT_DETAILS,HIT_MAX_SECONDS,planHitVersion,type HitVersion,type HitProfile} from "./audio/zk-next/hitLab";
 import {reviewMaster} from "./audio/zk-next/mastering";
@@ -59,6 +61,8 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   const [mixRoles,setMixRoles]=useState<Record<string,MixRole>>({});
   const [mixReport,setMixReport]=useState("");
   const [autoReport,setAutoReport]=useState("");
+  const [compositions,setCompositions]=useState<CompositionCandidate[]>([]);
+  useEffect(()=>{setCompositions([]);},[tracks]);
   const [hitVersions,setHitVersions]=useState<HitVersion[]>([]),[hitStatus,setHitStatus]=useState("");
   const [applyFx,setApplyFx]=useState(false);
   const [projectName,setProjectName]=useState("Mi proyecto");
@@ -300,11 +304,8 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       setHitVersions([]);setHitStatus("");
     }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la versión.");}finally{lock.current=false;setBusy(false);}
   }
-  async function autoProduce(options:VoiceProductionOptions){
-    if(lock.current||busy||playing||tracks.length)return;
-    lock.current=true;setBusy(true);setError("");setAutoReport("Analizando fuentes y preparando producción…");
-    try{
-      const r=await produceMusic(options,Date.now()>>>0);
+  async function buildProduction(options:VoiceProductionOptions,seed:number):Promise<CompositionCandidate>{
+      const r=await produceMusic(options,seed);
       const gain=(rms:number,target:number,max:number)=>Math.max(-36,Math.min(max,target-rms));
       const leadCount=Math.max(1,options.voices.filter(v=>v.role==="lead").length);
       const next:StudioTrack[]=r.voices.map((v,i)=>{const input=options.voices[i],lead=input.role==="lead";return {id:crypto.randomUUID(),name:i===0&&r.voices.length===1?"Voz · afinada y limpia":(lead?"Voz principal · ":"Coro · ")+input.file.name.slice(0,80),blob:v.blob,duration:v.analysis.duration,peaks:v.analysis.peaks,gainDb:gain(v.stats.rmsDb,(lead?-19:-26)-3*Math.log2(leadCount),8),pan:lead?0:i%2===0?-.16:.16,offset:input.offset,mute:false,solo:false,group:lead?"vocals":"backing",eq:{low:-2,mid:1.5,high:1.5,highpass:80},fx:{...DEFAULT_FX,reverb:lead?.08:.13,echo:.045,delayMs:Math.round(60000/r.rhythm.bpm/2),feedback:.22}};});
@@ -317,9 +318,31 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       const target=options.master??"balanced";
       const result=await renderStudioMix(next,target,{});
       const title=(options.voices[0]?.file.name??options.backing?.name??options.genre).replace(/\.[^.]+$/,"").slice(0,90);
-      const p:MixProject={version:1,id:crypto.randomUUID(),name:title+" · Producción ZK",updatedAt:Date.now(),tracks:next,master:target,tempo:r.rhythm.bpm,grid:"beat",groups:{},lyrics:options.lyrics??""};
-      await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(result);setDirty(false);setProjectDirty(false);try{setProjectList(await listProjects());}catch{}
-      setAutoReport("Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.voices.length+" voces · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · "+r.rhythm.bpm+" BPM"+(r.rhythm.automatic?" estimados · entrada "+r.rhythm.phase.toFixed(3)+" s · ajuste de rejilla "+Math.round(r.rhythm.confidence*100)+"%":" elegidos (sin ajuste automático de entrada)")+(r.phraseReport.moved?" · "+r.phraseReport.moved+" frases ajustadas (máx. "+r.phraseReport.maxShiftMs.toFixed(0)+" ms)":"")+(r.deessDb>.1?" · de-esser "+r.deessDb.toFixed(1)+" dB":"")+(r.duckDb>.1?" · espacio vocal "+r.duckDb.toFixed(1)+" dB":"")+(r.parts.length?" · 3 pistas de instrumental":options.splitBeat&&options.mode!=="existing"?" · instrumental estéreo por límite de memoria":"")+(r.double?" · doble estéreo":"")+(r.harmony?" · armonía "+r.harmonyNotes+" notas":options.harmony&&options.harmony!=="off"?" · sin notas claras para armonía":"")+(result.master?.outputLufs!=null?" · master "+result.master.outputLufs.toFixed(1)+" LUFS estimados":"")+". Revisa la preescucha.");
+      const p:MixProject={version:1,id:crypto.randomUUID(),name:(title+" · "+(options.compareCompositions?COMPOSITION_NAMES[options.composition??"classic"]:"Producción ZK")).slice(0,120),updatedAt:Date.now(),tracks:next,master:target,tempo:r.rhythm.bpm,grid:"beat",groups:{},lyrics:options.lyrics??""};
+
+      const report="Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.voices.length+" voces · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · "+r.rhythm.bpm+" BPM"+(r.rhythm.automatic?" estimados · entrada "+r.rhythm.phase.toFixed(3)+" s · ajuste de rejilla "+Math.round(r.rhythm.confidence*100)+"%":" elegidos (sin ajuste automático de entrada)")+(r.phraseReport.moved?" · "+r.phraseReport.moved+" frases ajustadas (máx. "+r.phraseReport.maxShiftMs.toFixed(0)+" ms)":"")+(r.deessDb>.1?" · de-esser "+r.deessDb.toFixed(1)+" dB":"")+(r.duckDb>.1?" · espacio vocal "+r.duckDb.toFixed(1)+" dB":"")+(r.parts.length?" · 3 pistas de instrumental":options.splitBeat&&options.mode!=="existing"?" · instrumental estéreo por límite de memoria":"")+(r.double?" · doble estéreo":"")+(r.harmony?" · armonía "+r.harmonyNotes+" notas":options.harmony&&options.harmony!=="off"?" · sin notas claras para armonía":"")+(result.master?.outputLufs!=null?" · master "+result.master.outputLufs.toFixed(1)+" LUFS estimados":"")+". Revisa la preescucha.";
+      return {style:options.composition??"classic",project:p,result,report};
+  }
+  async function saveProduction(candidate:CompositionCandidate){
+    const {project:p,result,report}=candidate;
+    await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(result);setDirty(false);setProjectDirty(false);setCompositions([]);try{setProjectList(await listProjects());}catch{}
+    setAutoReport(report);
+  }
+  async function chooseComposition(style:CompositionStyle){
+    const candidate=compositions.find(c=>c.style===style);if(!candidate||lock.current||busy||playing||tracks.length)return;
+    lock.current=true;setBusy(true);setError("");
+    try{await saveProduction(candidate);}catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la composición.");}finally{lock.current=false;setBusy(false);}
+  }
+  async function autoProduce(options:VoiceProductionOptions){
+    if(lock.current||busy||playing||tracks.length)return;
+    lock.current=true;setBusy(true);setError("");setCompositions([]);setAutoReport("Analizando fuentes y preparando producción…");
+    try{
+      const seed=Date.now()>>>0;
+      if(options.compareCompositions){
+        const versions:CompositionCandidate[]=[];
+        for(const style of COMPOSITION_STYLES){setAutoReport("Composición "+(versions.length+1)+"/3 · "+COMPOSITION_NAMES[style]+"…");versions.push(await buildProduction({...options,composition:style},seed));}
+        setCompositions(versions);setAutoReport("3 composiciones listas. Elige cuál guardar.");
+      }else await saveProduction(await buildProduction(options,seed));
     }catch(e){setAutoReport("");setError(e instanceof Error?e.message:"No se pudo producir la canción.");}finally{lock.current=false;setBusy(false);}
   }
   const consumedProduction=useRef<string|null>(null);
@@ -358,7 +381,8 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
     </div>
     {tracks.length>0&&<HitLabPanel versions={hitVersions} busy={busy||playing} duration={Math.max(...tracks.map(t=>t.offset+clipLength(t)))} canRun={!!projectId&&!projectDirty} canSave={!!projectId&&!projectDirty} status={hitStatus} onRun={()=>void generateHitVersions()} onChoose={p=>void chooseHitVersion(p)} onDiscard={()=>{setHitVersions([]);setHitStatus("");}}/>}
     {guided&&<section className="studio-guide" aria-label="Producción guiada"><p className="eyebrow">ZK / QUICK PRODUCTION</p><h3>Prepara tu mezcla</h3><p className="quality-note">{tracks.length?`${tracks.length} pistas listas. Usa una sola versión de cada toma para evitar duplicar la voz.`:"Añade tomas guardadas o importa audio desde los controles de abajo."} El balance automático solo modifica volumen; conserva tus efectos.</p><div className="editor-actions"><button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>{setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}}>Crear base musical</button><button className="primary-button" disabled={busy||playing||!tracks.length} onClick={()=>void applySmartMix(true)}>Balance rápido de pistas</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void render(false,false,"balanced")}>Preescuchar master equilibrado</button><button className="ghost-button" disabled={busy||playing||!tracks.length||dirty||!preview} onClick={()=>void render(false,true)}>Descargar mezcla revisada</button></div>{mixReport&&<p>{mixReport}</p>}<small>Preescucha y revisa el resultado antes de descargar. Los parámetros avanzados siguen disponibles.</small></section>}
-    {!tracks.length&&<VoiceProducer takes={takes} disabled={busy||playing} onProduce={options=>void autoProduce(options)}/>}
+    {!tracks.length&&compositions.length>0&&<CompositionLab versions={compositions} busy={busy||playing} onChoose={s=>void chooseComposition(s)} onDiscard={()=>{setCompositions([]);setAutoReport("");}}/>}
+    {!tracks.length&&<VoiceProducer takes={takes} disabled={busy||playing||compositions.length>0} onProduce={options=>void autoProduce(options)}/>}
 
     {tracks.length>0&&<details className="creative-assist" open={!!projectLyrics||undefined}><summary>Letra y notas de canción</summary><label className="control"><span><strong>Letra guardada con el proyecto</strong></span><textarea aria-label="Letra del proyecto guardado" rows={6} maxLength={12000} value={projectLyrics} disabled={busy} onChange={e=>{setProjectLyrics(e.target.value);setProjectDirty(true);}}/></label></details>}
     <p className="quality-note">Hasta {MAX_TRACKS} pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de ecualización, compresión, volumen, panorámica y master.</p>

@@ -4,13 +4,13 @@ import {MAX_PRODUCTION_SECONDS,chooseBeatTracks} from "./productionLimits";
 import {deessVoice,duckBacking,stereoDouble} from "./vocalFinish";
 import {vocalOnsets,estimateVocalRhythm,type VocalDelivery,type RhythmEstimate} from "./vocalTiming";
 import {analyzeVocalNotes,suggestPitchEdits,correctVocalNotes} from "./vocalPitch";
-import {inferVocalKey,vocalBarPatterns,productionDuration,type VocalKey,type ProductionMode} from "./voiceProducer";
+import {inferVocalKey,vocalBarPatterns,productionDuration,type VocalKey,type ProductionMode,type CompositionStyle} from "./voiceProducer";
 import {renderPattern,renderPatternStems,BEAT_STEMS,type BeatStemAudio,type InstrumentBanks,type DrumBanks} from "./sequencer";
 import {enhanceVoice} from "./vocalAssistant";
 import {wav24,analyzePcm,pcmStats,type PcmTake} from "./pcm";
 import type {BeatGenre,BeatMood} from "./beatAssistant";
 type Source={take:PcmTake;offset:number;role?:"lead"|"backing"};
-self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number;harmony?:HarmonyMode;splitBeat?:boolean}>)=>{
+self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number;harmony?:HarmonyMode;splitBeat?:boolean;composition?:CompositionStyle}>)=>{
  try{
  const {mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed}=e.data;
  if(!["voice","instrumental","existing"].includes(mode)||!Array.isArray(voices)||voices.length>3||mode==="instrumental"&&voices.length!==0||mode!=="instrumental"&&voices.length===0||mode==="existing"&&(!backing||!e.data.key)||mode!=="existing"&&backing||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isFinite(strength)||strength<0||strength>100)throw Error("Configuración de producción inválida.");
@@ -35,7 +35,7 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  const processed=voices.map((v,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);corrected+=edits.length;const enhanced=enhanceVoice(correctVocalNotes(v.take,edits),delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
  let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;
  if(!backing){
-  const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start),patterns=vocalBarPatterns(delivery==="rap"?[]:shifted,key,genre,mood,rhythm.bpm,duration-rhythm.phase,seed,!!e.data.arranged),frames=Math.round(duration*48000);
+  const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start),patterns=vocalBarPatterns(delivery==="rap"?[]:shifted,key,genre,mood,rhythm.bpm,duration-rhythm.phase,seed,!!e.data.arranged,e.data.composition),frames=Math.round(duration*48000);
   const blank=():PcmTake=>({sampleRate:48000,channels:[new Float32Array(frames),new Float32Array(frames)]});
   if(beatTracks===3)stems={drums:blank(),bass:blank(),instruments:blank()};else beat=blank();
   function place(target:PcmTake,rendered:PcmTake,at:number){const n=Math.min(rendered.channels[0].length,frames-at);for(let c=0;c<2;c++)for(let i=0;i<n;i++){const g=Math.min(1,i/240,(n-i-1)/240);target.channels[c][at+i]=rendered.channels[c][i]*g;}}

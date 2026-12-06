@@ -2,6 +2,25 @@ import {MAX_PRODUCTION_SECONDS} from "./productionLimits.ts";
 import type {PitchRegion} from "./vocalPitch";
 import type {Pattern} from "./sequencer";
 import {suggestBeat,beatPalette,type BeatGenre,type BeatMood} from "./beatAssistant.ts";
+export const COMPOSITION_STYLES=["classic","melodic","rhythmic"] as const;
+export type CompositionStyle=typeof COMPOSITION_STYLES[number];
+export const COMPOSITION_NAMES:Record<CompositionStyle,string>={classic:"Clásica",melodic:"Melódica",rhythmic:"Rítmica"};
+export const COMPOSITION_COMPARE_SECONDS=30;
+export const COMPOSITION_PROGRESSIONS:Record<CompositionStyle,number[]>={classic:[0,5,3,4],melodic:[0,3,5,4],rhythmic:[0,6,0,4]};
+/** Distinct accompaniment voicings, independent of tempo and vocal alignment. */
+export function varyAccompaniment(steps:number[][],chord:number[],style:CompositionStyle,bar:number):number[][]{
+ const next=steps.map(s=>[...s]);if(style==="classic")return next;
+ const [a,b,c]=chord;
+ if(style==="melodic"){
+  for(let i=1;i<16;i++)if(i%4===0&&next[i].length>1)next[i]=[next[i].at(-1)!];
+  for(const [i,n] of [[2,b],[5,c],[10,b],[14,bar%2?a:c]])if(!next[i].length)next[i]=[n];
+ }else{
+  for(const i of [2,4,8,12,14])if(i!==8)next[i]=[];
+  next[3]=[b,c];next[7]=[a];next[11]=[b,c];next[15]=bar%2?[c]:[];
+ }
+ return next;
+}
+
 export type VocalKey={root:number;scale:"major"|"minor";coverage:number};
 const scales={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
 const pc=(n:number)=>(Math.round(n)%12+12)%12;
@@ -11,17 +30,20 @@ export function inferVocalKey(notes:PitchRegion[]):VocalKey{
  let best:VocalKey={root:0,scale:"minor",coverage:0},score=-Infinity;
  for(const scale of ["minor","major"] as const)for(let root=0;root<12;root++){const coverage=scales[scale].reduce((n,i)=>n+h[(root+i)%12],0)/total;const value=coverage+.12*h[root]/total+.05*h[(root+7)%12]/total;if(value>score){score=value;best={root,scale,coverage};}}return best;
 }
-export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenre,mood:BeatMood,bpm:number,duration:number,seed:number,arranged=false):Pattern[]{
- if(!Number.isFinite(duration)||duration<.25||duration>MAX_PRODUCTION_SECONDS||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Ajustes de producción inválidos (voz de hasta 3 minutos).");
+export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenre,mood:BeatMood,bpm:number,duration:number,seed:number,arranged=false,composition:CompositionStyle="classic"):Pattern[]{
+ if(!COMPOSITION_STYLES.includes(composition)||!Number.isFinite(duration)||duration<.25||duration>MAX_PRODUCTION_SECONDS||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Ajustes de producción inválidos (voz de hasta 3 minutos).");
  const palette=beatPalette(genre,mood),barSeconds=240/bpm,count=Math.ceil(duration/barSeconds);
  const scale=scales[key.scale],chords=scale.map((_,i)=>[0,2,4].map(j=>{const d=i+j;return key.root+scale[d%7]+12*Math.floor(d/7);}));
  let previous=0,previousVoicing:number[]|undefined;
  return Array.from({length:count},(_,bar)=>{const h=weights(notes,bar*barSeconds,(bar+1)*barSeconds),total=h.reduce((a,b)=>a+b,0);
-  const chosen=total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):notes.length?previous:[0,5,3,4][bar%4];previous=chosen;
+  const preferred=COMPOSITION_PROGRESSIONS[composition][bar%4];
+  const chosen=total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0)+(composition!=="classic"&&j===preferred?.025*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):notes.length?previous:preferred;previous=chosen;
   const chord=chords[chosen].map(n=>48+n),p=suggestBeat(genre,key.root,seed+bar,bpm,mood);
   const voicing=voiceChord(chord,previousVoicing);previousVoicing=voicing;
-  const steps=accompanimentSteps(voicing,genre,mood,bar);
+  const steps=varyAccompaniment(accompanimentSteps(voicing,genre,mood,bar),voicing,composition,bar);
   p.bars=1;p.humanize=palette.humanize;p.drumKit=palette.drumKit;p.notes=p.notes.map(n=>n===null?null:36+pc(chord[0]));p.melody={...p.melody!,instrument:palette.instrument,layer:palette.layer,layerVolume:16,volume:45,steps,length:4};
+  if(composition==="melodic"){p.melody.length=2;p.humanize=Math.min(70,palette.humanize+8);}
+  if(composition==="rhythmic"){p.melody.length=1;p.drums.hat[7]=true;p.drums.hat[15]=true;p.humanize=Math.max(10,palette.humanize-8);}
   if(arranged&&!notes.length){const section=automaticSection(bar,count);if(section==="intro"||section==="outro"){p.drums.kick.fill(false);p.drums.snare.fill(false);p.drums.clap.fill(false);p.bass=false;p.melody.layer=undefined;p.melody.volume=section==="intro"?38:30;}else if(section==="verse"){p.drums.clap.fill(false);p.melody.layer=undefined;p.melody.volume=40;}else if(section==="bridge"){p.drums.kick.fill(false);p.drums.clap.fill(false);p.notes=p.notes.map((n,i)=>i%8===0?n:null);p.melody.steps=p.melody.steps.map((n,i)=>i%8===0?n:[]);p.melody.volume=36;p.melody.layerVolume=12;}else{p.melody.volume=52;p.melody.layerVolume=24;if(bar+1<count&&automaticSection(bar+1,count)!=="chorus")p.drums.hat[15]=true;}}
   return p;
  });
