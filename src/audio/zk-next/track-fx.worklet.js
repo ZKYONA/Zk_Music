@@ -1,0 +1,48 @@
+// Shared clip-bounded effects for live and offline audio. No external DSP dependencies.
+export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0};
+export function validFx(f){
+ return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1;
+}
+export function createFx(f,sr,count){
+ if(!validFx(f)||!Number.isFinite(sr)||sr<8000||sr>192000||![1,2].includes(count))throw new Error("Efectos inválidos.");
+ const delay=Math.max(1,Math.round(sr*f.delayMs/1000));
+ const lanes=Array.from({length:count},(_,c)=>{
+  const taps=[.19,.31,.43,.61,.79,.97].map((x,i)=>Math.max(1,Math.round(sr*f.roomMs/1000*x*(c===1&&i%2?1.045:1))));
+  return {echo:new Float32Array(delay),room:new Float32Array(Math.max(...taps)+1),taps,ep:0,rp:0,damp:0};
+ });
+ return {f:{...f},lanes};
+}
+export function processFx(input,output,state){
+ const {f,lanes}=state,n=output[0]?.length??0;
+ for(let c=0;c<output.length;c++){
+  const lane=lanes[c],src=input[c],dest=output[c];if(!lane){dest.fill(0);continue;}
+  const {echo,room,taps}=lane;let {ep,rp,damp}=lane;
+  for(let i=0;i<n;i++){
+   const raw=src?.[i]??0,x=Number.isFinite(raw)?raw:0;
+   // Parallel soft clipping; blend preserves the dry path at zero drive.
+   const y=f.saturation?x*(1-f.saturation)+Math.tanh(x*(1+4*f.saturation))*f.saturation:x;
+   let e=0,r=0;
+   if(f.echo){e=echo[ep];echo[ep]=Math.max(-8,Math.min(8,y+e*f.feedback));if(++ep===echo.length)ep=0;}
+   const dry=y*(1-f.echo*.5)+e*f.echo*.65;
+   if(f.reverb){for(const tap of taps)r+=room[(rp+room.length-tap)%room.length];r/=taps.length;damp+=.2*(r-damp);room[rp]=Math.max(-8,Math.min(8,dry+damp*.62));if(++rp===room.length)rp=0;}
+   dest[i]=dry*(1-f.reverb*.5)+r*f.reverb*.85;
+  }
+  Object.assign(lane,{ep,rp,damp});
+ }
+}
+export function applyTrackFx(channels,sr,fx){
+ if(!fx)return;
+ if(!validFx(fx))throw new Error("Efectos inválidos.");
+ if(!fx.reverb&&!fx.echo&&!fx.saturation)return;
+ processFx(channels,channels,createFx(fx,sr,channels.length));
+ // Effects are confined to the clip. A short fade avoids clicks at its boundary.
+ const n=channels[0].length,fade=Math.min(n,Math.max(1,Math.round(sr*.005)));
+ for(const c of channels)for(let i=0;i<fade;i++)c[n-fade+i]*=(fade-i-1)/Math.max(1,fade-1);
+}
+if(typeof AudioWorkletProcessor!=="undefined"){
+ class ZkTrackFx extends AudioWorkletProcessor{
+  constructor(options){super();this.state=createFx(options.processorOptions.fx,sampleRate,options.processorOptions.channels);}
+  process(inputs,outputs){processFx(inputs[0]??[],outputs[0]??[],this.state);return true;}
+ }
+ registerProcessor("zk-track-fx",ZkTrackFx);
+}

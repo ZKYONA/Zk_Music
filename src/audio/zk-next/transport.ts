@@ -1,3 +1,4 @@
+import fxUrl from "./track-fx.worklet.js?url&no-inline";
 import {samplePeakDb} from "./meters";
 import {automationAt,validateAutomation} from "./automation";
 import compressorUrl from "./track-compressor.worklet.js?url&no-inline";
@@ -13,6 +14,7 @@ export class MixTransport {
   private voices=new Map<string,Voice>();
   private buffers=new Map<Blob,AudioBuffer>();
   private compressorModule:Promise<void>|null=null;
+  private fxModule:Promise<void>|null=null;
   private meterBuffer=new Float32Array(1024);
   private generation=0;
   private anchor=0;
@@ -57,6 +59,10 @@ export class MixTransport {
       this.compressorModule??=ctx.audioWorklet.addModule(compressorUrl).catch(e=>{this.compressorModule=null;throw e;});
       await this.compressorModule;if(token!==this.generation)return false;
     }
+    if(tracks.some(t=>t.fx&&(t.fx.reverb||t.fx.echo||t.fx.saturation))){
+      this.fxModule??=ctx.audioWorklet.addModule(fxUrl).catch(e=>{this.fxModule=null;throw e;});
+      await this.fxModule;if(token!==this.generation)return false;
+    }
     const wanted=new Set(tracks.map(t=>t.blob));
     for(const b of this.buffers.keys())if(!wanted.has(b))this.buffers.delete(b);
     let bytes=0;
@@ -85,8 +91,14 @@ export class MixTransport {
         let tail:AudioNode=fade;
         for(const {a,b} of eqCoefficients(t.eq,ctx.sampleRate)){const filter=ctx.createIIRFilter(b,a);tail.connect(filter);tail=filter;nodes.push(filter);}
         if(t.compressor){const count=Math.min(2,buffer.numberOfChannels);const dynamics=new AudioWorkletNode(ctx,"zk-track-compressor",{numberOfInputs:1,numberOfOutputs:1,channelCount:count,channelCountMode:"explicit",channelInterpretation:"discrete",outputChannelCount:[count],processorOptions:t.compressor});tail.connect(dynamics);tail=dynamics;nodes.push(dynamics);}
-        const automation=ctx.createGain();tail.connect(automation).connect(gain);nodes.push(automation);
         const startAt=this.anchor+Math.max(0,t.offset-this.position);
+        if(t.fx&&(t.fx.reverb||t.fx.echo||t.fx.saturation)){
+          const count=Math.min(2,buffer.numberOfChannels),effect=new AudioWorkletNode(ctx,"zk-track-fx",{numberOfInputs:1,numberOfOutputs:1,channelCount:count,channelCountMode:"explicit",channelInterpretation:"discrete",outputChannelCount:[count],processorOptions:{fx:t.fx,channels:count}});
+          const gate=ctx.createGain(),end=startAt+range.length-offset,fade=Math.min(.005,range.length-offset);
+          gate.gain.setValueAtTime(1,startAt);gate.gain.setValueAtTime(1,end-fade);gate.gain.linearRampToValueAtTime(0,end);
+          tail.connect(effect).connect(gate);tail=gate;nodes.push(effect,gate);
+        }
+        const automation=ctx.createGain();tail.connect(automation).connect(gain);nodes.push(automation);
         if(t.automation){if(!validateAutomation(t.automation))throw new Error("Automatización inválida.");automation.gain.setValueAtTime(automationAt(t.automation,offset/range.length),startAt);for(const p of t.automation){const time=p.position*range.length;if(time>offset)automation.gain.linearRampToValueAtTime(p.gain,startAt+time-offset);}}
         const envelope=fadeEnvelope(range.length,t.fadeIn,t.fadeOut);
         fade.gain.setValueAtTime(envelopeAt(envelope,offset),startAt);
@@ -115,5 +127,5 @@ export class MixTransport {
   pause(){this.position=this.time;this.running=false;this.generation++;this.clear();}
   stop(){this.pause();this.position=0;}
   seek(seconds:number){this.pause();this.position=Math.max(0,seconds);}
-  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;this.compressorModule=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
+  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;this.compressorModule=null;this.fxModule=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
 }

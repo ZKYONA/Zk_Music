@@ -1,3 +1,4 @@
+import {DEFAULT_FX,type TrackFx} from "./audio/zk-next/track-fx.worklet.js";
 import {MixerDesk} from "./MixerDesk";
 import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
 import {TrackAutomation} from "./TrackAutomation";
@@ -307,6 +308,15 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
           ["threshold","Umbral",-60,0,1,"dBFS"],["ratio","Ratio",1,20,.5,":1"],["attack","Ataque",1,100,1,"ms"],["release","Liberación",20,500,5,"ms"],["makeup","Ganancia de salida",0,12,.5,"dB"]
         ] as [keyof TrackCompressor,string,number,number,number,string][]).map(([key,label,min,max,step,unit])=><label className="control" key={key}><span><strong>{label}</strong><output>{t.compressor![key]} {unit}</output></span><input aria-label={`${label} compresor pista ${i+1}`} type="number" min={min} max={max} step={step} disabled={busy||playing} value={t.compressor![key]} onChange={e=>update(t.id,{compressor:{...t.compressor!,[key]:Math.max(min,Math.min(max,+e.target.value||0))}})}/></label>)}</div>}
         <small>Compresor de pico sin anticipación, después del EQ y antes del fader. No es un limitador. Ajustes guardados en el proyecto; detén el transporte para modificarlos.</small>
+      </details>
+      <details className="track-eq"><summary>Efectos de ambiente y color · pista {i+1}</summary>
+        <label className="toggle-row"><input type="checkbox" aria-label={`Activar efectos pista ${i+1}`} disabled={busy||playing} checked={!!t.fx} onChange={e=>update(t.id,{fx:e.target.checked?{...DEFAULT_FX}:undefined})}/><span>Reverb, delay y saturación</span></label>
+        {t.fx&&<><div className="editor-actions">
+          {([{name:"Voz íntima",fx:{reverb:.12,roomMs:120,echo:.06,delayMs:150,feedback:.2,saturation:.04}},{name:"Ambiente amplio",fx:{reverb:.45,roomMs:440,echo:.12,delayMs:320,feedback:.35,saturation:0}},{name:"Eco urbano",fx:{reverb:.16,roomMs:200,echo:.35,delayMs:375,feedback:.45,saturation:.08}}]).map(p=><button key={p.name} className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{fx:p.fx})}>{p.name}</button>)}</div>
+          <div className="controls-grid">{([
+            ["reverb","Reverb",0,1,.01,""],["roomMs","Tamaño de ambiente",50,500,10,"ms"],["echo","Mezcla delay",0,1,.01,""],["delayMs","Tiempo delay",40,800,5,"ms"],["feedback","Feedback",0,.75,.01,""],["saturation","Saturación",0,1,.01,""]
+          ] as [keyof TrackFx,string,number,number,number,string][]).map(([key,label,min,max,step,unit])=><label key={key} className="control"><span><strong>{label}</strong><output>{unit?t.fx![key]+" "+unit:Math.round(t.fx![key]*100)+"%"}</output></span><input type="range" aria-label={`${label} pista ${i+1}`} min={min} max={max} step={step} disabled={busy||playing} value={t.fx![key]} onChange={e=>update(t.id,{fx:{...t.fx!,[key]:+e.target.value}})}/></label>)}</div></>}
+        <small>Procesamiento local posterior a EQ y compresión, anterior a automatización y fader. El ambiente termina con el clip; al buscar una posición se reinicia su estado. No se incluye en stems pre-fader.</small>
       </details>
       <TrackAutomation index={i+1} points={t.automation} disabled={busy||playing} onChange={automation=>update(t.id,{automation})}/>
     </article>)}
