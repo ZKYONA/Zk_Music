@@ -17,7 +17,7 @@ export async function produceMusic(options:VoiceProductionOptions,seed:number):P
  const {mode,bpm,genre,mood,strength,key,seconds}=options;
  if(options.voices.length>3||options.voices.reduce((n,v)=>n+v.file.size,options.backing?.size??0)>64*1024*1024)throw Error("Hasta tres voces y 64 MiB en total.");
  if(mode==="existing"&&(!options.backing||!key))throw Error("Selecciona una base y su tonalidad.");
- const voices=[];for(const v of options.voices)voices.push({take:await decodeSource(v.file,1),offset:v.offset});
+ const voices:{take:Awaited<ReturnType<typeof decodeSource>>;offset:number}[]=[];for(const v of options.voices)voices.push({take:await decodeSource(v.file,1),offset:v.offset});
  const backing=options.backing?await decodeSource(options.backing,2):undefined;
  productionDuration(voices.map(v=>({duration:v.take.channels[0].length/48000,offset:v.offset})),mode==="instrumental"?seconds:backing?backing.channels[0].length/48000:undefined);
  const palette=beatPalette(genre,mood),banks=backing?{}:await loadInstruments([palette.instrument,palette.layer]),drums=backing?{}:await loadDrums(palette.drumKit);
