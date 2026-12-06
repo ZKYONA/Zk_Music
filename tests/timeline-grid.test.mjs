@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {gridSeconds,snapOffset,musicalPosition,timelineTicks} from "../src/audio/zk-next/timelineGrid.ts";
+test("tempo subdivisions are exact and bounded",()=>{assert.equal(gridSeconds("bar",120),2);assert.equal(gridSeconds("quarter",120),.125);assert.equal(snapOffset(1.87,"beat",120,10),2);assert.equal(snapOffset(-1,"beat",120,10),0);assert.equal(snapOffset(12,"bar",120,9.5),9.5);assert.throws(()=>gridSeconds("bar",0));});
+test("musical ruler starts at bar one and positions remain correct",()=>{assert.equal(musicalPosition(0,120),"1.1.1");assert.equal(musicalPosition(2.125,120),"2.1.2");assert.equal(musicalPosition(.5,120),"1.2.1");const ticks=timelineTicks(32,120);assert.equal(ticks[0].label,"1");assert.ok(ticks.length<=8);assert.ok(ticks.every(t=>t.seconds<=32));});

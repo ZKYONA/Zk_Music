@@ -1,9 +1,10 @@
+import {musicalPosition} from "./audio/zk-next/timelineGrid";
 import {useEffect,useRef,useState} from "react";
 import type {StudioTrack} from "./audio/zk-next/mixClient";
 import {MixTransport} from "./audio/zk-next/transport";
-interface Props{tracks:StudioTrack[];duration:number;disabled:boolean;onTime:(seconds:number)=>void;onPlaying:(playing:boolean)=>void;onMeters:(meters:Record<string,number>)=>void}
+interface Props{tempo:number;tracks:StudioTrack[];duration:number;disabled:boolean;onTime:(seconds:number)=>void;onPlaying:(playing:boolean)=>void;onMeters:(meters:Record<string,number>)=>void}
 function timeLabel(s:number){const m=Math.floor(s/60);return `${m}:${(s-m*60).toFixed(2).padStart(5,"0")}`;}
-export function StudioTransport({tracks,duration,disabled,onTime,onPlaying,onMeters}:Props){
+export function StudioTransport({tempo,tracks,duration,disabled,onTime,onPlaying,onMeters}:Props){
   const player=useRef<MixTransport|null>(null);
   if(!player.current)player.current=new MixTransport();
   const [position,setPosition]=useState(0),[playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState("");
@@ -34,7 +35,7 @@ export function StudioTransport({tracks,duration,disabled,onTime,onPlaying,onMet
     <div className="studio-transport-row">
       <button className="primary-button" disabled={disabled||loading||!tracks.length} onClick={()=>playing?pause():void start()}>{loading?"Preparando audio…":playing?"Pausar pistas":"Reproducir pistas"}</button>
       <button className="ghost-button" disabled={!tracks.length} onClick={stop}>Detener pistas</button>
-      <output className="transport-clock" aria-label="Posición del transporte">{timeLabel(position)} / {timeLabel(duration)}</output>
+      <output className="transport-clock" aria-label="Posición del transporte">{timeLabel(position)} / {timeLabel(duration)} · {musicalPosition(position,tempo)}</output>
     </div>
     <input aria-label="Posición de reproducción" type="range" min={0} max={Math.max(.01,duration)} step={.01} value={Math.min(position,duration)} disabled={disabled||loading||!tracks.length} onChange={e=>seek(+e.target.value)}/>
     <small>Escucha en tiempo real antes del master; la exportación usa el render offline.</small>

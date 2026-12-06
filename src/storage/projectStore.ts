@@ -1,6 +1,6 @@
 import type {MasterTarget} from "../audio/zk-next/mastering";
 import type {StudioTrack} from "../audio/zk-next/mixClient";
-export interface MixProject {version:1;id?:string;name:string;updatedAt:number;tracks:StudioTrack[];master?:MasterTarget}
+export interface MixProject {version:1;id?:string;name:string;updatedAt:number;tracks:StudioTrack[];master?:MasterTarget;tempo?:number}
 export interface ProjectSummary {id:string;name:string;updatedAt:number;trackCount:number}
 const DATABASE="zk-music-projects", STORE="drafts", KEY="current", RECOVERY_KEY="__zk_recovery__";
 function open():Promise<IDBDatabase>{
@@ -19,6 +19,7 @@ export function validateProject(value:unknown):MixProject{
   if(p.version!==1||typeof p.name!=="string"||p.name.length>120||!Number.isFinite(p.updatedAt)||!Array.isArray(p.tracks)||p.tracks.length>8)throw new Error("Proyecto incompatible.");
   if(p.id!==undefined&&(typeof p.id!=="string"||!p.id||p.id.length>128||p.id===RECOVERY_KEY))throw new Error("Identificador inválido.");
   if(p.master!==undefined&&!["off","balanced","dynamic","loud"].includes(p.master))throw new Error("Preset master inválido.");
+  if(p.tempo!==undefined&&(!Number.isInteger(p.tempo)||p.tempo<60||p.tempo>200))throw new Error("Tempo inválido.");
   let bytes=0;const ids=new Set<string>();
   for(const t of p.tracks){
     if(!t||typeof t.id!=="string"||ids.has(t.id)||typeof t.name!=="string"||!(t.blob instanceof Blob)||!Number.isFinite(t.duration)||t.duration<=0||t.duration>300||!Number.isFinite(t.offset)||t.offset<0||!Number.isFinite(t.gainDb)||t.gainDb< -36||t.gainDb>12||!Number.isFinite(t.pan)||Math.abs(t.pan)>1||typeof t.mute!=="boolean"||typeof t.solo!=="boolean")throw new Error("Pista de proyecto inválida.");

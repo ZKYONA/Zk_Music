@@ -9,10 +9,10 @@ import {BEAT_GENRES,BEAT_GENRE_NAMES,BEAT_TEMPOS,BEAT_MOODS,BEAT_MOOD_NAMES,sugg
 import {exportMidi} from "./audio/zk-next/midi";
 import {useEffect,useRef,useState} from "react";
 import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,encodePattern,decodePattern,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
-interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[]})=>void;onClose:()=>void}
+interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[]})=>void;onClose:()=>void;onBusyChange:(busy:boolean)=>void}
 const names:Record<Drum,string>={kick:"Kick",snare:"Snare",hat:"Hi-hat",clap:"Clap"};
 const noteName=(midi:number)=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+(Math.floor(midi/12)-1);
-export function BeatSequencer({disabled,onAdd,onClose}:Props){
+export function BeatSequencer({disabled,onAdd,onClose,onBusyChange}:Props){
  const [pattern,setPattern]=useState<Pattern>(DEFAULT_PATTERN),[busy,setBusy]=useState(false),[error,setError]=useState(""),[url,setUrl]=useState("");
  const [octave,setOctave]=useState(4);
  const [genre,setGenre]=useState<BeatGenre>("trap"),[root,setRoot]=useState(0),[seed,setSeed]=useState(1);
@@ -31,6 +31,9 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  const melody=pattern.melody??DEFAULT_MELODY;
  const [rendered,setRendered]=useState<{blob:Blob;duration:number;peaks:number[]}|null>(null);
  const worker=useRef<Worker|null>(null);
+ const operation=useRef(false);
+ function startOperation(){if(operation.current)return false;operation.current=true;setBusy(true);onBusyChange(true);return true;}
+ function endOperation(){operation.current=false;onBusyChange(false);if(alive.current)setBusy(false);}
  const alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;worker.current?.terminate();};},[]);
  useEffect(()=>{if(!rendered){setUrl("");return;}const u=URL.createObjectURL(rendered.blob);setUrl(u);return()=>URL.revokeObjectURL(u);},[rendered]);
@@ -60,13 +63,13 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   }catch(e){setError(e instanceof Error?e.message:"No se pudo exportar MIDI.");}
  }
  async function importPattern(file:File|undefined){
-  if(!file||worker.current)return;setBusy(true);setError("");setPatternMessage("");
+  if(!file||!startOperation())return;setError("");setPatternMessage("");
   try{if(file.size>65536)throw new Error("Archivo de patrón demasiado grande.");const next=decodePattern(await file.text());if(!alive.current)return;setPattern(next);setRendered(null);setPatternMessage("Patrón editable restaurado.");}
   catch(e){if(alive.current)setError(e instanceof Error?e.message:"No se pudo importar el patrón.");}
-  finally{if(alive.current)setBusy(false);}
+  finally{endOperation();}
  }
  async function generate(add:boolean){
-  if(worker.current)return;setError("");setBusy(true);
+  if(!startOperation())return;setError("");
   try{
    let result=rendered;
    if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer],pattern.melody.sampleId):{};const drums=await loadDrums(pattern.drumKit??"synth");if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
@@ -80,7 +83,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
    if(!alive.current)return;
    setRendered(result);
    if(add)onAdd({name:`${pattern.arrangement?"Canción":"Beat"} ${pattern.bpm} BPM`,...result});
-  }catch(e){if(alive.current)setError(e instanceof Error?e.message:"No se pudo generar.");}finally{if(alive.current)setBusy(false);}
+  }catch(e){if(alive.current)setError(e instanceof Error?e.message:"No se pudo generar.");}finally{endOperation();}
  }
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
   <div className="panel-heading"><div><p className="eyebrow">PRODUCCIÓN · SÍNTESIS LOCAL</p><h2>Beat Lab</h2></div><button className="ghost-button" disabled={busy} onClick={onClose}>Cerrar Beat Lab</button></div>

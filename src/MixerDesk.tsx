@@ -1,15 +1,16 @@
+import {timelineTicks,type GridMode} from "./audio/zk-next/timelineGrid";
 import type {StudioTrack} from "./audio/zk-next/mixClient";
 import {clipLength} from "./audio/zk-next/clips";
 import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
-interface Props{tracks:StudioTrack[];meters:Record<string,number>;playhead:number;span:number;disabled:boolean;onChange:(id:string,patch:Partial<StudioTrack>)=>void;onInspect:(id:string)=>void}
+interface Props{tempo:number;grid:GridMode;tracks:StudioTrack[];meters:Record<string,number>;playhead:number;span:number;disabled:boolean;onChange:(id:string,patch:Partial<StudioTrack>)=>void;onInspect:(id:string)=>void}
 const tone=(i:number)=>"track-tone-"+i%5;
-export function MixerDesk({tracks,meters,playhead,span,disabled,onChange,onInspect}:Props){
+export function MixerDesk({tempo,grid,tracks,meters,playhead,span,disabled,onChange,onInspect}:Props){
  const hasSolo=tracks.some(t=>t.solo&&!t.mute);
  return <section className="mixer-desk" aria-label="Mesa de mezcla rápida">
   <header className="desk-heading"><div><p className="eyebrow">SAKURA / MESA DE MEZCLA</p><h3>Arreglo y canales</h3></div><span className="chip">{tracks.length}/8 pistas · 48 kHz</span></header>
   {!tracks.length?<p className="desk-empty">Importa audio, añade una toma o crea un beat para comenzar. Aquí aparecerán los clips y los canales reales de tu proyecto.</p>:<>
    <div className="desk-arrangement" aria-label="Vista general de la línea de tiempo">
-    <div className="desk-ruler"><span>PISTA</span><div>{Array.from({length:5},(_,i)=><small key={i}>{(span*i/4).toFixed(1)}s</small>)}</div></div>
+    <div className="desk-ruler"><span>PISTA</span><div>{grid==="seconds"||grid==="free"?Array.from({length:5},(_,i)=><small key={i}>{(span*i/4).toFixed(1)}s</small>):timelineTicks(span,tempo).map(t=><small key={t.seconds}>C{t.label}</small>)}</div></div>
     {tracks.map((t,i)=><div className={`desk-lane ${tone(i)}`} key={t.id}>
      <button className="desk-lane-name" title={t.name} onClick={()=>onInspect(t.id)}><span>{i+1}</span><strong>{t.name}</strong></button>
      <div className="desk-lane-timeline"><button className="desk-clip" title={`${t.name} · ${clipLength(t).toFixed(2)} s`} aria-label={`Inspeccionar clip ${i+1}`} onClick={()=>onInspect(t.id)} style={{left:`${t.offset/span*100}%`,width:`${clipLength(t)/span*100}%`,opacity:t.mute||(hasSolo&&!t.solo)?.35:1}}>
