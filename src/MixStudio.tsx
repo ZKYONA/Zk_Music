@@ -24,8 +24,8 @@ import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
-interface Props {navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
-export function MixStudio({takes,onSave,onClose,navigation}:Props){
+interface Props {guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
+export function MixStudio({takes,onSave,onClose,navigation,guided=false}:Props){
   const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
   const tracks=history.present;
   function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
@@ -236,7 +236,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     }catch(e){setProjectMessage("");setError(e instanceof Error?e.message:"No se pudo exportar el paquete.");}
     finally{lock.current=false;setBusy(false);}
   }
-  async function applySmartMix(){
+  async function applySmartMix(quick=false){
     if(lock.current||playing||!tracks.length)return;
     lock.current=true;setBusy(true);setError("");setMixReport("");
     try{
@@ -249,18 +249,18 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
         if(audio.duration>300.00003)throw new Error("El análisis admite clips de hasta cinco minutos.");
         const range=clipRange(t,audio.duration,audio.sampleRate);
         const levels=measureClip(Array.from({length:Math.min(2,audio.numberOfChannels)},(_,i)=>audio.getChannelData(i)),audio.sampleRate,range.first,range.last);
-        const settings=smartSettings(levels,mixRoles[t.id]??inferMixRole(t.name),mixStyle,active.length);
+        const settings=smartSettings(levels,mixRoles[t.id]??inferMixRole(t.name),quick?"balanced":mixStyle,active.length);
         if(!settings){silent++;continue;}
-        patches.set(t.id,applyFx?settings:{gainDb:settings.gainDb});
+        patches.set(t.id,!quick&&applyFx?settings:{gainDb:settings.gainDb});
       }
       if(patches.size){setTracks(old=>old.map(t=>patches.has(t.id)?{...t,...patches.get(t.id)}:t));setDirty(true);setProjectDirty(true);}
-      setMixReport(`${patches.size} pistas ajustadas · ${silent} silenciosas omitidas. ${applyFx?"Volumen, EQ y compresión":"Solo volumen"}. Revisa la mezcla; puedes deshacer en un paso.`);
+      setMixReport(`${patches.size} pistas ajustadas · ${silent} silenciosas omitidas. ${!quick&&applyFx?"Volumen, EQ y compresión":"Solo volumen"}. Revisa la mezcla; puedes deshacer en un paso.`);
     }catch(e){setError(e instanceof Error?e.message:"No se pudo analizar la mezcla.");}
     finally{lock.current=false;setBusy(false);}
   }
-  async function render(save:boolean,download=false){
+  async function render(save:boolean,download=false,override?:MasterTarget){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");
-    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master,groups);setPreview(result);setDirty(false);if(save)await onSave(result);
+    try{const target=override??master;const result=!dirty&&preview&&target===master?preview:await renderStudioMix(tracks,target,groups);if(override!==undefined&&override!==master){setMaster(override);setProjectDirty(true);}setPreview(result);setDirty(false);if(save)await onSave(result);
       if(download){const u=URL.createObjectURL(result.blob),a=document.createElement("a");a.href=u;a.download=(projectName.trim().replace(/[\\/:*?"<>|]/g,"_")||"mezcla")+".wav";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
@@ -268,6 +268,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
   const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
     <div className="panel-heading"><div><p className="eyebrow">05 · ESTUDIO MULTIPISTA</p><h2>Mezclador multipista</h2></div><button className="ghost-button" disabled={busy} onClick={()=>void closeMixer()}>Cerrar mezclador</button></div>
+    {guided&&<section className="studio-guide" aria-label="Producción guiada"><p className="eyebrow">ZK / QUICK PRODUCTION</p><h3>Prepara tu mezcla</h3><p className="quality-note">{tracks.length?`${tracks.length} pistas listas. Usa una sola versión de cada toma para evitar duplicar la voz.`:"Añade tomas guardadas o importa audio desde los controles de abajo."} El balance automático solo modifica volumen; conserva tus efectos.</p><div className="editor-actions"><button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>{setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}}>Crear base musical</button><button className="primary-button" disabled={busy||playing||!tracks.length} onClick={()=>void applySmartMix(true)}>Balance rápido de pistas</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void render(false,false,"balanced")}>Preescuchar master equilibrado</button><button className="ghost-button" disabled={busy||playing||!tracks.length||dirty||!preview} onClick={()=>void render(false,true)}>Descargar mezcla revisada</button></div>{mixReport&&<p>{mixReport}</p>}<small>Preescucha y revisa el resultado antes de descargar. Los parámetros avanzados siguen disponibles.</small></section>}
     <p className="quality-note">Hasta {MAX_TRACKS} pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de ecualización, compresión, volumen, panorámica y master.</p>
     <div className="studio-capacity" aria-label="Capacidad del proyecto"><div><strong>{tracks.length}/{MAX_TRACKS} pistas</strong><progress aria-label="Pistas utilizadas" max={MAX_TRACKS} value={tracks.length}/></div><div><strong>{(tracks.reduce((n,t)=>n+t.blob.size,0)/1048576).toFixed(1)} / 128 MiB de archivos</strong><progress aria-label="Memoria de archivos" max={MAX_PROJECT_BYTES} value={tracks.reduce((n,t)=>n+t.blob.size,0)}/></div><small>El audio decodificado tiene un presupuesto separado; los proyectos largos con muchas pistas pueden requerir reducir clips o exportar por partes.</small></div>
     <div ref={projectRegion} className="studio-anchor"><div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true,true)}>Guardar copia del proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>

@@ -446,7 +446,7 @@ test("vocal note editor analyzes a recording without replacing the original",asy
  const editor=page.getByRole("region",{name:"Editor de afinación vocal",exact:true});
  await editor.getByRole("combobox",{name:"Tonalidad vocal",exact:true}).selectOption("9");await editor.getByRole("combobox",{name:"Escala vocal",exact:true}).selectOption("minor");await editor.getByRole("slider",{name:"Fuerza de afinación",exact:true}).fill("75");await expect(editor.getByRole("slider",{name:"Fuerza de afinación",exact:true})).toHaveValue("75");
  await editor.getByRole("button",{name:"Analizar notas vocales",exact:true}).click();
- await expect(editor.getByRole("status")).toHaveText(/regiones detectadas|No se detectaron notas vocales suficientemente claras/,{timeout:30000});
+ await expect(editor.locator("p[role=status]")).toHaveText(/regiones detectadas|No se detectaron notas vocales suficientemente claras/,{timeout:30000});
  if(await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).count()){await editor.getByRole("button",{name:"Afinar según escala",exact:true}).click();await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).fill("50");}
  await page.getByRole("button",{name:"Guardar copia WAV",exact:true}).click();await expect(page.getByText("Copia editada guardada localmente.")).toBeVisible();await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(2);
 });

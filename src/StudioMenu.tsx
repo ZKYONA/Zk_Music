@@ -1,3 +1,4 @@
+import {MAX_TRACKS} from "./audio/zk-next/studioLimits";
 import type {ReactNode} from "react";
 export type StudioPage="record"|"takes"|"mix"|"beat"|"projects"|"voice"|"performance"|"ai";
 const paths:Record<StudioPage,ReactNode>={
@@ -11,7 +12,7 @@ const paths:Record<StudioPage,ReactNode>={
  performance:<><path d="M4 18a9 9 0 1 1 16 0M12 13l5-5"/><circle cx="12" cy="13" r="1.5"/></>
 };
 const menu:{title:string;items:{id:StudioPage;label:string;meta:string}[]}[]=[
- {title:"CREACIÓN",items:[{id:"record",label:"Grabación",meta:"PCM"},{id:"takes",label:"Biblioteca",meta:"Tomas"},{id:"mix",label:"Mezclador",meta:"8 pistas"},{id:"beat",label:"Beat Lab",meta:"MIDI"},{id:"ai",label:"ZK AI",meta:"Letras"}]},
+ {title:"CREACIÓN",items:[{id:"record",label:"Grabación",meta:"PCM"},{id:"takes",label:"Biblioteca",meta:"Tomas"},{id:"mix",label:"Mezclador",meta:`${MAX_TRACKS} pistas`},{id:"beat",label:"Beat Lab",meta:"MIDI"},{id:"ai",label:"ZK AI",meta:"Letras"}]},
  {title:"ESTUDIO",items:[{id:"projects",label:"Proyectos",meta:"Local"},{id:"voice",label:"Procesamiento vocal",meta:"FX"},{id:"performance",label:"Rendimiento",meta:"Motor"}]}
 ];
 export function StudioMenu({active,locked,onNavigate,takes}:{active:StudioPage;locked:boolean;onNavigate:(p:StudioPage)=>void;takes:number}){

@@ -1,3 +1,5 @@
+import {StudioGuide,loadStudioMode,saveStudioMode,type StudioMode} from "./StudioGuide";
+import {MAX_TRACKS} from "./audio/zk-next/studioLimits";
 import {putStoredTakes} from "./storage/takeStore";
 import {Songwriter} from "./Songwriter";
 import {StudioMenu,type StudioPage} from "./StudioMenu";
@@ -129,6 +131,9 @@ export default function App() {
   const [editingId,setEditingId] = useState<string|null>(null);
   const [mixOpen,setMixOpen]=useState(false);
   const [activePage,setActivePage]=useState<StudioPage>("record");
+  const [studioMode,setStudioMode]=useState<StudioMode>(loadStudioMode);
+  function changeStudioMode(mode:StudioMode){setStudioMode(mode);saveStudioMode(mode);}
+  function prepareDual(){if(recording||busy||mixOpen||editingTake||calibrating)return;setCaptureMode("dual");setStatus("Dual PRO preparado. Pulsa Grabar cuando estés listo.");navigate("record");}
   const [mixNavigation,setMixNavigation]=useState<{page:"mix"|"beat"|"projects";request:number}>({page:"mix",request:0});
   const navigationSequence=useRef(0);
   const mixRegion=useRef<HTMLDivElement|null>(null);
@@ -613,7 +618,8 @@ export default function App() {
           </div>
         </header>
 
-        <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:"8 pistas · EQ y dinámica",symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
+        <StudioGuide mode={studioMode} onMode={changeStudioMode} onNavigate={navigate} onDual={prepareDual} locked={recording||busy||calibrating||!!editingTake} mixOpen={mixOpen} micReady={micReady} beatName={beatName} takes={takes.length}/>
+        <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:`${MAX_TRACKS} pistas · EQ y dinámica`,symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
         <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>
           <article className="panel recorder-panel">
             <div className="panel-heading">
@@ -783,7 +789,7 @@ export default function App() {
         </section>
         {editingTake && <div className="panel editor-workspace"><TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> </div>}
 
-        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio takes={takes} navigation={mixNavigation} onSave={saveMix} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} onSave={saveMix} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
 
         <section className="panel enhancement-panel studio-anchor" id="studio-voice">
           <div className="panel-heading">
