@@ -27,8 +27,8 @@ import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
-interface Props {guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onUseBacking?:(blob:Blob,name:string,tempo:number)=>Promise<void>;onClose:()=>void}
-export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=false}:Props){
+interface Props {pendingProduction?:{id:string;options:VoiceProductionOptions}|null;onProductionConsumed?:()=>void;guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onUseBacking?:(blob:Blob,name:string,tempo:number)=>Promise<void>;onClose:()=>void}
+export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=false,pendingProduction,onProductionConsumed}:Props){
   const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
   const tracks=history.present;
   function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
@@ -288,6 +288,14 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       setAutoReport("Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.voices.length+" voces · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · "+r.rhythm.bpm+" BPM"+(r.rhythm.automatic?" estimados · entrada "+r.rhythm.phase.toFixed(3)+" s · ajuste de rejilla "+Math.round(r.rhythm.confidence*100)+"%":" elegidos (sin ajuste automático de entrada)")+(r.phraseReport.moved?" · "+r.phraseReport.moved+" frases ajustadas (máx. "+r.phraseReport.maxShiftMs.toFixed(0)+" ms)":"")+(r.deessDb>.1?" · de-esser "+r.deessDb.toFixed(1)+" dB":"")+(r.duckDb>.1?" · espacio vocal "+r.duckDb.toFixed(1)+" dB":"")+(r.double?" · doble estéreo":"")+(r.harmony?" · armonía "+r.harmonyNotes+" notas":options.harmony&&options.harmony!=="off"?" · sin notas claras para armonía":"")+(result.master?.outputLufs!=null?" · master "+result.master.outputLufs.toFixed(1)+" LUFS estimados":"")+". Revisa la preescucha.");
     }catch(e){setAutoReport("");setError(e instanceof Error?e.message:"No se pudo producir la canción.");}finally{lock.current=false;setBusy(false);}
   }
+  const consumedProduction=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!pendingProduction||consumedProduction.current===pendingProduction.id||!recoveryLoaded||busy||playing||tracks.length)return;
+    consumedProduction.current=pendingProduction.id;
+    onProductionConsumed?.();
+    void autoProduce(pendingProduction.options);
+    // A request is consumed exactly once, after storage initialization.
+  },[pendingProduction,recoveryLoaded,busy,playing,tracks.length]);
   async function sendToRecorder(){
     if(!onUseBacking||lock.current||busy||playing||!tracks.length)return;
     lock.current=true;setBusy(true);setError("");setProjectMessage("");

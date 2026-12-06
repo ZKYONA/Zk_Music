@@ -1,3 +1,6 @@
+import {BEAT_GENRES,BEAT_GENRE_NAMES,BEAT_MOODS,BEAT_MOOD_NAMES,BEAT_TEMPOS,type BeatGenre,type BeatMood} from "./audio/zk-next/beatAssistant";
+import type {VocalDelivery} from "./audio/zk-next/vocalTiming";
+import type {VoiceProductionOptions} from "./audio/zk-next/voiceProducerClient";
 import {StudioGuide,loadStudioMode,saveStudioMode,type StudioMode} from "./StudioGuide";
 import {MAX_TRACKS} from "./audio/zk-next/studioLimits";
 import {putStoredTakes} from "./storage/takeStore";
@@ -130,6 +133,9 @@ export default function App() {
   const [takes, setTakes] = useState<RecordedTake[]>([]);
   const [editingId,setEditingId] = useState<string|null>(null);
   const [mixOpen,setMixOpen]=useState(false);
+  const [quickGenre,setQuickGenre]=useState<BeatGenre>("reggaeton"),[quickMood,setQuickMood]=useState<BeatMood>("dark"),[quickDelivery,setQuickDelivery]=useState<VocalDelivery>("rap");
+  const [quickRecording,setQuickRecording]=useState(false);
+  const [pendingProduction,setPendingProduction]=useState<{id:string;options:VoiceProductionOptions}|null>(null);
   const [activePage,setActivePage]=useState<StudioPage>("record");
   const [studioMode,setStudioMode]=useState<StudioMode>(loadStudioMode);
   function changeStudioMode(mode:StudioMode){setStudioMode(mode);saveStudioMode(mode);}
@@ -414,24 +420,28 @@ export default function App() {
     setStatus("Beat detenido.");
   }
 
-  async function startRecording() {
-    if (recordingLock.current || calibrating) return;
+  async function startRecording(automatic=false) {
+    if (recordingLock.current || calibrating || busy || mixOpen || editingTake) return;
+    const mode:CaptureMode=automatic?"dry":captureMode;
+    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery};
+    setQuickRecording(automatic);
     recordingLock.current = true;
     setBusy(true);
     setError("");
     try {
-      const session = await engineRef.current!.startTake(true, captureMode);
+      if(automatic){engineRef.current!.stopBeat();engineRef.current!.setMonitor(false);setMonitor(false);}
+      const session = await engineRef.current!.startTake(!automatic, mode);
       setMicReady(true);
       setRecording(true);
       setBusy(false);
-      setStatus(captureMode === "mix" ? "Grabando mezcla en WAV…" : captureMode === "dry" ? "Grabando entrada directa en WAV…" : captureMode==="dual"?"Grabando voz directa y procesada…": "Grabando voz procesada en WAV…");
+      setStatus(automatic?"Grabando voz para producir · pulsa Detener y crear canción.":mode === "mix" ? "Grabando mezcla en WAV…" : mode === "dry" ? "Grabando entrada directa en WAV…" : mode==="dual"?"Grabando voz directa y procesada…": "Grabando voz procesada en WAV…");
       const {blob, analysis, interrupted, dryBackup} = await session.result;
       setRecording(false);
       setBusy(true);
       const url = URL.createObjectURL(blob);
       takeUrlsRef.current.add(url);
       const take: RecordedTake = {
-        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : captureMode==="dual"&&dryBackup?"Voz procesada · Dual":"Directa"}${interrupted?" · Parcial":""}`, url,
+        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${mode === "mix" ? "Mezcla" : mode === "vocal" ? "Voz" : mode==="dual"&&dryBackup?"Voz procesada · Dual":"Directa"}${interrupted?" · Parcial":""}`, url,
         type: blob.type, createdAt: Date.now(), duration: analysis.duration,
         peaks: analysis.peaks, blob,
       };
@@ -444,6 +454,15 @@ export default function App() {
       } catch {
         setStatus("Toma disponible en esta sesión; descarga el archivo antes de cerrar.");
       }
+      if(automatic){
+        if(interrupted){setStatus("Se conservó la toma parcial. Puedes producirla manualmente desde el mezclador.");}
+        else if(take.duration<.5){setStatus("Toma guardada, pero demasiado corta para producción automática. Graba al menos medio segundo.");}
+        else{
+          engineRef.current!.stopBeat();engineRef.current!.setMonitor(false);setMonitor(false);
+          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:"balanced",doubleVoice:false};
+          setPendingProduction({id:crypto.randomUUID(),options});setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);setStatus("Voz capturada. Creando beat, afinación, mezcla y master automáticamente…");
+        }
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo completar la grabación.");
     } finally {
@@ -451,6 +470,7 @@ export default function App() {
       setBusy(false);
       recordingLock.current = false;
       stopLock.current = false;
+      setQuickRecording(false);
     }
   }
 
@@ -672,16 +692,17 @@ export default function App() {
               </button>
 
               {!recording ? (
-                <button className="record-button" onClick={startRecording} disabled={busy || calibrating || !!editingTake || mixOpen}>
+                <button className="record-button" onClick={()=>void startRecording()} disabled={busy || calibrating || !!editingTake || mixOpen}>
                   <span /> Grabar
                 </button>
               ) : (
                 <button className="record-button recording" onClick={stopRecording} disabled={busy}>
-                  <span /> Detener
+                  <span /> {quickRecording?"Detener y crear canción":"Detener"}
                 </button>
               )}
             </div>
 
+            <section className="creative-assist" aria-label="Grabar y producir automáticamente"><p className="eyebrow">ZK / GRABA Y CREA</p><h3>Graba tu voz y crea tu canción</h3><small>Elige tu sonido, graba con el micrófono y detén la toma. El productor genera la base, aplica afinación y mezcla automáticamente. No reproduce un beat anterior.</small><div className="controls-grid"><label className="control"><span><strong>Género</strong></span><select aria-label="Género de grabación automática" value={quickGenre} disabled={recording||busy||mixOpen} onChange={e=>setQuickGenre(e.target.value as BeatGenre)}>{BEAT_GENRES.map(g=><option key={g} value={g}>{BEAT_GENRE_NAMES[g]}</option>)}</select></label><label className="control"><span><strong>Estilo</strong></span><select aria-label="Estilo de grabación automática" value={quickMood} disabled={recording||busy||mixOpen} onChange={e=>setQuickMood(e.target.value as BeatMood)}>{BEAT_MOODS.map(m=><option key={m} value={m}>{BEAT_MOOD_NAMES[m]}</option>)}</select></label><label className="control"><span><strong>Interpretación</strong></span><select aria-label="Interpretación de grabación automática" value={quickDelivery} disabled={recording||busy||mixOpen} onChange={e=>setQuickDelivery(e.target.value as VocalDelivery)}><option value="rap">Chanteo / rap</option><option value="melodic">Melódica / cantada</option></select></label></div><button className="primary-button" disabled={recording||busy||calibrating||!!editingTake||mixOpen} onClick={()=>void startRecording(true)}>Grabar y crear canción</button><small>Usa audífonos y canta con un pulso regular. El tiempo de generación depende de la duración y el equipo. Puedes modificar y exportar el proyecto resultante.</small></section>
             <label className="control">
               <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
               <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
@@ -796,7 +817,7 @@ export default function App() {
         </section>
         {editingTake && <div className="panel editor-workspace"><TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> </div>}
 
-        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} pendingProduction={pendingProduction} onProductionConsumed={()=>setPendingProduction(null)} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
 
         <section className="panel enhancement-panel studio-anchor" id="studio-voice">
           <div className="panel-heading">

@@ -482,3 +482,12 @@ test("a recorded dry take can enter the automatic producer without file export",
  await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Toma guardada para producción",exact:true}).selectOption({index:1});await page.getByRole("button",{name:"Añadir toma al productor",exact:true}).click();await expect(page.getByRole("button",{name:"Quitar voz 1",exact:true})).toBeVisible();await page.getByRole("combobox",{name:"Tipo de interpretación vocal"}).selectOption("rap");
  await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*1 voces/,{timeout:90000});
 });
+
+test("quick microphone workflow captures and produces a song without manual import",async({page})=>{
+ test.setTimeout(120000);await page.goto("/");
+ await page.getByRole("combobox",{name:"Género de grabación automática",exact:true}).selectOption("trap");
+ await page.getByRole("button",{name:"Grabar y crear canción",exact:true}).click();
+ const stop=page.getByRole("button",{name:"Detener y crear canción",exact:true});await expect(stop).toBeEnabled();await page.waitForTimeout(1500);await stop.click();
+ const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*1 voces/,{timeout:90000});
+ await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Voz · afinada y limpia");await expect(page.getByRole("textbox",{name:"Nombre pista 2",exact:true})).toHaveValue("Instrumental · trap");await expect(result.getByRole("button",{name:"Descargar canción WAV",exact:true})).toBeEnabled();
+});
