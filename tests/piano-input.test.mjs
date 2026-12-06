@@ -1,0 +1,5 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {keyboardNote,midiNoteOn,addStepNote,pianoName} from "../src/audio/zk-next/pianoInput.ts";
+test("chromatic keyboard maps three octaves and ignores other keys",()=>{assert.equal(keyboardNote("A",4),60);assert.equal(keyboardNote("w",3),49);assert.equal(keyboardNote("j",5),83);assert.equal(keyboardNote("x",4),null);assert.equal(keyboardNote("a",6),null);assert.equal(pianoName(61),"C♯4");});
+test("MIDI accepts note-on across channels, ignores note-off and system messages",()=>{assert.deepEqual(midiNoteOn([0x92,60,127]),{note:60,velocity:1});for(const m of [[0x80,60,127],[0x90,60,0],[0xf8],[0xb0,60,100],[0x90,128,1]])assert.equal(midiNoteOn(m),null);});
+test("step insert is immutable, sorted, idempotent and limited to four voices",()=>{const empty=Array.from({length:16},()=>[]);let p=empty;for(const n of [67,60,64,71,72])p=addStepNote(p,3,n);assert.deepEqual(p[3],[60,64,67,71]);assert.deepEqual(empty[3],[]);assert.equal(addStepNote(p,3,60),p);assert.throws(()=>addStepNote(p,16,60));assert.throws(()=>addStepNote(p,0,84));});

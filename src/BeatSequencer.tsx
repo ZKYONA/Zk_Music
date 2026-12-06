@@ -1,5 +1,7 @@
 import {loadDrums} from "./audio/zk-next/drumLoader";
 import {SongArrangement} from "./SongArrangement";
+import {VirtualPiano} from "./VirtualPiano";
+import {addStepNote} from "./audio/zk-next/pianoInput";
 import {loadInstruments} from "./audio/zk-next/instrumentLoader";
 import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument,type DrumKit} from "./audio/zk-next/sequencer";
 import {BEAT_GENRES,BEAT_GENRE_NAMES,BEAT_TEMPOS,BEAT_MOODS,BEAT_MOOD_NAMES,suggestBeat,beatPalette,suggestedArrangement,type BeatGenre,type BeatMood} from "./audio/zk-next/beatAssistant";
@@ -120,6 +122,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
     <label className="control"><span><strong>Duración de nota</strong></span><select aria-label="Duración de nota" disabled={busy} value={melody.length} onChange={e=>changeMelody({length:+e.target.value as Melody["length"]})}><option value={1}>1 paso</option><option value={2}>2 pasos</option><option value={4}>4 pasos</option></select></label>
     <label className="control"><span><strong>Volumen melódico</strong><output>{melody.volume}%</output></span><input aria-label="Volumen melódico" type="range" min={0} max={100} disabled={busy} value={melody.volume} onChange={e=>changeMelody({volume:+e.target.value})}/></label>
    </div>
+   <VirtualPiano melody={melody} octave={octave} disabled={busy} onInsert={(step,note)=>{setPattern(old=>{const m=old.melody??DEFAULT_MELODY;return {...old,melody:{...m,steps:addStepNote(m.steps,step,note)}};});setRendered(null);}}/>
    <div className="beat-grid-scroll"><div className="beat-grid melody-grid"><span/><div className="beat-step-labels">{melody.steps.map((notes,i)=><small key={i}>{i+1}<span className="step-polyphony">{notes.length}/4</span></small>)}</div>
     {Array.from({length:12},(_,i)=>(octave+1)*12+11-i).map(midi=><div className="beat-row" key={midi}><strong className={noteName(midi).includes("♯")?"sharp-key":"white-key"}>{noteName(midi)}</strong><div className="beat-steps">{melody.steps.map((notes,i)=><button key={i} disabled={busy||(!notes.includes(midi)&&notes.length>=4)} aria-label={`${noteName(midi)} paso ${i+1}`} aria-pressed={notes.includes(midi)} className={`beat-step ${notes.includes(midi)?"on":""} ${i%4===0?"downbeat":""}`} onClick={()=>toggleNote(i,midi)}/>)}</div></div>)}
    </div></div>

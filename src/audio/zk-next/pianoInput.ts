@@ -1,0 +1,18 @@
+export const PIANO_KEYS=["a","w","s","e","d","f","t","g","y","h","u","j"] as const;
+export const NOTE_NAMES=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+export function pianoName(note:number):string{return NOTE_NAMES[note%12]+(Math.floor(note/12)-1);}
+export function keyboardNote(key:string,octave:number):number|null{
+ const i=PIANO_KEYS.indexOf(key.toLowerCase() as typeof PIANO_KEYS[number]);
+ return i<0||!Number.isInteger(octave)||octave<3||octave>5?null:(octave+1)*12+i;
+}
+export function midiNoteOn(data:ArrayLike<number>):{note:number;velocity:number}|null{
+ if(data.length<3)return null;
+ const [status,n,v]=[data[0],data[1],data[2]];
+ if(!Number.isInteger(status)||status<0x90||status>0x9f||!Number.isInteger(n)||n<0||n>127||!Number.isInteger(v)||v<1||v>127)return null;
+ return {note:n,velocity:v/127};
+}
+export function addStepNote(steps:number[][],step:number,note:number):number[][]{
+ if(steps.length!==16||!Number.isInteger(step)||step<0||step>15||!Number.isInteger(note)||note<48||note>83)throw new Error("Nota o paso fuera del piano roll.");
+ const row=steps[step];if(row.includes(note)||row.length>=4)return steps;
+ return steps.map((r,i)=>i===step?[...r,note].sort((a,b)=>a-b):r);
+}
