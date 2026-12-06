@@ -143,7 +143,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
     if(melody.layer)sampled(when,midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel);
    }
  }}
- if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}}
+ if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}left[length-1]=0;right[length-1]=0;}
  let peak=0;for(const c of [left,right])for(const x of c)peak=Math.max(peak,Math.abs(x));
  const gain=peak>.88?.88/peak:1;
  if(gain<1)for(const c of [left,right])for(let i=0;i<c.length;i++)c[i]*=gain;
