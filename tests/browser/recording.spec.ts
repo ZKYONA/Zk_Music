@@ -34,7 +34,7 @@ test("invalid saved preferences do not break the studio", async ({page})=>{
   await page.addInitScript(()=>localStorage.setItem("zk-music:studio-preferences:v1",JSON.stringify({profile:"invalid",enhancement:"invalid",fx:{highPass:"bad"},monitor:true})));
   await page.goto("/");
   await expect(page.getByRole("button",{name:"Grabar",exact:true})).toBeEnabled();
-  await expect(page.getByRole("heading",{name:"Tu estudio, sin el laberinto."})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/ZK Music PRO/})).toBeVisible();
 });
 
 test("edits a recording and preserves the original",async({page})=>{
@@ -196,7 +196,9 @@ test("production app reloads offline after service worker installation",async({p
   const checks=await page.evaluate(async()=>{const html=await fetch("index.html");const body=await html.text();const modulePath=body.match(/<script[^>]+src="([^"]+)"/)?.[1];const js=modulePath?await fetch(modulePath):null;return {status:html.status,modulePath,jsStatus:js?.status,jsType:js?.headers.get("content-type")};});
   expect(checks.status).toBe(200);expect(checks.jsStatus).toBe(200);
   await page.goto("/?offline=1");
-  await expect(page.getByRole("heading",{name:"Tu estudio, sin el laberinto."}),JSON.stringify(diagnostics)).toBeVisible();
+  await expect(page.getByRole("heading",{name:/ZK Music PRO/}),JSON.stringify(diagnostics)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Grabar y crear canción",exact:true})).toBeEnabled();
+  const artwork=await page.evaluate(async()=>{const r=await fetch("/art/japan-neon.svg");return {status:r.status,type:r.headers.get("content-type")};});expect(artwork.status).toBe(200);expect(artwork.type).toContain("image/svg+xml");
   await page.getByRole("button",{name:"Abrir mezclador multipista"}).click();
   await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
   await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");

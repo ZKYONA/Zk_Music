@@ -1,6 +1,6 @@
 import {_electron as electron} from "playwright";
 import assert from "node:assert/strict";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {resolve,join} from "node:path";
 const profile=await mkdtemp(join(tmpdir(),"zk-desktop-"));
@@ -13,6 +13,9 @@ try{
  assert.equal(state.sandbox,true);assert.equal(state.nodeIntegration,false);assert.equal(state.contextIsolation,true);
  assert.equal(await page.evaluate(()=>typeof window.require),"undefined");
  const audio=await page.evaluate(async()=>{const stream=await navigator.mediaDevices.getUserMedia({audio:true});const count=stream.getAudioTracks().length;stream.getTracks().forEach(t=>t.stop());return count;});assert.equal(audio,1);
+ await page.getByRole("region",{name:"Aplicación de escritorio"}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Instalar estudio",exact:true}).count(),0);
+ await page.screenshot({path:"desktop-preview-home.png",fullPage:false});
  await page.getByRole("combobox",{name:"Género de grabación automática",exact:true}).selectOption("reggaeton");
  await page.getByRole("button",{name:"Grabar y crear canción",exact:true}).click();
  const stop=page.getByRole("button",{name:"Detener y crear canción",exact:true});await stop.waitFor({timeout:60000});await page.waitForTimeout(1500);await stop.click();
@@ -22,5 +25,17 @@ try{
  assert.equal(await page.getByRole("textbox",{name:"Nombre pista 1",exact:true}).inputValue(),"Voz · afinada y limpia");
  assert.equal(await page.getByRole("textbox",{name:"Nombre pista 2",exact:true}).inputValue(),"Instrumental · reggaeton");
  await page.screenshot({path:"desktop-preview.png",fullPage:false});
- console.log("Desktop EXE: isolated renderer, microphone, automatic beat, master preview and project save OK.");
+ const exportPath=join(profile,"desktop-export.wav");
+ await app.evaluate(({session},file)=>{globalThis.zkExportState="waiting";session.defaultSession.once("will-download",(_e,item)=>{item.setSavePath(file);item.once("done",(_event,state)=>{globalThis.zkExportState=state;});});},exportPath);
+ await page.getByRole("button",{name:"Descargar canción WAV",exact:true}).click();
+ let stateExport="waiting";for(let i=0;i<120&&stateExport==="waiting";i++){await new Promise(r=>setTimeout(r,250));stateExport=await app.evaluate(()=>globalThis.zkExportState);}
+ assert.equal(stateExport,"completed","Desktop WAV download did not complete");
+ const wav=await readFile(exportPath);assert.equal(wav.toString("ascii",0,4),"RIFF");assert.equal(wav.toString("ascii",8,12),"WAVE");assert.equal(wav.readUInt16LE(34),24);assert.equal(wav.readUInt16LE(22),2);assert.ok(wav.readUInt32LE(40)>48000);
+ await page.reload();
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ const projects=page.getByRole("combobox",{name:"Proyectos guardados",exact:true});await projects.locator("option").nth(1).waitFor({state:"attached",timeout:30000});await projects.selectOption({index:1});
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await page.getByRole("textbox",{name:"Nombre pista 2",exact:true}).waitFor({timeout:30000});
+ assert.equal(await page.getByRole("textbox",{name:"Nombre pista 2",exact:true}).inputValue(),"Instrumental · reggaeton");
+ console.log("Desktop EXE: isolated renderer, microphone, automatic beat, master preview, WAV24 export and project reload OK.");
 }finally{if(app)await app.close();await rm(profile,{recursive:true,force:true,maxRetries:6,retryDelay:300});}
