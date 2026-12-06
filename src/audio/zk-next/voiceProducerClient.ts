@@ -1,11 +1,12 @@
+import type {RhythmEstimate,VocalDelivery} from "./vocalTiming";
 import {decodeEditAudio,type EditedAudio} from "./editClient";
 import {loadInstruments} from "./instrumentLoader";
 import {loadDrums} from "./drumLoader";
 import {beatPalette,type BeatGenre,type BeatMood} from "./beatAssistant";
 import {productionDuration,type VocalKey,type ProductionMode,type VocalRole} from "./voiceProducer";
 export interface VoiceSource{file:File;offset:number;role:VocalRole}
-export interface VoiceProductionOptions{mode:ProductionMode;voices:VoiceSource[];backing?:File;seconds:number;genre:BeatGenre;mood:BeatMood;bpm:number;strength:number;key?:VocalKey;lyrics?:string;arranged?:boolean}
-export interface VoiceProduction{key:VocalKey;estimated:VocalKey|null;regions:number;corrected:number;voices:EditedAudio[];beat:EditedAudio}
+export interface VoiceProductionOptions{mode:ProductionMode;voices:VoiceSource[];backing?:File;seconds:number;genre:BeatGenre;mood:BeatMood;bpm:number;strength:number;key?:VocalKey;lyrics?:string;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery}
+export interface VoiceProduction{key:VocalKey;estimated:VocalKey|null;regions:number;corrected:number;rhythm:RhythmEstimate;voices:EditedAudio[];beat:EditedAudio}
 async function decodeSource(blob:Blob,count:1|2){
  if(blob.size>32*1024*1024)throw Error("Cada archivo debe pesar como máximo 32 MiB.");
  const pcm=await decodeEditAudio(blob),duration=pcm.channels[0].length/pcm.sampleRate;if(duration<.25||duration>60)throw Error("Cada archivo debe durar entre 0,25 y 60 segundos.");
@@ -23,7 +24,7 @@ export async function produceMusic(options:VoiceProductionOptions,seed:number):P
  const palette=beatPalette(genre,mood),banks=backing?{}:await loadInstruments([palette.instrument,palette.layer]),drums=backing?{}:await loadDrums(palette.drumKit);
  const worker=new Worker(new URL("./voice-producer.worker.ts",import.meta.url),{type:"module"});
  return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>finish(Error("La producción excedió el tiempo límite.")),120000);function finish(e?:Error,value?:VoiceProduction){clearTimeout(timeout);worker.terminate();if(e)reject(e);else resolve(value!);}
- worker.onmessage=e=>{const d=e.data;if(!d?.ok){finish(Error(d?.error??"Producción fallida."));return;}const audio=(x:{wav:ArrayBuffer;analysis:EditedAudio["analysis"];stats:EditedAudio["stats"]}):EditedAudio=>({blob:new Blob([x.wav],{type:"audio/wav"}),analysis:x.analysis,stats:x.stats});finish(undefined,{key:d.key,estimated:d.estimated,regions:d.regions,corrected:d.corrected,voices:d.voices.map(audio),beat:audio(d.beat)});};
+ worker.onmessage=e=>{const d=e.data;if(!d?.ok){finish(Error(d?.error??"Producción fallida."));return;}const audio=(x:{wav:ArrayBuffer;analysis:EditedAudio["analysis"];stats:EditedAudio["stats"]}):EditedAudio=>({blob:new Blob([x.wav],{type:"audio/wav"}),analysis:x.analysis,stats:x.stats});finish(undefined,{key:d.key,estimated:d.estimated,regions:d.regions,corrected:d.corrected,rhythm:d.rhythm,voices:d.voices.map(audio),beat:audio(d.beat)});};
  worker.onerror=()=>finish(Error("No se pudo producir la canción."));worker.onmessageerror=()=>finish(Error("Error de comunicación con el productor."));
- try{worker.postMessage({mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed,key,arranged:options.arranged},[...voices.flatMap(v=>v.take.channels.map(c=>c.buffer as ArrayBuffer)),...(backing?.channels.map(c=>c.buffer as ArrayBuffer)??[])]);}catch(e){finish(e instanceof Error?e:Error(String(e)));}});
+ try{worker.postMessage({mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed,key,arranged:options.arranged,autoTiming:options.autoTiming,delivery:options.delivery},[...voices.flatMap(v=>v.take.channels.map(c=>c.buffer as ArrayBuffer)),...(backing?.channels.map(c=>c.buffer as ArrayBuffer)??[])]);}catch(e){finish(e instanceof Error?e:Error(String(e)));}});
 }
