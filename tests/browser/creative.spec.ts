@@ -233,3 +233,15 @@ test("four new recorded instruments decode bundled audio and render a real beat 
   await expect.poll(()=>page.locator(".beat-sequencer audio").evaluate((a:HTMLAudioElement)=>a.duration)).toBeGreaterThan(0);
  }
 });
+
+test("melody variations are isolated by bar and can restore principal phrase",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("4");await page.getByRole("checkbox",{name:"Piano roll polifónico"}).check();
+ const bar=page.getByRole("combobox",{name:"Compás melódico",exact:true}),c=page.getByRole("button",{name:"C4 paso 1",exact:true}),e=page.getByRole("button",{name:"E4 paso 1",exact:true});
+ await c.click();await bar.selectOption("1");await expect(c).toHaveAttribute("aria-pressed","true");await c.click();await e.click();
+ await bar.selectOption("0");await expect(c).toHaveAttribute("aria-pressed","true");await expect(e).toHaveAttribute("aria-pressed","false");
+ await bar.selectOption("1");await expect(e).toHaveAttribute("aria-pressed","true");await expect(c).toHaveAttribute("aria-pressed","false");
+ await bar.selectOption("2");await page.getByRole("button",{name:"Copiar compás anterior",exact:true}).click();await expect(e).toHaveAttribute("aria-pressed","true");
+ await page.getByRole("button",{name:"Volver a frase principal",exact:true}).click();await expect(c).toHaveAttribute("aria-pressed","true");await expect(e).toHaveAttribute("aria-pressed","false");
+ await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible();
+});
