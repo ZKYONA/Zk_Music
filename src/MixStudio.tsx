@@ -120,7 +120,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups,lyrics:projectLyrics});
   function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setTempo(p.tempo??140);setGrid(p.grid??"seconds");setGroups(p.groups??{});setProjectName(p.name);setProjectLyrics(p.lyrics??"");setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean,copy=false){
-    if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    if(lock.current||compositions.length&&!window.confirm("¿Descartar las composiciones sin guardar?"))return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
       if(save){const current=currentProject();const p=copy?{...current,id:crypto.randomUUID(),name:(current.name.slice(0,112)+" · Copia")}:current;await saveProject(p);setProjectName(p.name);setProjectId(p.id);setSelectedProject(p.id);setProjectDirty(false);try{setProjectList(await listProjects());}catch{setRecoveryState("Proyecto guardado; no se pudo actualizar la lista.");}// Never clear an unresolved recovery belonging to a previous session.
         if(recoveryReady.current&&!recovery){try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}}setProjectMessage("Proyecto guardado localmente.");}
@@ -134,13 +134,14 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   }
   async function newProject(){
     if(lock.current)return;
-    if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
+    if((projectDirty||compositions.length)&&!window.confirm("¿Descartar los cambios o composiciones sin guardar?"))return;
     lock.current=true;setBusy(true);
     try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");setProjectLyrics("");resetTracks([]);setMaster("off");setTempo(140);setGrid("seconds");setGroups({});setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function closeMixer(){
     if(lock.current||beatBusy)return;
+    if(compositions.length&&!window.confirm("¿Cerrar sin guardar ninguna de las composiciones?"))return;
     if(!projectDirty){onClose();return;}
     if(!recoveryLoaded||!recoveryReady.current){setError("No se pudo comprobar la recuperación. Guarda el proyecto o exporta un respaldo antes de cerrar.");return;}
     if(recovery){setError("Hay una sesión anterior pendiente. Guarda este proyecto o resuelve el respaldo antes de cerrar.");return;}
