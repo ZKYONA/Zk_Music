@@ -1,3 +1,4 @@
+import {VocalPitchEditor} from "./VocalPitchEditor";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {editAudio,type EditedAudio} from "./audio/zk-next/editClient";
@@ -34,6 +35,7 @@ export function TakeEditor({take,onClose,onSave}:Props){
       <label className="control"><span><strong>Ganancia</strong><output>{options.gainDb} dB</output></span><input aria-label="Ganancia de edición" type="range" min={-36} max={18} step={.5} disabled={busy} value={options.gainDb} onChange={e=>set("gainDb",+e.target.value)}/></label>
       <label className="toggle-row"><input type="checkbox" disabled={busy} checked={options.normalize} onChange={e=>set("normalize",e.target.checked)}/><span>Normalizar pico a -1 dBFS</span><small>No es masterización LUFS; aumento limitado a 24 dB.</small></label>
     </div>
+    <VocalPitchEditor blob={take.blob} duration={duration} disabled={busy} edits={options.pitchEdits??[]} onChange={edits=>set("pitchEdits",edits)} onBusy={setBusy}/>
     <section className="creative-assist" aria-label="Asistente vocal adaptativo">
       <p className="eyebrow">ZK CREATIVE / VOZ</p><h3>Mejora vocal automática</h3>
       <label className="control"><span><strong>Estilo de limpieza y dinámica</strong></span><select aria-label="Mejora vocal automática" disabled={busy} value={options.vocalAssist??"off"} onChange={e=>set("vocalAssist",e.target.value==="off"?undefined:e.target.value as EditOptions["vocalAssist"])}><option value="off">Desactivada</option><option value="natural">Natural · ligera</option><option value="clean">Estudio · limpieza adaptativa</option><option value="punch">Urbana · dinámica marcada</option></select></label>

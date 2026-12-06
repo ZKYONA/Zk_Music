@@ -86,6 +86,7 @@ export interface EditOptions {
   noise?: {start:number;duration:number;reductionDb:number};
   harmony?: {semitones:number;mix:number;double:boolean};
   vocalAssist?: "natural"|"clean"|"punch";
+  pitchEdits?: import("./vocalPitch").PitchEdit[];
 }
 /** Non-destructive trim, linear fades and gain with a -1 dBFS sample ceiling. */
 export function editPcm(take:PcmTake, options:EditOptions):PcmTake {
