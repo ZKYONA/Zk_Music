@@ -7,6 +7,8 @@ test("studio menu navigates real tools and produces actual UI screenshots",async
  await expect(menu).toBeVisible();
  const art=await page.request.get("/art/sakura-studio.svg");expect(art.ok()).toBe(true);expect(art.headers()["content-type"]).toContain("image/svg+xml");
  await expect(page.locator(".sakura-hero")).toBeVisible();
+ await expect(page.getByRole("region",{name:"Generador rápido de beat"})).toBeVisible();
+ expect((await page.request.get("/art/japan-neon.svg")).ok()).toBe(true);
  await expect(page.getByRole("button",{name:"Mezclador 32 pistas · EQ y dinámica"})).toBeVisible();
  await expect(menu.getByRole("button",{name:"Grabación PCM",exact:true})).toHaveAttribute("aria-current","location");
  await mkdir("ui-preview",{recursive:true});
@@ -50,3 +52,5 @@ test("studio menu navigates real tools and produces actual UI screenshots",async
  await page.screenshot({path:"ui-preview/03-menu-mobile.png",animations:"disabled"});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 });
+
+test("Japanese dashboard quick beat creates a real editable instrumental",async({page})=>{test.setTimeout(120000);await page.goto("/");await page.getByRole("combobox",{name:"Duración del beat rápido"}).selectOption("15");await page.getByRole("button",{name:"Generar beat automático",exact:true}).click();const result=page.getByRole("region",{name:"Resultado de producción automática"});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*0 voces/,{timeout:90000});await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Instrumental · reggaeton");await expect(result.getByRole("button",{name:"Descargar canción WAV"})).toBeEnabled();});

@@ -1249,3 +1249,41 @@ nav { display: grid; gap: 8px; }
 @media(max-width:1200px){.producer-fields{grid-template-columns:1fr}.producer-fields .control{padding:6px 8px!important}}
 @media(max-width:980px){.producer-layout{grid-template-columns:minmax(0,1fr) minmax(210px,1fr)}.producer-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.producer-home{padding:12px}.producer-layout{grid-template-columns:minmax(0,1fr)}.producer-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.producer-local{display:none}.studio-status>span{display:none}.producer-specs strong{font-size:12px}}
+
+/* Japanese neon desktop theme — reference-inspired, all controls remain real. */
+.japan-pro{--japan-pink:#f48cbe;--japan-border:#75527f;background:#0e0e1b}
+.japan-pro .sidebar{background:linear-gradient(180deg,#151326 0%,#10101e 65%,#28172e 100%);border-color:#4f355e}
+.japan-pro .sidebar .brand{border-color:#795080;background:linear-gradient(140deg,#251a37,#141225);margin-bottom:20px}
+.japan-pro .brand-mark{border-radius:50%;background:#21142c;border:2px solid #f48cbe;color:#fff;box-shadow:0 0 14px #d4498c44}
+.japan-pro .brand-wave{color:#f48cbe}
+.japan-pro .sakura-hero{min-height:142px;background:#21162f;border-color:#775080}
+.japan-pro .sakura-hero::before{background-image:url("/art/japan-neon.svg");background-position:center 47%}
+.japan-pro .sakura-hero::after{background:linear-gradient(90deg,#100b24e8 0%,#17102cb0 35%,#1a132e19 80%)}
+.japan-pro .sakura-hero h1{font-size:clamp(30px,4.1vw,54px);font-style:italic;font-weight:850;letter-spacing:-.04em}
+.japan-pro .sakura-hero h1 em{color:#ff9ac8}.japan-pro .sakura-hero h1 span{font-size:.6em;color:#eda2ce;font-style:normal;letter-spacing:.06em;margin-left:8px}
+.japan-pro .studio-tagline{color:#f2d7ef;font-size:15px}
+.japan-pro .studio-menu-link.active{background:linear-gradient(100deg,#763157,#3e2248);border-color:#e98bb7;color:#fff;box-shadow:inset 3px 0 #ff9ace,0 0 12px #e76caa26}
+.japan-pro .studio-menu-link svg{color:#e8a9cc}
+.japan-dashboard{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:12px;align-items:stretch;margin-bottom:12px}
+.japan-pro .producer-home{margin:0;padding:16px;background:linear-gradient(145deg,#28203b,#171627);border-color:#855884;border-radius:12px;box-shadow:0 5px 20px #0b071b77}
+.japan-pro .producer-heading h2{font-size:clamp(20px,2vw,27px)}.japan-pro .producer-heading .eyebrow{color:#f5acd1}
+.japan-capture-grid{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:center;gap:16px;margin:0 0 14px}
+.japan-orb-wrap{display:grid;place-items:center;min-width:0}
+.japan-record-orb{width:120px;height:120px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:white;background:radial-gradient(circle at 42% 25%,#f96b9e,#bb2058 55%,#661d45);border:3px solid #ffc4e0;outline:3px solid #a94d88;box-shadow:0 0 20px #ff5eae60;cursor:pointer}
+.japan-record-orb strong{font-size:16px}.japan-record-orb small{font-size:11px;color:#ffe0ef}.japan-record-orb.is-recording{background:radial-gradient(circle at 40% 25%,#df466e,#861b45);outline-color:#f5a5c3}
+.japan-input-console{display:grid;gap:9px;min-width:0;padding:11px;background:#141324;border:1px solid #4f385d;border-radius:9px}
+.japan-input-console .control{margin:0;padding:0;background:none;border:0}.japan-input-console select{width:100%;min-width:0}
+.japan-leds{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;height:18px}.japan-leds i{display:block;border-radius:2px;opacity:.13}.japan-leds i.on{opacity:1}
+.japan-input-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.japan-input-meta small{font-variant-numeric:tabular-nums;color:#efc5de}.japan-input-meta button{font-size:11px;padding:5px 8px}
+.japan-pro .producer-fields{grid-template-columns:repeat(3,minmax(0,1fr))}.japan-pro .producer-fields .control,.japan-pro .japan-beat-fields .control{background:#1b172b;border-color:#67466e}
+.japan-note{display:block;margin-top:10px;color:#c9b3d2;font-size:11px;line-height:1.4}
+.japan-beat{display:grid;align-content:start;gap:9px}.japan-beat .producer-heading{margin-bottom:1px}.japan-beat-fields{display:grid;gap:7px;min-width:0}.japan-beat-fields .control{margin:0;padding:8px}.japan-beat-fields select{width:100%}.japan-beat-info{display:flex;gap:5px;flex-wrap:wrap}.japan-beat-info span{font-size:10px;padding:4px 7px;border:1px solid #80547d;border-radius:5px;color:#f6cae7;background:#38233e}
+.japan-pro .primary-button{background:linear-gradient(120deg,#bd3878,#9b285f);border-color:#ec91c5;color:#fff;box-shadow:0 0 10px #b72e6926}
+.japan-pro input[type=range]{accent-color:#ed98c3}.japan-pro .panel,.japan-pro .creative-assist{border-color:#69456f;background:linear-gradient(150deg,#221b32,#171625)}
+.japan-mix-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 0;min-width:0}
+.japan-mix-overview:has(.producer-result){grid-template-columns:minmax(0,1.45fr) minmax(270px,1fr);align-items:start}
+.japan-mix-overview .producer-result{margin:0;min-width:0}.japan-mix-overview .mixer-desk{min-width:0;margin:0}
+.japan-master-player{display:grid!important;grid-template-columns:76px minmax(0,1fr);gap:9px;align-items:start}.japan-cover{aspect-ratio:1;display:grid;place-content:center;text-align:center;background:linear-gradient(#28163744,#160e2b99),url("/art/japan-neon.svg") 65% center/auto 100%;border:1px solid #e69abe88;border-radius:8px;color:#fff}.japan-cover strong{font-size:24px;font-style:italic}.japan-cover small{color:#f5bedf}.japan-master-audio{min-width:0;display:grid;gap:7px}.japan-master-audio>strong{overflow-wrap:anywhere;font-size:13px}.japan-master-audio audio{min-width:0}
+@media(max-width:1280px){.japan-dashboard{grid-template-columns:minmax(0,1.45fr) minmax(235px,1fr)}.japan-capture-grid{grid-template-columns:100px minmax(0,1fr);gap:9px}.japan-record-orb{width:90px;height:90px}.japan-record-orb svg{width:24px;height:24px}.japan-pro .producer-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.japan-mix-overview:has(.producer-result){grid-template-columns:1fr}}
+@media(max-width:980px){.japan-dashboard{grid-template-columns:1fr}.japan-pro .producer-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.japan-pro .producer-home{padding:11px}.japan-capture-grid{grid-template-columns:1fr}.japan-pro .producer-fields{grid-template-columns:1fr}.japan-master-player{grid-template-columns:1fr}.japan-cover{width:70px}.japan-pro .sakura-hero h1{font-size:28px}.japan-pro .sakura-hero h1 span{font-size:14px}}

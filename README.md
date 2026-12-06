@@ -167,3 +167,6 @@ Choose genre, mood and rap/melodic delivery in Graba y crea, click Grabar y crea
 
 ## Production-first interface
 The quick producer occupies a dedicated first-screen panel with genre, mood, delivery, initial tempo, live input-level display and the recording/stop action in the same location. The detailed recording controls and existing modules remain accessible. The master audio player is shown directly within the automatic result panel. Status and errors are visible near the production workspace. The level display is driven by microphone metrics; the decorative bar envelope is not an audio waveform.
+
+## Japanese neon desktop dashboard
+The approved Japanese concept is recreated in actual React and CSS, with a local Fuji, torii, pagoda and sakura vector illustration. It is not a screenshot overlay. The central circular record button, segmented live mic meter, audio input selector and genre/style/voice controls use the recorder's real state. The adjacent quick beat panel renders a new instrumental at the chosen tempo, key and duration, saving an editable project with master preview. The mixer and finished-song player are placed together before detailed controls. Decorative graphics do not represent fake track or CPU data. The original reference mockup is inspirational rather than pixel-identical.

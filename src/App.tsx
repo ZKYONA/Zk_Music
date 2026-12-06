@@ -135,6 +135,7 @@ export default function App() {
   const [mixOpen,setMixOpen]=useState(false);
   const [quickGenre,setQuickGenre]=useState<BeatGenre>("reggaeton"),[quickMood,setQuickMood]=useState<BeatMood>("dark"),[quickDelivery,setQuickDelivery]=useState<VocalDelivery>("rap");
   const [quickRecording,setQuickRecording]=useState(false);
+  const [beatSeconds,setBeatSeconds]=useState(30),[quickBeatBpm,setQuickBeatBpm]=useState(94),[beatRoot,setBeatRoot]=useState("9:minor");
   const [pendingProduction,setPendingProduction]=useState<{id:string;options:VoiceProductionOptions}|null>(null);
   const [activePage,setActivePage]=useState<StudioPage>("record");
   const [studioMode,setStudioMode]=useState<StudioMode>(loadStudioMode);
@@ -368,6 +369,13 @@ export default function App() {
     document.getElementById(ids[page])?.scrollIntoView({block:"start",behavior:"instant"});
   }
   function openMixer(){navigate("mix");}
+  function createQuickBeat(){
+    if(recordingLock.current||recording||busy||mixOpen||editingTake||calibrating)return;
+    const [root,scale]=beatRoot.split(":");
+    engineRef.current?.stopBeat();engineRef.current?.setMonitor(false);setMonitor(false);
+    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
+    setPendingProduction({id:crypto.randomUUID(),options});setStatus("Generando instrumental…");setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);
+  }
   async function enableMic() {
     setError("");
     try {
@@ -610,13 +618,13 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell sakura-studio">
+    <main className="app-shell sakura-studio japan-pro">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">ZK<span aria-hidden="true" className="brand-wave">⌁</span></div>
           <div>
-            <strong>ZK Music</strong>
-            <span>Local Studio</span>
+            <strong>ZK Music PRO</strong>
+            <span>音楽 · Desktop Studio</span>
           </div>
         </div>
 
@@ -636,8 +644,8 @@ export default function App() {
         <header className="topbar sakura-hero">
           <div>
             <p className="eyebrow">ZK MUSIC / ESTUDIO LOCAL</p>
-            <h1>Tu estudio, sin el laberinto.</h1>
-            <p className="studio-tagline">Graba, produce, mezcla y perfecciona tu música.</p>
+            <h1>ZK Music <em>PRO</em> <span lang="ja">音楽</span></h1>
+            <p className="studio-tagline">De tu voz a una canción.</p>
           </div>
           <div className="engine-state">
             <span className={micReady ? "status-dot live" : "status-dot"} />
@@ -645,25 +653,42 @@ export default function App() {
           </div>
         </header>
 
-        <section className="producer-home studio-anchor" id="studio-create" aria-label="Grabar y producir automáticamente">
-          <header className="producer-heading"><div><p className="eyebrow">ZK / AUTO PRODUCER</p><h2>De tu voz a una canción.</h2><p>Elige un sonido. Graba tu interpretación. Nosotros generamos la base y el master.</p></div><span className="producer-local"><span className="status-dot live"/> MOTOR LOCAL</span></header>
-          <div className="producer-layout">
-            <div className="producer-settings"><div className="producer-fields">
-              <label className="control"><span><strong>Género</strong></span><select aria-label="Género de grabación automática" value={quickGenre} disabled={recording||busy||mixOpen} onChange={e=>setQuickGenre(e.target.value as BeatGenre)}>{BEAT_GENRES.map(g=><option key={g} value={g}>{BEAT_GENRE_NAMES[g]}</option>)}</select></label>
+        <div className="japan-dashboard">
+          <section className="producer-home studio-anchor" id="studio-create" aria-label="Grabar y producir automáticamente">
+            <header className="producer-heading"><div><p className="eyebrow">ZK / AUTO PRODUCER · 録音</p><h2>Grabar y crear canción</h2><p>Tu interpretación, tu beat, tu master.</p></div><span className="producer-local"><span className="status-dot live"/> LOCAL</span></header>
+            <div className="japan-capture-grid">
+              <div className="japan-orb-wrap">
+                <button aria-label={quickRecording&&recording?"Detener y crear canción":"Grabar y crear canción"} className={"japan-record-orb"+(quickRecording&&recording?" is-recording":"")} disabled={quickRecording&&recording?busy:recording||busy||calibrating||!!editingTake||mixOpen} onClick={()=>quickRecording&&recording?void stopRecording():void startRecording(true)}>
+                 <svg aria-hidden="true" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.8">{quickRecording&&recording?<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>:<><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/></>}</svg>
+                 <strong>{quickRecording&&recording?"Detener":"Grabar"}</strong><small lang="ja">{quickRecording&&recording?"停止":"録音"}</small>
+                </button>
+              </div>
+              <div className="japan-input-console">
+                <div className="producer-capture-top"><span>{quickRecording&&recording?"● GRABANDO":micReady?"MIC CONECTADO":"NIVEL DEL MICRÓFONO"}</span><strong>{quickRecording&&recording?formatRecordingTime(recordingSeconds):"0:00"}</strong></div>
+                <div className="japan-leds" role="progressbar" aria-label="Nivel para producción rápida" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level*100)}>{Array.from({length:24},(_,k)=><i key={k} className={k<Math.round(level*24)?"on":""} style={{backgroundColor:k<16?"#43df9c":k<21?"#e6c858":"#f17970"}}/>)}</div>
+                <div className="japan-input-meta"><small>{clipping?"CLIP · baja la entrada":formatPeakDb(peak)}</small><button className="ghost-button" disabled={recording||busy||mixOpen||calibrating} onClick={enableMic}>{micReady?"Desconectar micrófono":"Conectar micrófono"}</button></div>
+                <label className="control"><span><strong>Entrada de audio</strong></span><select aria-label="Entrada de producción rápida" value={inputDeviceId} disabled={recording||busy||mixOpen||!inputDevices.length} onChange={e=>void changeInputDevice(e.target.value)}>{inputDevices.length?inputDevices.map((d,k)=><option key={d.deviceId||k} value={d.deviceId}>{d.label||"Micrófono "+(k+1)}</option>):<option value="">Micrófono predeterminado</option>}</select></label>
+              </div>
+            </div>
+            <div className="producer-fields">
+              <label className="control"><span><strong>Género</strong></span><select aria-label="Género de grabación automática" value={quickGenre} disabled={recording||busy||mixOpen} onChange={e=>{const g=e.target.value as BeatGenre;setQuickGenre(g);setQuickBeatBpm(BEAT_TEMPOS[g]);}}>{BEAT_GENRES.map(g=><option key={g} value={g}>{BEAT_GENRE_NAMES[g]}</option>)}</select></label>
               <label className="control"><span><strong>Estilo</strong></span><select aria-label="Estilo de grabación automática" value={quickMood} disabled={recording||busy||mixOpen} onChange={e=>setQuickMood(e.target.value as BeatMood)}>{BEAT_MOODS.map(m=><option key={m} value={m}>{BEAT_MOOD_NAMES[m]}</option>)}</select></label>
               <label className="control"><span><strong>Interpretación</strong></span><select aria-label="Interpretación de grabación automática" value={quickDelivery} disabled={recording||busy||mixOpen} onChange={e=>setQuickDelivery(e.target.value as VocalDelivery)}><option value="rap">Chanteo / rap</option><option value="melodic">Melódica / cantada</option></select></label>
-            </div><div className="producer-specs"><span><small>TEMPO INICIAL</small><strong>{BEAT_TEMPOS[quickGenre]} BPM</strong></span><span><small>AFINACIÓN</small><strong>{quickDelivery==="rap"?"Suave":"Melódica"}</strong></span><span><small>SALIDA</small><strong>WAV 24 bit</strong></span></div>
-            <div className="producer-steps" aria-label="Flujo automático"><span>01 Voz</span><span>02 Beat</span><span>03 Afinación</span><span>04 Master</span></div>
             </div>
-            <div className={"producer-capture"+(quickRecording&&recording?" is-recording":"")}>
-              <div className="producer-capture-top"><span>{quickRecording&&recording?"GRABANDO":micReady?"MIC CONECTADO":"MICRÓFONO"}</span><strong>{quickRecording&&recording?formatRecordingTime(recordingSeconds):"00:00"}</strong></div>
-              <div className="producer-wave" aria-hidden="true">{Array.from({length:30},(_,i)=><i key={i} style={{height:Math.max(3,(recording||micReady?Math.min(1,level)*(0.24+.76*Math.abs(Math.sin(i*1.37+recordingSeconds*.7))):0)*64)+"px"}}/>)}</div>
-              <div className="producer-meter"><progress aria-label="Nivel para producción rápida" max={100} value={Math.round(level*100)}/><small>{formatPeakDb(peak)}</small></div>
-              {quickRecording&&recording?<button className="record-button recording producer-record" disabled={busy} onClick={stopRecording}><span/> Detener y crear canción</button>:<button className="primary-button producer-record" disabled={recording||busy||calibrating||!!editingTake||mixOpen} onClick={()=>void startRecording(true)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/></svg> Grabar y crear canción</button>}
-              <small>{mixOpen?"Cierra el mezclador para iniciar otra toma.":"Usa audífonos. La base se crea después de grabar."}</small>
+            <small className="japan-note">{mixOpen?"Cierra el mezclador para una nueva toma.":"La instrumental se genera al detener la grabación. Usa audífonos."}</small>
+          </section>
+          <section className="producer-home japan-beat" aria-label="Generador rápido de beat">
+            <header className="producer-heading"><div><p className="eyebrow">ZK / BEAT LAB · ビート</p><h2>Generador de Beat</h2><p>Instrumental desde cero.</p></div></header>
+            <div className="japan-beat-fields">
+              <label className="control"><span><strong>Tempo</strong><output>{quickBeatBpm} BPM</output></span><input aria-label="BPM del beat rápido" type="range" min={60} max={200} value={quickBeatBpm} disabled={recording||busy||mixOpen} onChange={e=>setQuickBeatBpm(+e.target.value)}/></label>
+              <label className="control"><span><strong>Tonalidad</strong></span><select aria-label="Tonalidad del beat rápido" value={beatRoot} disabled={recording||busy||mixOpen} onChange={e=>setBeatRoot(e.target.value)}>{["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"].flatMap((name,k)=>["minor","major"].map(scale=><option key={k+":"+scale} value={k+":"+scale}>{name} {scale==="minor"?"menor":"mayor"}</option>))}</select></label>
+              <label className="control"><span><strong>Duración</strong></span><select aria-label="Duración del beat rápido" value={beatSeconds} disabled={recording||busy||mixOpen} onChange={e=>setBeatSeconds(+e.target.value)}>{[15,30,60,90,120,180].map(s=><option key={s} value={s}>{s} s</option>)}</select></label>
             </div>
-          </div>
-        </section>
+            <div className="japan-beat-info"><span>{BEAT_GENRE_NAMES[quickGenre]}</span><span>{BEAT_MOOD_NAMES[quickMood]}</span><span>WAV 24 bit</span></div>
+            <button className="primary-button japan-generate" disabled={recording||busy||mixOpen||calibrating||!!editingTake} onClick={createQuickBeat}>Generar beat automático</button>
+            <button className="ghost-button" disabled={recording||busy||!!editingTake} onClick={()=>navigate("beat")}>Abrir Beat Lab avanzado</button>
+          </section>
+        </div>
         <footer className="footer studio-status">
           <div role={error ? "alert" : "status"} aria-live="polite">
             <span className={error ? "status-dot error-dot" : "status-dot live"} />
@@ -671,6 +696,7 @@ export default function App() {
           </div>
           <span>ZK Music Studio · procesamiento local</span>
         </footer>
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} pendingProduction={pendingProduction} onProductionConsumed={()=>setPendingProduction(null)} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
         <StudioGuide mode={studioMode} onMode={changeStudioMode} onNavigate={navigate} onDual={prepareDual} locked={recording||busy||calibrating||!!editingTake} mixOpen={mixOpen} micReady={micReady} beatName={beatName} takes={takes.length}/>
         <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:`${MAX_TRACKS} pistas · EQ y dinámica`,symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
         <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>
@@ -843,7 +869,7 @@ export default function App() {
         </section>
         {editingTake && <div className="panel editor-workspace"><TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> </div>}
 
-        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} pendingProduction={pendingProduction} onProductionConsumed={()=>setPendingProduction(null)} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+
 
         <section className="panel enhancement-panel studio-anchor" id="studio-voice">
           <div className="panel-heading">
