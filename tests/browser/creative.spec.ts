@@ -92,3 +92,20 @@ test("virtual piano inserts chords into the selected step",async({page})=>{
  await page.reload();await openPiano();
  await sample.selectOption(selected);await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("custom");
  });
+
+test("track effects support live transport and offline mix preview",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("4");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByText("Efectos de ambiente y color · pista 1",{exact:true}).click();
+ await page.getByRole("checkbox",{name:"Activar efectos pista 1"}).check();
+ await page.getByRole("button",{name:"Eco urbano",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Tiempo delay pista 1"})).toHaveValue("375");
+ await page.getByRole("button",{name:"Reproducir pistas",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Pausar pistas",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Detener pistas",exact:true}).click();
+ await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();
+ await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
+});
