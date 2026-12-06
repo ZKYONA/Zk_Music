@@ -392,6 +392,13 @@ export default function App() {
     }
   }
 
+  async function useStudioBacking(blob:Blob,name:string,tempo:number){
+    if(recordingLock.current||recording||busy||calibrating||editingTake)throw new Error("Termina la operación de grabación antes de cargar la base.");
+    await engineRef.current!.loadBeat(new File([blob],name,{type:"audio/wav"}));
+    setBeatName(name);setBpm(tempo);setCaptureMode("dual");
+    setError("");setStatus("Instrumental del estudio cargada. Proyecto guardado. Dual PRO listo para grabar.");
+  }
+
   async function previewBeat() {
     setError("");
     try {
@@ -789,7 +796,7 @@ export default function App() {
         </section>
         {editingTake && <div className="panel editor-workspace"><TakeEditor key={editingTake.id} take={editingTake} onClose={()=>setEditingId(null)} onSave={saveEditedTake}/> </div>}
 
-        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} onSave={saveMix} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
 
         <section className="panel enhancement-panel studio-anchor" id="studio-voice">
           <div className="panel-heading">

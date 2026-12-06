@@ -24,8 +24,8 @@ import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
-interface Props {guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onClose:()=>void}
-export function MixStudio({takes,onSave,onClose,navigation,guided=false}:Props){
+interface Props {guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onUseBacking?:(blob:Blob,name:string,tempo:number)=>Promise<void>;onClose:()=>void}
+export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=false}:Props){
   const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
   const tracks=history.present;
   function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
@@ -264,6 +264,23 @@ export function MixStudio({takes,onSave,onClose,navigation,guided=false}:Props){
       if(download){const u=URL.createObjectURL(result.blob),a=document.createElement("a");a.href=u;a.download=(projectName.trim().replace(/[\\/:*?"<>|]/g,"_")||"mezcla")+".wav";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
+  async function sendToRecorder(){
+    if(!onUseBacking||lock.current||busy||playing||!tracks.length)return;
+    lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      // Render without mastering so monitoring keeps room for the vocal.
+      const backing=await renderStudioMix(tracks,"off",groups);
+      const p=currentProject();await saveProject(p);
+      setProjectId(p.id);setSelectedProject(p.id);setProjectName(p.name);setProjectDirty(false);
+      if(recoveryReady.current&&!recovery){try{await discardRecovery();}catch{setRecoveryState("Proyecto guardado; no se pudo limpiar el respaldo.");}}
+      try{setProjectList(await listProjects());}catch{}
+      setProjectMessage("Proyecto guardado localmente.");
+      const name=p.name.trim().replace(/[\\/:*?"<>|]/g,"_").slice(0,100)||"Instrumental";
+      await onUseBacking(backing.blob,name+" · Base.wav",tempo);
+      onClose();
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo preparar la base de grabación.");}
+    finally{lock.current=false;setBusy(false);}
+  }
   const total=Math.max(0,...tracks.map(t=>t.offset+clipLength(t)));
   const timelineSpan=drag.current?.span??Math.min(300,Math.max(5,Math.ceil(total*1.5/5)*5));
   return <section className="panel mix-studio" aria-label="Mezclador multipista">
@@ -282,6 +299,7 @@ export function MixStudio({takes,onSave,onClose,navigation,guided=false}:Props){
       <label className="control"><span><strong>Importar audio</strong></span><input aria-label="Importar pistas" type="file" multiple accept="audio/*" disabled={busy||tracks.length>=MAX_TRACKS} onChange={e=>{void importFiles(e.target.files);e.target.value="";}}/></label></div>
     <div ref={beatRegion} className="studio-anchor beat-region">{!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
     {beatLab&&<BeatSequencer onBusyChange={setBeatBusy} disabled={operationBusy||playing||tracks.length>=MAX_TRACKS} onAdd={item=>{if(!tracks.length)setTempo(item.bpm);add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}</div>
+    {onUseBacking&&<section className="creative-assist" aria-label="Instrumental para grabar"><h3>Grabar encima de esta mezcla</h3><small>Renderiza las pistas audibles sin masterización, guarda el proyecto y carga el WAV en el grabador. Si ya tienes voces en la mezcla, siléncialas primero. Luego podrás cargar el proyecto guardado para añadir la nueva toma.</small><button className="primary-button" disabled={busy||playing||!tracks.length} onClick={()=>void sendToRecorder()}>Usar mezcla como instrumental</button></section>}
     <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
     <StudioTransport groups={groups} tempo={tempo} tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
     {tracks.length>0&&<section className="creative-assist" aria-label="Mezcla asistida"><p className="eyebrow">ZK SMART MIX / LOCAL</p><h3>Balance inicial de mezcla</h3><p className="quality-note">Analiza picos y RMS activo del audio recortado, sin subir archivos. Los roles son sugeridos por nombre y puedes corregirlos. No sustituye una mezcla final; conserva panorámica, automatización, recortes y audio original.</p><div className="controls-grid"><label className="control"><span><strong>Estilo de mezcla</strong></span><select aria-label="Estilo de mezcla asistida" disabled={busy||playing} value={mixStyle} onChange={e=>setMixStyle(e.target.value as MixStyle)}>{MIX_STYLES.map(s=><option key={s} value={s}>{MIX_STYLE_NAMES[s]}</option>)}</select></label>{tracks.map((t,i)=><label className="control" key={t.id}><span><strong>{t.name}</strong></span><select aria-label={`Rol de mezcla pista ${i+1}`} disabled={busy||playing} value={mixRoles[t.id]??inferMixRole(t.name)} onChange={e=>setMixRoles(old=>({...old,[t.id]:e.target.value as MixRole}))}>{MIX_ROLES.map(r=><option key={r} value={r}>{MIX_ROLE_NAMES[r]}</option>)}</select></label>)}</div><label className="toggle-row"><input type="checkbox" checked={applyFx} disabled={busy||playing} onChange={e=>setApplyFx(e.target.checked)}/><span>Reemplazar también EQ y compresión con presets del rol</span></label><button className="primary-button" disabled={busy||playing} onClick={()=>void applySmartMix()}>Analizar y ajustar mezcla</button>{mixReport&&<p role="status">{mixReport}</p>}</section>}

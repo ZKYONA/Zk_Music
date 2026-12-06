@@ -110,3 +110,6 @@ Vocal note suggestions now respect a selected root and chromatic, major, minor o
 
 ## Guided workspace
 Switch between the full professional workflow and a persistent guided mode. Guided mode offers real navigation to Beat Lab, Dual PRO preparation, recorded takes and the mixer. Quick mixer actions perform a non-destructive volume-only balance and render a balanced master preview, followed by explicit download. No recording starts automatically. Advanced modules remain accessible; the guide does not hide them. Recording beats and Beat Lab are distinct: export/import an instrumental WAV to use it in the vocal recorder.
+
+## Direct instrumental handoff
+In the mixer, choose **Usar mezcla como instrumental** to render the audible tracks without master processing, save the editable project, and transfer the WAV into the recording engine at the project tempo. Dual PRO is prepared; the user explicitly starts recording. Reopen the saved project to add the new vocal. The backing remains in memory for the recording session; the saved project is persistent. No automatic sample-accurate vocal alignment is claimed.

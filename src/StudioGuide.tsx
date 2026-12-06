@@ -14,7 +14,7 @@ export function StudioGuide({mode,onMode,onNavigate,onDual,locked,mixOpen,micRea
     <article><small>02 / VOZ</small><strong>Conserva la interpretación</strong><p>{mixOpen?"Cierra el mezclador tras guardar tu trabajo para grabar.":micReady?"Micrófono conectado.":"El micrófono se solicitará al grabar."} Dual PRO conserva voz directa y procesada.</p><button className="primary-button" disabled={locked||mixOpen} onClick={onDual}>Preparar grabación Dual PRO</button></article>
     <article><small>03 / EDICIÓN</small><strong>Perfecciona tu toma</strong><p>{takes?takes+" archivos en la biblioteca. Selecciona la toma que quieras editar.":"Graba una toma para acceder a edición y afinación."}</p><button className="ghost-button" disabled={locked||mixOpen||!takes} onClick={()=>onNavigate("takes")}>Ir a mis grabaciones</button></article>
     <article><small>04 / PRODUCCIÓN</small><strong>Mezcla y exporta</strong><p>Añade una versión de cada voz y su instrumental. Ajusta el balance y preescucha el master.</p><button className="primary-button" disabled={locked} onClick={()=>onNavigate("mix")}>Abrir producción guiada</button></article>
-   </div><small>El Beat Lab y el reproductor de grabación son espacios distintos: exporta el instrumental WAV desde el mezclador y cárgalo en grabación si quieres cantar encima.</small>
+   </div><small>Crea un beat, añádelo al mezclador y pulsa “Usar mezcla como instrumental”. El estudio guarda el proyecto y carga la base directamente en grabación Dual PRO.</small>
   </>:<small>Acceso directo a todos los módulos. Cambia a Guiado si quieres una ruta paso a paso.</small>}
  </section>;
 }
