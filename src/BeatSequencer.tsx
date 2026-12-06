@@ -1,3 +1,4 @@
+import {AIProducer} from "./AIProducer";
 import {loadDrums} from "./audio/zk-next/drumLoader";
 import {SongArrangement} from "./SongArrangement";
 import {VirtualPiano} from "./VirtualPiano";
@@ -93,6 +94,7 @@ export function BeatSequencer({disabled,onAdd,onClose,onBusyChange}:Props){
     <label className="control"><span><strong>Tempo sugerido</strong><output>{suggestedBpm??BEAT_TEMPOS[genre]} BPM</output></span><input aria-label="Tempo sugerido" type="range" min={60} max={200} disabled={busy} value={suggestedBpm??BEAT_TEMPOS[genre]} onChange={e=>setSuggestedBpm(+e.target.value)}/><button type="button" className="ghost-button" disabled={busy||suggestedBpm===null} onClick={()=>setSuggestedBpm(null)}>Tempo del género</button></label>
     <label className="toggle-row"><input type="checkbox" aria-label="Sugerir arreglo de canción" checked={fullSong} disabled={busy} onChange={e=>setFullSong(e.target.checked)}/><span>Crear arreglo de canción con secciones</span></label>
     <button className="primary-button" disabled={busy} onClick={suggest}>Sugerir beat editable</button></div><small>Genera batería, bajo y acordes según género, emoción y tempo, con dos instrumentos grabados y variación humana. Asistente procedural local, sin IA generativa externa. Reemplaza el patrón actual; puedes editar cada nota.</small></section>
+  <AIProducer disabled={busy||disabled} onBusyChange={value=>{if(value)startOperation();else endOperation();}} onApply={next=>{setPattern(next);setRequestedBar(0);setRendered(null);setError("");}}/>
   <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><button className="ghost-button" disabled={busy} onClick={downloadMidi}>Exportar MIDI</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
   {patternMessage&&<small role="status">{patternMessage}</small>}
   <SongArrangement pattern={pattern} disabled={busy} onChange={change}/>
