@@ -143,3 +143,18 @@ test("repeat creates sequential editable clips and undo removes the entire batch
  await page.getByRole("combobox",{name:"Cuadrícula de clips"}).selectOption("bar");await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();await expect(page.getByRole("combobox",{name:"Cuadrícula de clips"})).toHaveValue("bar");
 });
+
+test("group faders and mutes affect live and offline audio and survive project reload",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("4");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByRole("combobox",{name:"Grupo pista 1",exact:true}).selectOption("drums");
+ await page.getByRole("slider",{name:"Volumen grupo Batería",exact:true}).fill("-6");
+ await page.getByRole("checkbox",{name:"Silenciar grupo Batería",exact:true}).check();
+ await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();await expect(page.getByText("No hay pistas audibles.",{exact:true})).toBeVisible();
+ await page.getByRole("checkbox",{name:"Silenciar grupo Batería",exact:true}).uncheck();
+ await page.getByRole("button",{name:"Reproducir pistas",exact:true}).click();await expect(page.getByRole("button",{name:"Pausar pistas",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Detener pistas",exact:true}).click();await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await expect(page.getByRole("combobox",{name:"Grupo pista 1",exact:true})).toHaveValue("drums");await expect(page.getByRole("slider",{name:"Volumen grupo Batería",exact:true})).toHaveValue("-6");
+});

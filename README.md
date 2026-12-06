@@ -90,3 +90,6 @@ The UI, project backup, Smart Mix, playback, rendering and MCP share the 32-trac
 
 ## Dual PRO recording
 The optional Dual PRO capture mode records direct mono and processed stereo vocal through a single two-input PCM AudioWorklet with three internal channels. It exports two separate 24-bit WAVs with equal frame counts and saves both in one IndexedDB transaction. Direct input may already include hardware/browser processing; the processed chain can introduce latency, so matching capture clocks does not imply phase alignment. The beat remains monitoring-only. Memory bounds are calculated from the actual device sample rate, up to 180 seconds per take. No microphone access is exposed to MCP.
+
+## Group mixing
+Assign clips to vocals, backing, drums, bass or instruments. Group gain and mute are linear controls shared by live transport and offline export, persisted in project backups. Individual faders remain independent; pre-fader stems ignore groups. This is not yet summed nonlinear bus processing or send effects. Group settings are separate from track-edit undo history.
