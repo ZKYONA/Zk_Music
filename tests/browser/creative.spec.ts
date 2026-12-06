@@ -158,3 +158,14 @@ test("group faders and mutes affect live and offline audio and survive project r
  await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
  await expect(page.getByRole("combobox",{name:"Grupo pista 1",exact:true})).toHaveValue("drums");await expect(page.getByRole("slider",{name:"Volumen grupo Batería",exact:true})).toHaveValue("-6");
 });
+
+test("live spectrum reads actual mix peaks and resets on stop",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("4");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ const analyzer=page.getByRole("region",{name:"Analizador de mezcla PRO"}),left=analyzer.getByLabel("Pico master L",{exact:true});
+ await expect(left).toHaveText("−∞ dBFS");await page.getByRole("button",{name:"Reproducir pistas",exact:true}).click();
+ await expect.poll(async()=>Number.parseFloat(await left.textContent()??""),{timeout:5000}).toBeGreaterThan(-85);
+ await expect(analyzer.getByRole("img",{name:"Espectro de frecuencia de la mezcla"})).toBeVisible();
+ await page.getByRole("button",{name:"Detener pistas",exact:true}).click();await expect(left).toHaveText("−∞ dBFS");
+ await page.getByRole("checkbox",{name:"Mostrar analizador PRO"}).uncheck();await expect(analyzer).toHaveCount(0);
+});
