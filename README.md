@@ -164,3 +164,6 @@ The dedicated Windows desktop workflow packages the existing studio as a standal
 
 ## One-click microphone-to-song workflow
 Choose genre, mood and rap/melodic delivery in Graba y crea, click Grabar y crear canción, then Detener y crear canción. The original mono PCM recording is retained in the take library. A single-use request opens the mixer and produces a new arrangement, pitch correction, de-essing, backing ducking and balanced master automatically. A partial or very short capture is kept rather than auto-produced. The beat is rendered after recording, not in real time; no automatic playback starts. The desktop smoke test exercises the actual EXE with a simulated microphone and this full workflow.
+
+## Production-first interface
+The quick producer occupies a dedicated first-screen panel with genre, mood, delivery, initial tempo, live input-level display and the recording/stop action in the same location. The detailed recording controls and existing modules remain accessible. The master audio player is shown directly within the automatic result panel. Status and errors are visible near the production workspace. The level display is driven by microphone metrics; the decorative bar envelope is not an audio waveform.

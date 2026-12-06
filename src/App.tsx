@@ -364,7 +364,7 @@ export default function App() {
       return;
     }
     setActivePage(page);
-    const ids:Record<string,string>={record:"studio-record",takes:"studio-takes",voice:"studio-voice",performance:"studio-performance",ai:"studio-ai"};
+    const ids:Record<string,string>={record:"studio-create",takes:"studio-takes",voice:"studio-voice",performance:"studio-performance",ai:"studio-ai"};
     document.getElementById(ids[page])?.scrollIntoView({block:"start",behavior:"instant"});
   }
   function openMixer(){navigate("mix");}
@@ -645,6 +645,32 @@ export default function App() {
           </div>
         </header>
 
+        <section className="producer-home studio-anchor" id="studio-create" aria-label="Grabar y producir automáticamente">
+          <header className="producer-heading"><div><p className="eyebrow">ZK / AUTO PRODUCER</p><h2>De tu voz a una canción.</h2><p>Elige un sonido. Graba tu interpretación. Nosotros generamos la base y el master.</p></div><span className="producer-local"><span className="status-dot live"/> MOTOR LOCAL</span></header>
+          <div className="producer-layout">
+            <div className="producer-settings"><div className="producer-fields">
+              <label className="control"><span><strong>Género</strong></span><select aria-label="Género de grabación automática" value={quickGenre} disabled={recording||busy||mixOpen} onChange={e=>setQuickGenre(e.target.value as BeatGenre)}>{BEAT_GENRES.map(g=><option key={g} value={g}>{BEAT_GENRE_NAMES[g]}</option>)}</select></label>
+              <label className="control"><span><strong>Estilo</strong></span><select aria-label="Estilo de grabación automática" value={quickMood} disabled={recording||busy||mixOpen} onChange={e=>setQuickMood(e.target.value as BeatMood)}>{BEAT_MOODS.map(m=><option key={m} value={m}>{BEAT_MOOD_NAMES[m]}</option>)}</select></label>
+              <label className="control"><span><strong>Interpretación</strong></span><select aria-label="Interpretación de grabación automática" value={quickDelivery} disabled={recording||busy||mixOpen} onChange={e=>setQuickDelivery(e.target.value as VocalDelivery)}><option value="rap">Chanteo / rap</option><option value="melodic">Melódica / cantada</option></select></label>
+            </div><div className="producer-specs"><span><small>TEMPO INICIAL</small><strong>{BEAT_TEMPOS[quickGenre]} BPM</strong></span><span><small>AFINACIÓN</small><strong>{quickDelivery==="rap"?"Suave":"Melódica"}</strong></span><span><small>SALIDA</small><strong>WAV 24 bit</strong></span></div>
+            <div className="producer-steps" aria-label="Flujo automático"><span>01 Voz</span><span>02 Beat</span><span>03 Afinación</span><span>04 Master</span></div>
+            </div>
+            <div className={"producer-capture"+(quickRecording&&recording?" is-recording":"")}>
+              <div className="producer-capture-top"><span>{quickRecording&&recording?"GRABANDO":micReady?"MIC CONECTADO":"MICRÓFONO"}</span><strong>{quickRecording&&recording?formatRecordingTime(recordingSeconds):"00:00"}</strong></div>
+              <div className="producer-wave" aria-hidden="true">{Array.from({length:30},(_,i)=><i key={i} style={{height:Math.max(3,(recording||micReady?Math.min(1,level)*(0.24+.76*Math.abs(Math.sin(i*1.37+recordingSeconds*.7))):0)*64)+"px"}}/>)}</div>
+              <div className="producer-meter"><progress aria-label="Nivel para producción rápida" max={100} value={Math.round(level*100)}/><small>{formatPeakDb(peak)}</small></div>
+              {quickRecording&&recording?<button className="record-button recording producer-record" disabled={busy} onClick={stopRecording}><span/> Detener y crear canción</button>:<button className="primary-button producer-record" disabled={recording||busy||calibrating||!!editingTake||mixOpen} onClick={()=>void startRecording(true)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/></svg> Grabar y crear canción</button>}
+              <small>{mixOpen?"Cierra el mezclador para iniciar otra toma.":"Usa audífonos. La base se crea después de grabar."}</small>
+            </div>
+          </div>
+        </section>
+        <footer className="footer studio-status">
+          <div role={error ? "alert" : "status"} aria-live="polite">
+            <span className={error ? "status-dot error-dot" : "status-dot live"} />
+            <span>{error || status}</span>
+          </div>
+          <span>ZK Music Studio · procesamiento local</span>
+        </footer>
         <StudioGuide mode={studioMode} onMode={changeStudioMode} onNavigate={navigate} onDual={prepareDual} locked={recording||busy||calibrating||!!editingTake} mixOpen={mixOpen} micReady={micReady} beatName={beatName} takes={takes.length}/>
         <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:`${MAX_TRACKS} pistas · EQ y dinámica`,symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
         <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>
@@ -652,7 +678,7 @@ export default function App() {
             <div className="panel-heading">
               <div>
                 <p className="eyebrow">01 · GRABAR</p>
-                <h2>Beat + voz</h2>
+                <h2>Grabación avanzada</h2>
               </div>
               <div className="recording-meter-block">
                 <div className="recording-meter-meta">
@@ -695,14 +721,13 @@ export default function App() {
                 <button className="record-button" onClick={()=>void startRecording()} disabled={busy || calibrating || !!editingTake || mixOpen}>
                   <span /> Grabar
                 </button>
-              ) : (
+              ) : !quickRecording ? (
                 <button className="record-button recording" onClick={stopRecording} disabled={busy}>
-                  <span /> {quickRecording?"Detener y crear canción":"Detener"}
+                  <span /> Detener
                 </button>
-              )}
+              ) : <small>Grabación automática en el panel superior.</small>}
             </div>
 
-            <section className="creative-assist" aria-label="Grabar y producir automáticamente"><p className="eyebrow">ZK / GRABA Y CREA</p><h3>Graba tu voz y crea tu canción</h3><small>Elige tu sonido, graba con el micrófono y detén la toma. El productor genera la base, aplica afinación y mezcla automáticamente. No reproduce un beat anterior.</small><div className="controls-grid"><label className="control"><span><strong>Género</strong></span><select aria-label="Género de grabación automática" value={quickGenre} disabled={recording||busy||mixOpen} onChange={e=>setQuickGenre(e.target.value as BeatGenre)}>{BEAT_GENRES.map(g=><option key={g} value={g}>{BEAT_GENRE_NAMES[g]}</option>)}</select></label><label className="control"><span><strong>Estilo</strong></span><select aria-label="Estilo de grabación automática" value={quickMood} disabled={recording||busy||mixOpen} onChange={e=>setQuickMood(e.target.value as BeatMood)}>{BEAT_MOODS.map(m=><option key={m} value={m}>{BEAT_MOOD_NAMES[m]}</option>)}</select></label><label className="control"><span><strong>Interpretación</strong></span><select aria-label="Interpretación de grabación automática" value={quickDelivery} disabled={recording||busy||mixOpen} onChange={e=>setQuickDelivery(e.target.value as VocalDelivery)}><option value="rap">Chanteo / rap</option><option value="melodic">Melódica / cantada</option></select></label></div><button className="primary-button" disabled={recording||busy||calibrating||!!editingTake||mixOpen} onClick={()=>void startRecording(true)}>Grabar y crear canción</button><small>Usa audífonos y canta con un pulso regular. El tiempo de generación depende de la duración y el equipo. Puedes modificar y exportar el proyecto resultante.</small></section>
             <label className="control">
               <span><strong>Modo de captura</strong><output>PCM · 24 bit</output></span>
               <select aria-label="Modo de captura" value={captureMode} disabled={recording || busy} onChange={event => setCaptureMode(event.target.value as CaptureMode)}>
@@ -777,6 +802,7 @@ export default function App() {
 
           <div className="record-side">
             <article className="panel recording-library">
+            {!takes.length&&<div className="producer-empty"><p className="eyebrow">BIBLIOTECA</p><h3>Tus grabaciones</h3><p>Las tomas originales aparecen aquí. Graba o produce una canción para empezar.</p></div>}
             <div className="studio-anchor" id="studio-takes"><TakeLibrary
               takes={takes}
               onRename={renameTake}
@@ -1016,13 +1042,7 @@ export default function App() {
         </section>
 
         <Songwriter/>
-        <footer className="footer">
-          <div role={error ? "alert" : "status"} aria-live="polite">
-            <span className={error ? "status-dot error-dot" : "status-dot live"} />
-            <span>{error || status}</span>
-          </div>
-          <span>ZK Music Studio · procesamiento local</span>
-        </footer>
+
       </section>
     </main>
   );

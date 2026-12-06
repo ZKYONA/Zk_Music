@@ -1209,3 +1209,43 @@ nav { display: grid; gap: 8px; }
 .pitch-note-graph{background:rgba(10,7,18,.5);border:1px solid rgba(175,142,220,.25);border-radius:8px;color:#b9a6d0;overflow:hidden}.pitch-note-graph svg{display:block;width:100%;height:auto}
 
 .studio-guide{display:grid;gap:10px;border:1px solid rgba(174,145,225,.28);border-radius:13px;background:rgba(29,20,44,.48);padding:14px;margin-bottom:14px;min-width:0}.studio-guide header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.studio-guide h3{margin:0}.guide-mode-switch{display:flex;gap:5px}.guide-mode-switch button[aria-pressed=true]{border-color:#b69be8;background:rgba(182,155,232,.18)}.guide-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.guide-steps article{display:flex;flex-direction:column;gap:6px;min-width:0;border:1px solid rgba(174,145,225,.2);padding:12px;border-radius:9px}.guide-steps article p{font-size:.8rem;line-height:1.4;overflow-wrap:anywhere;margin:0;flex:1}.guide-steps article small{color:#bda5e7}.guide-steps article .editor-actions{margin:0}@media(max-width:660px){.guide-steps{grid-template-columns:1fr}}
+
+/* Desktop production-first workspace. Keep the landscape art in the header, not beneath controls. */
+.sakura-studio .workspace{padding-top:18px;padding-bottom:28px}
+.sakura-studio .sakura-hero{min-height:120px;border-radius:12px;margin-bottom:12px;padding:18px 24px}
+.producer-home{border:1px solid #4b435e;border-radius:14px;padding:20px;margin:0 0 12px;background:linear-gradient(140deg,#242134,#171722);box-shadow:0 8px 24px #0b091744;min-width:0}
+.producer-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+.producer-heading h2{font-size:clamp(23px,2.7vw,34px);line-height:1.12;letter-spacing:-.035em;margin:3px 0 6px;color:#f7f1fa}
+.producer-heading p:not(.eyebrow){margin:0;color:#c1b9cd;font-size:13px;line-height:1.5}
+.producer-heading .eyebrow{color:#cbb2e8;letter-spacing:.14em}
+.producer-local{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.07em;color:#b7cbbd;white-space:nowrap}
+.producer-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,1fr);gap:16px;align-items:stretch}
+.producer-settings{display:grid;align-content:start;gap:12px;min-width:0}
+.producer-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sakura-studio .producer-fields .control{margin:0;padding:9px;background:#1a1926;border:1px solid #484053;border-radius:8px;min-width:0}
+.sakura-studio .producer-fields select{width:100%;min-width:0;font-size:13px}
+.producer-specs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:1px solid #41394e;background:#1a1926;border-radius:8px;padding:10px}
+.producer-specs>span{display:grid;gap:4px;min-width:0}.producer-specs small{font-size:9px;color:#b4a9c4;letter-spacing:.06em}.producer-specs strong{font-size:14px;color:#eee7f7;font-variant-numeric:tabular-nums}
+.producer-steps{display:flex;gap:6px;flex-wrap:wrap;color:#c5b6d6;font-size:11px}.producer-steps span{padding:4px 8px;border-left:2px solid #8975a6;background:#252234;border-radius:3px}
+.producer-capture{display:grid;gap:8px;padding:14px;border:1px solid #50465e;background:#12121d;border-radius:10px;min-width:0}
+.producer-capture.is-recording{border-color:#c65d75}
+.producer-capture-top,.producer-meter{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.producer-capture-top span{font-size:10px;color:#b7adc6;letter-spacing:.08em}
+.producer-capture-top strong{font-size:21px;font-variant-numeric:tabular-nums;font-weight:600;color:#eee6f8}
+.producer-wave{display:flex;align-items:center;justify-content:center;gap:3px;height:52px;overflow:hidden;border-radius:6px;background:repeating-linear-gradient(90deg,#191825 0,#191825 23px,#211e2c 24px)}
+.producer-wave i{width:4px;max-height:48px;flex:1;max-width:6px;border-radius:2px;background:#8a7ca4}
+.producer-capture.is-recording .producer-wave i{background:#e98ca5}
+.producer-meter progress{flex:1;min-width:0;height:7px;accent-color:#7ecca7}
+.producer-meter small{font-size:10px;color:#bcb0ca;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sakura-studio .producer-record{display:flex;align-items:center;justify-content:center;gap:8px;min-height:47px;width:100%;font-weight:750;font-size:14px;border-radius:8px;background:#b8a1e0;color:#171222;border:1px solid #d0bced;box-shadow:none}
+.sakura-studio .producer-record.recording{background:#c44b6b;color:white;border-color:#df7d96}
+.producer-capture>small{font-size:11px;line-height:1.4;color:#b7adc6}
+.sakura-studio .studio-status{margin:0 0 12px;padding:8px 12px;border:1px solid #3c374a;border-radius:8px;background:#171722;font-size:11px;gap:10px}
+.studio-status>div{min-width:0;overflow-wrap:anywhere}.studio-status>span{white-space:nowrap}
+.producer-empty h3{margin:3px 0 8px;font-size:16px}.producer-empty p:not(.eyebrow){font-size:12px;color:#c4b8d0;line-height:1.5;margin:0}
+.producer-result{border-color:#78718e;background:linear-gradient(125deg,#29263a,#1a1b27)}
+.producer-result header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.producer-result header h3{margin:0}.producer-result p[role=status]{font-size:12px;line-height:1.5;color:#d0c9da;overflow-wrap:anywhere}
+.producer-result .editor-preview audio{width:100%;max-width:100%}
+@media(max-width:1200px){.producer-fields{grid-template-columns:1fr}.producer-fields .control{padding:6px 8px!important}}
+@media(max-width:980px){.producer-layout{grid-template-columns:minmax(0,1fr) minmax(210px,1fr)}.producer-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.producer-home{padding:12px}.producer-layout{grid-template-columns:minmax(0,1fr)}.producer-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.producer-local{display:none}.studio-status>span{display:none}.producer-specs strong{font-size:12px}}
