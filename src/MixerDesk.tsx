@@ -10,10 +10,10 @@ export function MixerDesk({tempo,grid,tracks,meters,playhead,span,disabled,onCha
   <header className="desk-heading"><div><p className="eyebrow">SAKURA / MESA DE MEZCLA</p><h3>Arreglo y canales</h3></div><span className="chip">{tracks.length}/8 pistas · 48 kHz</span></header>
   {!tracks.length?<p className="desk-empty">Importa audio, añade una toma o crea un beat para comenzar. Aquí aparecerán los clips y los canales reales de tu proyecto.</p>:<>
    <div className="desk-arrangement" aria-label="Vista general de la línea de tiempo">
-    <div className="desk-ruler"><span>PISTA</span><div>{grid==="seconds"||grid==="free"?Array.from({length:5},(_,i)=><small key={i}>{(span*i/4).toFixed(1)}s</small>):timelineTicks(span,tempo).map(t=><small key={t.seconds}>C{t.label}</small>)}</div></div>
+    <div className="desk-ruler"><span>PISTA</span><div className={grid==="seconds"||grid==="free"?"":"musical-ruler"}>{grid==="seconds"||grid==="free"?Array.from({length:5},(_,i)=><small key={i}>{(span*i/4).toFixed(1)}s</small>):timelineTicks(span,tempo).map(t=><small style={{left:`${t.seconds/span*100}%`}} key={t.seconds}>C{t.label}</small>)}</div></div>
     {tracks.map((t,i)=><div className={`desk-lane ${tone(i)}`} key={t.id}>
      <button className="desk-lane-name" title={t.name} onClick={()=>onInspect(t.id)}><span>{i+1}</span><strong>{t.name}</strong></button>
-     <div className="desk-lane-timeline"><button className="desk-clip" title={`${t.name} · ${clipLength(t).toFixed(2)} s`} aria-label={`Inspeccionar clip ${i+1}`} onClick={()=>onInspect(t.id)} style={{left:`${t.offset/span*100}%`,width:`${clipLength(t)/span*100}%`,opacity:t.mute||(hasSolo&&!t.solo)?.35:1}}>
+     <div className={`desk-lane-timeline ${grid!=="seconds"&&grid!=="free"?"musical-grid":""}`} style={grid!=="seconds"&&grid!=="free"?{backgroundSize:`${240/tempo/span*100}% 100%`}:undefined}><button className="desk-clip" title={`${t.name} · ${clipLength(t).toFixed(2)} s`} aria-label={`Inspeccionar clip ${i+1}`} onClick={()=>onInspect(t.id)} style={{left:`${t.offset/span*100}%`,width:`${clipLength(t)/span*100}%`,opacity:t.mute||(hasSolo&&!t.solo)?.35:1}}>
       {t.peaks?.length?<span className="desk-wave" aria-hidden="true">{t.peaks.filter((_,j)=>{const sec=(j+.5)*t.duration/t.peaks!.length;return sec>=(t.trimStart??0)&&sec<=(t.trimEnd??t.duration);}).map((p,j)=><i key={j} style={{height:`${Math.max(3,p*100)}%`}}/>)}</span>:null}
       <small>{t.name}</small>
      </button><i className="desk-cursor" style={{left:`${Math.min(100,playhead/span*100)}%`}}/></div>

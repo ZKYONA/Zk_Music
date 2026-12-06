@@ -118,3 +118,16 @@ test("advanced effect presets expose chorus and peak protection",async({page})=>
  await page.getByRole("button",{name:"Control de picos",exact:true}).click();await expect(page.getByRole("slider",{name:"Protección de picos pista 1"})).toHaveValue("0.4");
  await page.getByRole("slider",{name:"Chorus pista 1",exact:true}).fill("0.5");await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
 });
+
+test("project tempo grid aligns clips and survives a saved project",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Mover pista 1",exact:true})).toBeVisible();
+ await page.getByRole("slider",{name:"Tempo del proyecto",exact:true}).fill("120");
+ await page.getByRole("combobox",{name:"Cuadrícula de clips"}).selectOption("beat");
+ const clip=page.getByRole("slider",{name:"Mover pista 1",exact:true});await clip.focus();await page.keyboard.press("ArrowRight");await expect(clip).toHaveAttribute("aria-valuenow","0.5");
+ await expect(page.getByRole("region",{name:"Cuadrícula musical"})).toBeVisible();
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();await expect(page.getByRole("slider",{name:"Tempo del proyecto",exact:true})).toHaveValue("120");await expect(page.getByRole("slider",{name:"Mover pista 1",exact:true})).toHaveAttribute("aria-valuenow","0.5");
+});
