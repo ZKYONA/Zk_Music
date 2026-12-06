@@ -418,3 +418,21 @@ test("32-track session imports, mixes, saves and reopens without truncation",asy
  await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
  await expect(page.getByRole("slider",{name:"Mover pista 32",exact:true})).toBeVisible();
 });
+
+test("dual PRO captures both matched 24-bit files and persists them together",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("dual");
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(1000);
+ await page.getByRole("button",{name:"Detener",exact:true}).click();
+ await expect(page.getByText("Dos tomas sincronizadas WAV guardadas localmente.",{exact:true})).toBeVisible();
+ const cards=page.getByRole("region",{name:"Tomas grabadas"}).locator(".take-card");
+ await expect(cards).toHaveCount(2);
+ const buffers:Buffer[]=[];
+ for(let i=0;i<2;i++){const download=page.waitForEvent("download");await cards.nth(i).getByRole("button",{name:"WAV",exact:true}).click();buffers.push(await readFile((await (await download).path())!));}
+ expect(buffers.map(b=>b.readUInt16LE(22)).sort()).toEqual([1,2]);
+ expect(buffers.every(b=>b.readUInt16LE(34)===24&&b.subarray(44).some(v=>v!==0))).toBe(true);
+ expect(buffers[0].readUInt32LE(40)/buffers[0].readUInt16LE(32)).toEqual(buffers[1].readUInt32LE(40)/buffers[1].readUInt16LE(32));
+ await page.reload();await expect(page.getByRole("region",{name:"Tomas grabadas"}).locator(".take-card")).toHaveCount(2);
+});

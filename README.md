@@ -87,3 +87,6 @@ Local stdio server using handshake versions through 2025-11-25. Configure a comp
 
 ## Expanded arrangement capacity
 The UI, project backup, Smart Mix, playback, rendering and MCP share the 32-track ceiling. Audio files and decoded PCM each retain a separate 128 MiB budget and a five-minute project limit; 32 simultaneous long clips are not guaranteed. Imports exceeding available track slots are rejected atomically rather than truncated.
+
+## Dual PRO recording
+The optional Dual PRO capture mode records direct mono and processed stereo vocal through a single two-input PCM AudioWorklet with three internal channels. It exports two separate 24-bit WAVs with equal frame counts and saves both in one IndexedDB transaction. Direct input may already include hardware/browser processing; the processed chain can introduce latency, so matching capture clocks does not imply phase alignment. The beat remains monitoring-only. Memory bounds are calculated from the actual device sample rate, up to 180 seconds per take. No microphone access is exposed to MCP.
