@@ -131,3 +131,15 @@ test("project tempo grid aligns clips and survives a saved project",async({page}
  await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
  await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();await expect(page.getByRole("slider",{name:"Tempo del proyecto",exact:true})).toHaveValue("120");await expect(page.getByRole("slider",{name:"Mover pista 1",exact:true})).toHaveAttribute("aria-valuenow","0.5");
 });
+
+test("repeat creates sequential editable clips and undo removes the entire batch",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("slider",{name:"Tempo del beat",exact:true}).fill("120");await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Tempo del proyecto",exact:true})).toHaveValue("120");
+ await page.getByRole("combobox",{name:"Repeticiones pista 1",exact:true}).selectOption("2");await page.getByRole("button",{name:"Repetir pista 1",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Mover pista 3",exact:true})).toBeVisible();
+ const second=Number(await page.getByRole("slider",{name:"Mover pista 2",exact:true}).getAttribute("aria-valuenow")),third=Number(await page.getByRole("slider",{name:"Mover pista 3",exact:true}).getAttribute("aria-valuenow"));expect(second).toBeGreaterThan(0);expect(third).toBeCloseTo(second*2,5);
+ await page.getByRole("button",{name:"Deshacer",exact:true}).click();await expect(page.getByRole("slider",{name:"Mover pista 2",exact:true})).toHaveCount(0);
+ await page.getByRole("combobox",{name:"Cuadrícula de clips"}).selectOption("bar");await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();await expect(page.getByRole("combobox",{name:"Cuadrícula de clips"})).toHaveValue("bar");
+});
