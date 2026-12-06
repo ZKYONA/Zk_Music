@@ -1,3 +1,5 @@
+import {HitLabPanel} from "./HitLabPanel";
+import {HIT_PROFILES,HIT_DETAILS,HIT_MAX_SECONDS,planHitVersion,type HitVersion,type HitProfile} from "./audio/zk-next/hitLab";
 import {reviewMaster} from "./audio/zk-next/mastering";
 import {MixCommandPanel} from "./MixCommandPanel";
 import {VoiceProducer,type VoiceProductionOptions} from "./VoiceProducer";
@@ -57,6 +59,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   const [mixRoles,setMixRoles]=useState<Record<string,MixRole>>({});
   const [mixReport,setMixReport]=useState("");
   const [autoReport,setAutoReport]=useState("");
+  const [hitVersions,setHitVersions]=useState<HitVersion[]>([]),[hitStatus,setHitStatus]=useState("");
   const [applyFx,setApplyFx]=useState(false);
   const [projectName,setProjectName]=useState("Mi proyecto");
   const [projectLyrics,setProjectLyrics]=useState("");
@@ -79,6 +82,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   const [recovery,setRecovery]=useState<MixProject|null>(null);
   const [recoveryState,setRecoveryState]=useState("");
   const recoveryReady=useRef(false);
+  useEffect(()=>{setHitVersions([]);setHitStatus("");},[tracks,groups,master,tempo,grid,projectName,projectLyrics]);
   const [recoveryLoaded,setRecoveryLoaded]=useState(false);
   useEffect(()=>{
     if(!navigation||handledNavigation.current===navigation.request)return;
@@ -270,6 +274,32 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       if(download){const u=URL.createObjectURL(result.blob),a=document.createElement("a");a.href=u;a.download=(projectName.trim().replace(/[\\/:*?"<>|]/g,"_")||"mezcla")+".wav";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
+  async function generateHitVersions(){
+    if(lock.current||busy||playing||projectDirty||!projectId||!tracks.length)return;
+    const duration=Math.max(...tracks.map(t=>t.offset+clipLength(t)));
+    if(duration>HIT_MAX_SECONDS)return;
+    lock.current=true;setBusy(true);setError("");setHitVersions([]);
+    try{
+      const versions:HitVersion[]=[];
+      for(const profile of HIT_PROFILES){
+        setHitStatus("Procesando "+(versions.length+1)+"/3 · "+HIT_DETAILS[profile].name+"…");
+        const variant=planHitVersion(tracks,profile,groups),result=await renderStudioMix(variant,HIT_DETAILS[profile].master,groups);
+        versions.push({profile,tracks:variant,result});
+      }
+      setHitVersions(versions);setHitStatus("3 versiones listas. Compara antes de elegir.");
+    }catch(e){setHitStatus("No se pudieron completar las comparativas.");setError(e instanceof Error?e.message:"Hit Lab no pudo renderizar.");}finally{lock.current=false;setBusy(false);}
+  }
+  async function chooseHitVersion(profile:HitProfile){
+    const v=hitVersions.find(x=>x.profile===profile);
+    if(!v||lock.current||busy||playing||projectDirty||!projectId)return;
+    lock.current=true;setBusy(true);setError("");
+    try{
+      const p:MixProject={...currentProject(),id:crypto.randomUUID(),name:projectName.slice(0,85)+" · "+HIT_DETAILS[profile].name,tracks:v.tracks,master:HIT_DETAILS[profile].master};
+      await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(v.result);setDirty(false);setProjectDirty(false);setProjectMessage("Versión elegida guardada como copia. Original conservado.");setAutoReport("Versión de Hit Lab guardada como copia · "+HIT_DETAILS[profile].name+".");
+      try{setProjectList(await listProjects());}catch{}
+      setHitVersions([]);setHitStatus("");
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la versión.");}finally{lock.current=false;setBusy(false);}
+  }
   async function autoProduce(options:VoiceProductionOptions){
     if(lock.current||busy||playing||tracks.length)return;
     lock.current=true;setBusy(true);setError("");setAutoReport("Analizando fuentes y preparando producción…");
@@ -326,6 +356,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       <MixerDesk groups={groups} tempo={tempo} grid={grid} tracks={tracks} meters={meters} playhead={playhead} span={timelineSpan} disabled={busy} onChange={update} onInspect={inspectTrack}/>
       {autoReport&&<section className="creative-assist producer-result" aria-label="Resultado de producción automática"><header><div><p className="eyebrow">ZK / RESULTADO · 楽曲</p><h3>{preview&&!dirty?"Tu canción está lista":busy?"Produciendo tu canción":"Producción automática"}</h3></div><span className="chip">{busy?"Procesando":preview&&!dirty?"Master listo":"Revisión"}</span></header><p role="status">{autoReport}</p>{preview&&url&&<div className="editor-preview japan-master-player"><div className="japan-cover" aria-hidden="true"><strong>ZK</strong><small>音楽</small></div><div className="japan-master-audio"><strong>{projectName}</strong><audio aria-label="Escuchar canción producida" controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div></div>}{preview&&!dirty&&tracks.length>0&&<div className="editor-actions"><button className="primary-button" disabled={busy||playing} onClick={()=>void render(false,true)}>Descargar canción WAV</button><button className="ghost-button" disabled={busy||playing} onClick={()=>document.querySelector(".mix-studio .editor-preview audio")?.scrollIntoView({block:"center"})}>Ver reproductor</button></div>}</section>}
     </div>
+    {tracks.length>0&&<HitLabPanel versions={hitVersions} busy={busy||playing} duration={Math.max(...tracks.map(t=>t.offset+clipLength(t)))} canRun={!!projectId&&!projectDirty} canSave={!!projectId&&!projectDirty} status={hitStatus} onRun={()=>void generateHitVersions()} onChoose={p=>void chooseHitVersion(p)} onDiscard={()=>{setHitVersions([]);setHitStatus("");}}/>}
     {guided&&<section className="studio-guide" aria-label="Producción guiada"><p className="eyebrow">ZK / QUICK PRODUCTION</p><h3>Prepara tu mezcla</h3><p className="quality-note">{tracks.length?`${tracks.length} pistas listas. Usa una sola versión de cada toma para evitar duplicar la voz.`:"Añade tomas guardadas o importa audio desde los controles de abajo."} El balance automático solo modifica volumen; conserva tus efectos.</p><div className="editor-actions"><button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>{setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}}>Crear base musical</button><button className="primary-button" disabled={busy||playing||!tracks.length} onClick={()=>void applySmartMix(true)}>Balance rápido de pistas</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void render(false,false,"balanced")}>Preescuchar master equilibrado</button><button className="ghost-button" disabled={busy||playing||!tracks.length||dirty||!preview} onClick={()=>void render(false,true)}>Descargar mezcla revisada</button></div>{mixReport&&<p>{mixReport}</p>}<small>Preescucha y revisa el resultado antes de descargar. Los parámetros avanzados siguen disponibles.</small></section>}
     {!tracks.length&&<VoiceProducer takes={takes} disabled={busy||playing} onProduce={options=>void autoProduce(options)}/>}
 
