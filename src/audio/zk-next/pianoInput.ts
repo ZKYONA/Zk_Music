@@ -31,3 +31,17 @@ export function insertExpressive(melody:import("./sequencer").Melody,step:number
 export function pruneVelocities(steps:number[][],velocities:Record<string,number>|undefined):Record<string,number>|undefined{
  if(!velocities)return undefined;return Object.fromEntries(Object.entries(velocities).filter(([k])=>{const [s,n]=k.split(":").map(Number);return steps[s]?.includes(n);}));
 }
+
+export function midiNoteOff(data:ArrayLike<number>):number|null{
+ if(data.length<3)return null;const [status,n,v]=[data[0],data[1],data[2]];
+ return Number.isInteger(status)&&((status>=0x80&&status<=0x8f)||(status>=0x90&&status<=0x9f&&v===0))&&Number.isInteger(n)&&n>=0&&n<=127?n:null;
+}
+export function heldSteps(ms:number,bpm:number):number{
+ if(!Number.isFinite(ms)||ms<0||!Number.isFinite(bpm)||bpm<60||bpm>200)throw Error("Duración inválida.");
+ return Math.max(.25,Math.min(16,Math.round(ms/(60000/bpm/4)*20)/20));
+}
+export function setNoteDuration(m:import("./sequencer").Melody,step:number,note:number,duration:number):import("./sequencer").Melody{
+ if(!Number.isFinite(duration)||duration<.25||duration>16)throw Error("Duración inválida.");
+ if(!m.steps[step]?.includes(note))return m;
+ return {...m,durations:{...m.durations,[step+":"+note]:duration}};
+}

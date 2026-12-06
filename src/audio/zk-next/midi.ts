@@ -1,4 +1,4 @@
-import {DRUMS,validatePattern,songBars,scoreBar,type Pattern,type Drum} from "./sequencer.js";
+import {DRUMS,validatePattern,songBars,scoreBar,noteDurationSteps,type Pattern,type Drum} from "./sequencer.js";
 const PPQ=480,STEP=PPQ/4;
 type Event={tick:number;order:number;bytes:number[]};
 type Note={tick:number;end:number;pitch:number;velocity:number};
@@ -37,7 +37,7 @@ export function exportMidi(input:Pattern):Uint8Array{
   const tick=Math.round((b*16+s+(s%2?p.swing/100:0))*STEP);
   for(const d of DRUMS)if(current.drums[d][s]&&(p.drumLevels?.[d]??100)>0)add(drums,tick,Math.round(STEP*.4),drumNotes[d],Math.max(1,Math.round((d==="hat"?75:105)*(p.drumLevels?.[d]??100)/100)));
   const n=p.notes[s];if(current.bass&&n!==null)add(bass,tick,Math.round(STEP*.92),n,100);
-  const m=current.melody;if(m?.enabled&&m.volume>0)for(const pitch of m.steps[s]){add(melody,tick,Math.round(STEP*m.length*.9),pitch,Math.max(1,Math.round(m.volume*(m.velocities?.[s+":"+pitch]??127)/100)));if(m.layer&&(m.layerVolume??35)>0)add(layerNotes,tick,Math.round(STEP*m.length*.9),pitch,Math.max(1,Math.round(m.volume*(m.velocities?.[s+":"+pitch]??127)/100*(m.layerVolume??35)/100)));}
+  const m=current.melody;if(m?.enabled&&m.volume>0)for(const pitch of m.steps[s]){add(melody,tick,Math.round(STEP*noteDurationSteps(m,s,pitch)),pitch,Math.max(1,Math.round(m.volume*(m.velocities?.[s+":"+pitch]??127)/100)));if(m.layer&&(m.layerVolume??35)>0)add(layerNotes,tick,Math.round(STEP*noteDurationSteps(m,s,pitch)),pitch,Math.max(1,Math.round(m.volume*(m.velocities?.[s+":"+pitch]??127)/100*(m.layerVolume??35)/100)));}
  }}
  const conductor=track("ZK Music tempo",[{tick:0,order:0,bytes:meta(81,[(tempo>>16)&255,(tempo>>8)&255,tempo&255])},{tick:0,order:1,bytes:meta(88,[4,2,24,8])}],end);
  const parts=[conductor,track("Drums",noteEvents(drums,9),end)];

@@ -10,7 +10,7 @@ export type RecordedInstrument=typeof RECORDED_INSTRUMENTS[number];
 export interface InstrumentSample {root:number;channels:Float32Array[]}
 export type InstrumentBanks=Partial<Record<RecordedInstrument,InstrumentSample[]>>;
 export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa","guitar-electric":"Guitarra eléctrica",violin:"Violín",saxophone:"Saxofón",trumpet:"Trompeta",custom:"Sampler personal"};
-export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];velocities?:Record<string,number>;instrument?:RecordedInstrument;sampleId?:string;layer?:RecordedInstrument;layerVolume?:number}
+export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];velocities?:Record<string,number>;durations?:Record<string,number>;instrument?:RecordedInstrument;sampleId?:string;layer?:RecordedInstrument;layerVolume?:number}
 export const DEFAULT_MELODY:Melody={enabled:false,voice:"keys",length:2,volume:65,steps:Array.from({length:16},()=>[])};
 export const SECTION_ROLES=["intro","verse","chorus","bridge","outro"] as const;
 export type SectionRole=typeof SECTION_ROLES[number];
@@ -31,9 +31,10 @@ export function validatePattern(value:unknown):Pattern{
  const m=p.melody;
  if(m!==undefined&&(!m||!["keys","pluck","soft"].includes(m.voice)||![1,2,4].includes(m.length)||typeof m.enabled!=="boolean"||!Number.isFinite(m.volume)||m.volume<0||m.volume>100||!Array.isArray(m.steps)||m.steps.length!==16||!m.steps.every(row=>Array.isArray(row)&&row.length<=4&&new Set(row).size===row.length&&row.every(n=>Number.isInteger(n)&&n>=48&&n<=83))))throw new Error("Melodía inválida.");
  if(m?.velocities!==undefined&&(!m.velocities||typeof m.velocities!=="object"||Array.isArray(m.velocities)||Object.entries(m.velocities).length>64||Object.entries(m.velocities).some(([key,v])=>{const match=/^(0|[1-9]|1[0-5]):([4-7][0-9]|8[0-3])$/.exec(key);return !match||!m.steps[+match[1]].includes(+match[2])||!Number.isInteger(v)||v<1||v>127;})))throw new Error("Velocidades MIDI inválidas.");
+ if(m?.durations!==undefined&&(!m.durations||typeof m.durations!=="object"||Array.isArray(m.durations)||Object.entries(m.durations).length>64||Object.entries(m.durations).some(([key,v])=>{const match=/^(0|[1-9]|1[0-5]):([4-7][0-9]|8[0-3])$/.exec(key);return !match||!m.steps[+match[1]].includes(+match[2])||!Number.isFinite(v)||v<.25||v>16;})))throw new Error("Duraciones MIDI inválidas.");
  if(m&&(m.instrument==="custom"&&!(typeof m.sampleId==="string"&&/^[a-f0-9]{64}$/.test(m.sampleId))||m.layer==="custom"||m.instrument!==undefined&&!RECORDED_INSTRUMENTS.includes(m.instrument)||m.layer!==undefined&&!RECORDED_INSTRUMENTS.includes(m.layer)||m.layerVolume!==undefined&&(!Number.isFinite(m.layerVolume)||m.layerVolume<0||m.layerVolume>100)))throw new Error("Instrumento inválido.");
  const drums={kick:[...p.drums.kick],snare:[...p.drums.snare],hat:[...p.drums.hat],clap:[...p.drums.clap]};
- return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.drumKit?{drumKit:p.drumKit}:{}),...(p.drumLevels?{drumLevels:Object.fromEntries(DRUMS.map(d=>[d,p.drumLevels![d]])) as Record<Drum,number>}:{}),...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.velocities===undefined?{}:{velocities:{...m.velocities}}),...(m.instrument?{instrument:m.instrument}:{}),...(m.instrument==="custom"?{sampleId:m.sampleId}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{})}}:{})};
+ return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.drumKit?{drumKit:p.drumKit}:{}),...(p.drumLevels?{drumLevels:Object.fromEntries(DRUMS.map(d=>[d,p.drumLevels![d]])) as Record<Drum,number>}:{}),...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.velocities===undefined?{}:{velocities:{...m.velocities}}),...(m.durations===undefined?{}:{durations:{...m.durations}}),...(m.instrument?{instrument:m.instrument}:{}),...(m.instrument==="custom"?{sampleId:m.sampleId}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{})}}:{})};
 }
 export function encodePattern(pattern:Pattern):string{return JSON.stringify({format:"zkbeat",version:1,pattern:validatePattern(pattern)},null,2);}
 export function decodePattern(text:string):Pattern{
@@ -44,6 +45,7 @@ export function decodePattern(text:string):Pattern{
  if(file.format!=="zkbeat"||file.version!==1)throw new Error("Versión de patrón incompatible.");
  return validatePattern(file.pattern);
 }
+export function noteDurationSteps(m:Melody,step:number,note:number):number{return m.durations?.[step+":"+note]??m.length*.9;}
 export function songBars(p:Pattern):number{return p.arrangement?.reduce((n,a)=>n+a.bars,0)??p.bars;}
 /** A shared bar score keeps MIDI and WAV arrangement decisions identical. */
 export function scoreBar(p:Pattern,bar:number):Pattern{
@@ -146,7 +148,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    for(const d of DRUMS)if(current.drums[d][s])hit(d,timing(at),velocity());
    const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity());
    if(melody?.enabled&&melody.volume>0)for(const midi of melody.steps[s]){
-    const when=timing(at),vel=velocity()*(melody.velocities?.[s+":"+midi]??127)/127,gate=step*melody.length*.9;
+    const when=timing(at),vel=velocity()*(melody.velocities?.[s+":"+midi]??127)/127,gate=step*noteDurationSteps(melody,s,midi);
     // A guitarist's chord is normally a sequence of string attacks, not a simultaneous block.
     // At zero humanization the sequencer retains exact timing.
     const chordRank=melody.steps[s].filter(n=>n<midi).length;
