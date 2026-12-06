@@ -4,7 +4,7 @@ import deesserUrl from "./zk-next/deesser.worklet.js?url&no-inline";
 import { correctionRatio, DEFAULT_CORRECTION, type CorrectionSettings } from "./zk-next/correction";
 import { DEFAULT_TUNING, type TuningSettings } from "./tuning";
 import pitchShiftUrl from "./zk-next/pitch-shift.worklet.js?url&no-inline";
-import { detectPitchYin } from "./zk-next/pitch";
+import { detectPitchYin, type PitchReading } from "./zk-next/pitch";
 import { recordPcm, type Capture } from "./zk-next/recorder";
 import { exportCapture } from "./zk-next/captureExport";
 import {
@@ -50,14 +50,7 @@ export interface InputMetrics {
   clipping: boolean;
 }
 
-export interface PitchReading {
-  frequency: number;
-  midi: number;
-  note: string;
-  octave: number;
-  cents: number;
-  confidence: number;
-}
+export type { PitchReading } from "./zk-next/pitch";
 
 const DEFAULT_FX: VocalFxSettings = {
   highPass: 80,

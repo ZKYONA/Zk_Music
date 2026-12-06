@@ -105,3 +105,5 @@ The virtual piano captures one bar at the selected tempo, quantized to sixteenth
 
 ## Vocal note editor (experimental)
 Analyze isolated monophonic recordings up to three minutes, identify confidence-gated note regions, select notes on the piano-style graph, and apply manual corrections within ±300 cents or round detected pitches to the nearest semitone. Processing preserves frame count and leaves unselected regions untouched at the pitch stage. The original recording is never overwritten. Granular shifting does not preserve formants; listen before saving. Not suitable for polyphonic music or a substitute for Melodyne-class editing.
+
+Vocal note suggestions now respect a selected root and chromatic, major, minor or pentatonic scale. Correction strength and confidence threshold are adjustable; manual edits remain available. This adjusts each region's pitch without individually flattening its internal contour.

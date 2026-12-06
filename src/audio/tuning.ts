@@ -1,4 +1,4 @@
-import type { PitchReading } from "./AudioEngine";
+import type { PitchReading } from "./zk-next/pitch";
 
 export type ScaleMode =
   | "chromatic"

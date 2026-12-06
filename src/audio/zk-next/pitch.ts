@@ -1,4 +1,11 @@
-import type { PitchReading } from "../AudioEngine";
+export interface PitchReading {
+  frequency: number;
+  midi: number;
+  note: string;
+  octave: number;
+  cents: number;
+  confidence: number;
+}
 
 const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 

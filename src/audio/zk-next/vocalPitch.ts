@@ -1,3 +1,4 @@
+import {findNearestScaleTarget,type TuningSettings} from "../tuning.ts";
 import {detectPitchYin} from "./pitch.ts";
 import type {PcmTake,PitchEdit} from "./pcm";
 export type {PitchEdit} from "./pcm";
@@ -34,4 +35,10 @@ export function correctVocalNotes(take:PcmTake,edits:PitchEdit[]):PcmTake{
   }
  }
  return {sampleRate:sr,channels};
+}
+
+/** Apply scale-constrained correction with adjustable strength; keep the vibrato contour within each region. */
+export function suggestPitchEdits(regions:PitchRegion[],settings:TuningSettings,strength:number,minConfidence=.82):PitchEdit[]{
+ if(!Number.isInteger(settings.root)||settings.root<0||settings.root>11||!["chromatic","major","minor","major-pentatonic","minor-pentatonic"].includes(settings.scale)||!Number.isFinite(strength)||strength<0||strength>100||!Number.isFinite(minConfidence)||minConfidence<0||minConfidence>1)throw Error("Ajustes de afinación inválidos.");
+ return regions.filter(n=>n.confidence>=minConfidence).map(n=>{const midi=Math.round(n.midi),target=findNearestScaleTarget({midi,cents:(n.midi-midi)*100,frequency:440*2**((n.midi-69)/12),note:"",octave:Math.floor(midi/12)-1,confidence:n.confidence},settings);return {start:n.start,end:n.end,sourceMidi:n.midi,semitones:Math.max(-3,Math.min(3,((target?.midi??n.midi)-n.midi)*strength/100))};}).filter(e=>Math.abs(e.semitones)>.005);
 }
