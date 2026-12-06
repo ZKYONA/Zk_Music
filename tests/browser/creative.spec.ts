@@ -55,3 +55,23 @@ test("acoustic kit loads bundled recordings and renders a WAV",async({page})=>{
  await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("guitar");
  await expect(page.getByText(/28\/32 compases/)).toBeVisible();
  });
+
+test("virtual piano inserts chords into the selected step",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("checkbox",{name:"Piano roll polifónico"}).check();
+ const piano=page.getByRole("region",{name:"Piano virtual",exact:true});
+ await piano.getByRole("checkbox",{name:"Insertar notas en el paso seleccionado"}).check();
+ await piano.getByRole("button",{name:"Tocar C4",exact:true}).click();
+ await piano.getByRole("button",{name:"Tocar E4",exact:true}).click();
+ await piano.getByRole("button",{name:"Tocar G4",exact:true}).click();
+ await expect(page.getByRole("button",{name:"C4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByRole("button",{name:"E4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByRole("button",{name:"G4 paso 1",exact:true})).toHaveAttribute("aria-pressed","true");
+ await piano.getByRole("button",{name:"Paso siguiente",exact:true}).click();
+ await piano.getByRole("group",{name:"Teclado musical"}).focus();
+ await page.keyboard.press("a");
+ await expect(page.getByRole("button",{name:"C4 paso 2",exact:true})).toHaveAttribute("aria-pressed","true");
+ await piano.getByRole("button",{name:"Detener notas",exact:true}).click();
+});
