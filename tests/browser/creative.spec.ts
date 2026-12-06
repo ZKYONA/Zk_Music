@@ -245,3 +245,18 @@ test("melody variations are isolated by bar and can restore principal phrase",as
  await page.getByRole("button",{name:"Volver a frase principal",exact:true}).click();await expect(c).toHaveAttribute("aria-pressed","true");await expect(e).toHaveAttribute("aria-pressed","false");
  await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible();
 });
+
+test("AI producer previews a validated plan before replacing the editable pattern",async({page})=>{
+ await page.route("**/api/producer",async route=>{expect(route.request().postDataJSON()).toEqual({idea:"Una canción romántica con guitarra y saxofón",model:"qwen2.5:3b"});await route.fulfill({json:{plan:{genre:"reggaeton",mood:"romantic",root:9,bpm:94,instrument:"guitar",layer:"saxophone",drumKit:"808",humanize:35,fullSong:false,explanation:"Base suave."}}});});
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ const producer=page.getByRole("region",{name:"ZK AI Producer",exact:true});
+ await producer.getByRole("checkbox",{name:"Activar productor con Ollama local"}).check();
+ await producer.getByRole("textbox",{name:"Idea de producción"}).fill("Una canción romántica con guitarra y saxofón");
+ await producer.getByRole("button",{name:"Proponer producción con IA",exact:true}).click();
+ await expect(producer.getByText("Base suave.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("slider",{name:"Tempo del beat",exact:true})).toHaveValue("140");
+ page.once("dialog",d=>d.accept());await producer.getByRole("button",{name:"Aplicar propuesta musical",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Tempo del beat",exact:true})).toHaveValue("94");await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("guitar");await expect(page.getByRole("combobox",{name:"Instrumento de capa"})).toHaveValue("saxophone");
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
+ await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible({timeout:20000});
+});
