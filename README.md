@@ -99,3 +99,6 @@ Optional 32-band logarithmic stereo spectrum, sample peaks, RMS and inter-channe
 
 ## Parametric track EQ
 Three bell bands with individually adjustable 20 Hz–20 kHz centers, ±12 dB gain and Q 0.2–12, plus high-pass filter. Draggable response graph calculated from actual filter coefficients at 48 kHz. Live and offline DSP use the same coefficient generator; stop playback to edit. Existing fixed-band settings retain their original centers and Q. All parameters survive portable project backups.
+
+## Live MIDI entry
+The virtual piano captures one bar at the selected tempo, quantized to sixteenth notes, from mouse, keyboard or Web MIDI note-on input. Overdubs keep existing notes; velocities 1–127 persist in .zkbeat and affect WAV and MIDI export. Edit velocities in selected-step mode. Note lengths remain global and the clock is a browser performance timer, not latency-compensated hardware MIDI. No audible count-in or metronome in this mode yet.
