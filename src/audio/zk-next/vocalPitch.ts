@@ -1,3 +1,4 @@
+import {synchronousPitchRegion} from "./synchronousPitch.ts";
 import {findNearestScaleTarget,type TuningSettings} from "../tuning.ts";
 import {detectPitchYin} from "./pitch.ts";
 import type {PcmTake,PitchEdit} from "./pcm";
@@ -22,11 +23,12 @@ export function analyzeVocalNotes(take:PcmTake):PitchRegion[]{
  flush();return out;
 }
 export function validatePitchEdits(edits:PitchEdit[],duration:number){if(!Array.isArray(edits)||edits.length>MAX_REGIONS)throw Error("Correcciones inválidas.");let end=0;for(const e of edits){if(!e||![e.start,e.end,e.semitones,e.sourceMidi].every(Number.isFinite)||e.start<end-1e-7||e.end<=e.start||e.end>duration+.0001||Math.abs(e.semitones)>3||e.sourceMidi<35||e.sourceMidi>86)throw Error("Corrección de nota inválida.");end=e.end;}}
-/** Local granular correction, same frame count, linked stereo timing and boundary fades. */
+/** Pitch-synchronous correction with a conservative granular fallback; same duration and linked stereo timing. */
 export function correctVocalNotes(take:PcmTake,edits:PitchEdit[]):PcmTake{
  const n=check(take),sr=take.sampleRate;validatePitchEdits(edits,n/sr);
  const channels=take.channels.map(c=>c.slice());
  for(const e of edits){if(Math.abs(e.semitones)<.005)continue;const first=Math.round(e.start*sr),last=Math.min(n,Math.round(e.end*sr)),len=last-first;if(len<2)continue;
+  if(synchronousPitchRegion(take,channels,first,last,e.sourceMidi,e.semitones))continue;
   const f=440*2**((e.sourceMidi-69)/12),span=Math.max(2,2*Math.round(.018*f)*sr/f),ratio=2**(e.semitones/12),increment=(1-ratio)/span,fade=Math.max(1,Math.min(Math.round(sr*.012),Math.floor(len/2)));
   let phase=.25;
   for(let i=first;i<last;i++){const q=(phase+.5)%1,w=.5-.5*Math.cos(2*Math.PI*phase),a=i+span*(.5-phase),b=i+span*(.5-q),edge=Math.min(1,(i-first)/fade,(last-1-i)/fade);

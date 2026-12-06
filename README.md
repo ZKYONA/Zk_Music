@@ -181,3 +181,6 @@ The master now uses a bounded, stereo-linked 5 ms look-ahead peak envelope only 
 
 ## Latin urban palettes
 Four additional original rule-based styles are available throughout the dashboard, voice producer, sequencer, songwriting assistant and optional Ollama producer: classic reggaeton (92 BPM), dembow (112), Latin trap (142), and urban guitar fusion (102). Each uses distinct percussion and accompaniment patterns and a signature recorded-instrument palette retained across moods. Urban guitar fusion is a 4/4 hybrid, not a faithful corrido or regional Mexican genre emulator. These are starting points for original songs, not artist cloning or validated regional production standards.
+
+## Natural vocal tuning experiment
+The offline note corrector now tries pitch-synchronous overlap-add on sufficiently periodic regions, with correlation-aligned marks, unchanged source grain sample spacing, shared stereo timing and boundary crossfades. Weak or short regions use the previous granular correction. This is intended to reduce timbre shift compared with direct resampling; it is not a certified formant-preserving algorithm or a neural voice model. Both automatic production and manual note editing use the shared corrector. Tests check pitch movement, stereo linkage, rejection of noise and preservation of unedited samples. Real vocal listening remains required.
