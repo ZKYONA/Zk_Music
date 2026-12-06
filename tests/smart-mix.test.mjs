@@ -16,3 +16,5 @@ test("all role presets are bounded and additional tracks reserve headroom",()=>{
  for(const role of MIX_ROLES)for(const style of MIX_STYLES){const s=smartSettings(level,role,style,8);assert.ok(s.gainDb>=-36&&s.gainDb<=12);assert.ok(validEq(s.eq));if(s.compressor)assert.ok(validCompressor(s.compressor));assert.ok(s.gainDb<=smartSettings(level,role,style,1).gainDb);}
  assert.equal(smartSettings({peakDb:-240,activeRmsDb:null},"voice","balanced",1),null);
 });
+
+test("large mixes and common stem filenames are supported",()=>{assert.equal(inferMixRole("voz_principal.wav"),"voice");assert.equal(inferMixRole("kick_01.wav"),"drums");assert.ok(smartSettings({peakDb:-12,activeRmsDb:-25},"voice","balanced",32));assert.throws(()=>smartSettings({peakDb:-12,activeRmsDb:-25},"voice","balanced",33));});

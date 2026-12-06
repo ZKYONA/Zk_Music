@@ -7,6 +7,7 @@ const bundled=new URL("./mcp-engine/audio/zk-next/sequencer.js",import.meta.url)
 let useBundle=true;try{await access(bundled);}catch{useBundle=false;}
 const seq=await import(useBundle?bundled:new URL("../src/audio/zk-next/sequencer.ts",import.meta.url));
 const beats=await import(useBundle?new URL("./mcp-engine/audio/zk-next/beatAssistant.js",import.meta.url):new URL("../src/audio/zk-next/beatAssistant.ts",import.meta.url));
+const limits=await import(useBundle?new URL("./mcp-engine/audio/zk-next/studioLimits.js",import.meta.url):new URL("../src/audio/zk-next/studioLimits.ts",import.meta.url));
 const versions=["2025-11-25","2025-06-18","2025-03-26","2024-11-05"];
 const tools=[
  {name:"studio_info",description:"Describe ZK Music and available instruments, genres and import workflow. No microphone or project access.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
@@ -21,7 +22,7 @@ async function save(p){
 }
 export async function callTool(name,args={}){
  if(!isObject(args))throw Error("Argumentos inválidos.");
- if(name==="studio_info"){if(Object.keys(args).length)throw Error("Argumentos inválidos.");return {name:"ZK Music",transport:"stdio",genres:beats.BEAT_GENRES,moods:beats.BEAT_MOODS,instruments:seq.RECORDED_INSTRUMENTS,limits:{tracks:8,projectSeconds:300,arrangementBars:32},exports:OUT,privacy:"No accede a micrófono, grabaciones, proyectos privados ni ejecuta comandos."};}
+ if(name==="studio_info"){if(Object.keys(args).length)throw Error("Argumentos inválidos.");return {name:"ZK Music",transport:"stdio",genres:beats.BEAT_GENRES,moods:beats.BEAT_MOODS,instruments:seq.RECORDED_INSTRUMENTS,limits:{tracks:limits.MAX_TRACKS,projectSeconds:limits.MAX_PROJECT_SECONDS,arrangementBars:32},exports:OUT,privacy:"No accede a micrófono, grabaciones, proyectos privados ni ejecuta comandos."};}
  if(name==="create_beat"){
   if(Object.keys(args).some(k=>!["genre","root","bpm","mood","seed","fullSong"].includes(k))||!beats.BEAT_GENRES.includes(args.genre))throw Error("Género o parámetros inválidos.");
   const {genre,root=0,bpm=beats.BEAT_TEMPOS[genre],mood="auto",seed=1,fullSong=false}=args;

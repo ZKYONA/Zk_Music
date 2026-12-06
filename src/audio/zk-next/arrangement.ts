@@ -1,5 +1,6 @@
 import type {StudioTrack} from "./mixClient";
-export const MAX_TRACKS=8,MAX_PROJECT_BYTES=128*1024*1024;
+import {MAX_TRACKS,MAX_PROJECT_BYTES} from "./studioLimits.ts";
+export {MAX_TRACKS,MAX_PROJECT_BYTES};
 export function canDuplicate(tracks:StudioTrack[],track:StudioTrack):boolean{
  return tracks.length<MAX_TRACKS&&tracks.reduce((n,t)=>n+t.blob.size,0)+track.blob.size<=MAX_PROJECT_BYTES;
 }

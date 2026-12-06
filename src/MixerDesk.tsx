@@ -1,3 +1,4 @@
+import {MAX_TRACKS} from "./audio/zk-next/studioLimits.ts";
 import {timelineTicks,type GridMode} from "./audio/zk-next/timelineGrid";
 import type {StudioTrack} from "./audio/zk-next/mixClient";
 import {clipLength} from "./audio/zk-next/clips";
@@ -7,7 +8,7 @@ const tone=(i:number)=>"track-tone-"+i%5;
 export function MixerDesk({tempo,grid,tracks,meters,playhead,span,disabled,onChange,onInspect}:Props){
  const hasSolo=tracks.some(t=>t.solo&&!t.mute);
  return <section className="mixer-desk" aria-label="Mesa de mezcla rápida">
-  <header className="desk-heading"><div><p className="eyebrow">SAKURA / MESA DE MEZCLA</p><h3>Arreglo y canales</h3></div><span className="chip">{tracks.length}/8 pistas · 48 kHz</span></header>
+  <header className="desk-heading"><div><p className="eyebrow">SAKURA / MESA DE MEZCLA</p><h3>Arreglo y canales</h3></div><span className="chip">{tracks.length}/{MAX_TRACKS} pistas · 48 kHz</span></header>
   {!tracks.length?<p className="desk-empty">Importa audio, añade una toma o crea un beat para comenzar. Aquí aparecerán los clips y los canales reales de tu proyecto.</p>:<>
    <div className="desk-arrangement" aria-label="Vista general de la línea de tiempo">
     <div className="desk-ruler"><span>PISTA</span><div className={grid==="seconds"||grid==="free"?"":"musical-ruler"}>{grid==="seconds"||grid==="free"?Array.from({length:5},(_,i)=><small key={i}>{(span*i/4).toFixed(1)}s</small>):timelineTicks(span,tempo).map(t=><small style={{left:`${t.seconds/span*100}%`}} key={t.seconds}>C{t.label}</small>)}</div></div>

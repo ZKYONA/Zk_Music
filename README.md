@@ -8,7 +8,7 @@ Local-first music studio for recording, vocal processing, non-destructive editin
 - Input calibration, noise gate, EQ, compressor, vocal character, reverb and delay; microphone can be explicitly released.
 - Real-time pitch detection in a Worker; experimental scale-aware pitch correction with intensity, retune and humanization controls.
 - Non-destructive take editor with trim, fades, gain, peak normalization and preview.
-- Up to eight tracks: synchronized live pre-master playback, draggable clips, trim, split, gain, stereo balance, mute/solo and offline WAV render at 48 kHz.
+- Up to 32 tracks: synchronized live pre-master playback, draggable clips, trim, split, gain, stereo balance, mute/solo and offline WAV render at 48 kHz.
 - Local mastering presets with gated K-weighted loudness estimate and sample peak ceiling.
 - IndexedDB take/project library, portable .zkmix backups, and a separate debounced recovery snapshot.
 - Responsive interface; no new runtime dependencies beyond React.
@@ -30,7 +30,7 @@ Use localhost or HTTPS for microphone capture and AudioWorklets. Browser tests u
 
 ## Limits and status
 
-This is a developing studio, not a certified professional DAW. Capture is limited to 180 seconds per take; mixing to 8 tracks, 5 minutes and bounded PCM memory. Live preview uses separate pre-master gain staging. Pitch correction is experimental and lacks formant preservation; mastering uses a non-certified LUFS and oversampled peak estimate, not AI. Physical microphone tests, perceptual audio evaluation, cross-browser validation and native installers remain necessary. See [roadmap](docs/ROADMAP.md) and [audio implementation notes](docs/PCM_ENGINE_PHASE_1.md).
+This is a developing studio, not a certified professional DAW. Capture is limited to 180 seconds per take; mixing to 32 tracks, 5 minutes and bounded PCM memory. Live preview uses separate pre-master gain staging. Pitch correction is experimental and lacks formant preservation; mastering uses a non-certified LUFS and oversampled peak estimate, not AI. Physical microphone tests, perceptual audio evaluation, cross-browser validation and native installers remain necessary. See [roadmap](docs/ROADMAP.md) and [audio implementation notes](docs/PCM_ENGINE_PHASE_1.md).
 
 Copyright (c) 2026 ZK Music. All rights reserved.
 
@@ -84,3 +84,6 @@ Recorded drums: select legacy synthesis, sampled TR-808 or acoustic Virtuosity D
 
 ## ZK Music MCP (experimental)
 Local stdio server using handshake versions through 2025-11-25. Configure a compatible MCP host with the portable runtime node.exe and absolute path to scripts/zk-mcp.mjs. The three tools describe the studio, generate patterns with the same Beat Lab engine, and validate/save custom patterns. Outputs are confined to MCP-Exports and imported manually in Beat Lab. No access to browser storage, mic, audio recordings, arbitrary file paths, or shell. The host supplies its own AI/account; no bundled model or subscription bypass. Newer stateless MCP-only clients are not yet supported. See MCP-Configuracion.txt in portable package.
+
+## Expanded arrangement capacity
+The UI, project backup, Smart Mix, playback, rendering and MCP share the 32-track ceiling. Audio files and decoded PCM each retain a separate 128 MiB budget and a five-minute project limit; 32 simultaneous long clips are not guaranteed. Imports exceeding available track slots are rejected atomically rather than truncated.

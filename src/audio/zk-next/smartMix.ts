@@ -1,3 +1,4 @@
+import {MAX_TRACKS} from "./studioLimits.ts";
 import type {TrackEq} from "./trackEq";
 import type {TrackCompressor} from "./track-compressor.worklet.js";
 export const MIX_ROLES=["voice","backing","bass","drums","music","other"] as const;
@@ -11,7 +12,7 @@ export interface SmartSettings {gainDb:number;eq:TrackEq;compressor?:TrackCompre
 const db=(value:number)=>20*Math.log10(Math.max(1e-12,value));
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
 export function inferMixRole(name:string):MixRole{
- const n=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const n=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[_-]+/g," ");
  if(/\b(coro[s]?|backing|backups?|ad[ -]?libs?|dobles?|harmon(?:y|ies)|armonias?)\b/.test(n))return "backing";
  if(/\b(voz|vocal[s]?|voice|lead vocal|rap|acapella|a cappella)\b/.test(n))return "voice";
  if(/\b(bass|bajo|subbass|sub bass)\b/.test(n))return "bass";
@@ -35,7 +36,7 @@ export function measureClip(channels:readonly Float32Array[],sampleRate:number,s
  return {peakDb:db(peak),activeRmsDb:count?db(Math.sqrt(sum/count)):null};
 }
 export function smartSettings(level:ClipLevels,role:MixRole,style:MixStyle,activeCount:number):SmartSettings|null{
- if(!MIX_ROLES.includes(role)||!MIX_STYLES.includes(style)||!Number.isInteger(activeCount)||activeCount<1||activeCount>8||!Number.isFinite(level.peakDb))throw new Error("Parámetros de mezcla inválidos.");
+ if(!MIX_ROLES.includes(role)||!MIX_STYLES.includes(style)||!Number.isInteger(activeCount)||activeCount<1||activeCount>MAX_TRACKS||!Number.isFinite(level.peakDb))throw new Error("Parámetros de mezcla inválidos.");
  if(level.activeRmsDb===null)return null;
  if(!Number.isFinite(level.activeRmsDb))throw new Error("Nivel inválido.");
  const target:Record<MixRole,number>={voice:-20,backing:-27,bass:-24,drums:-23,music:-25,other:-25};

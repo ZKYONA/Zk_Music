@@ -1,3 +1,4 @@
+import {MAX_TRACKS,MAX_PROJECT_BYTES,MAX_PCM_BYTES} from "./studioLimits.ts";
 import type {TrackFx} from "./track-fx.worklet.js";
 import type {GainPoint} from "./automation";
 import type {TrackCompressor} from "./track-compressor.worklet.js";
@@ -12,7 +13,7 @@ export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="
   const solo=tracks.some(t=>t.solo&&!t.mute);
   const active=tracks.filter(t=>!t.mute&&(!solo||t.solo));
   if(!active.length)throw new Error("No hay pistas audibles.");
-  if(active.length>8||active.reduce((sum,t)=>sum+t.blob.size,0)>128*1024*1024)throw new Error("Demasiados archivos para mezclar.");
+  if(active.length>MAX_TRACKS||active.reduce((sum,t)=>sum+t.blob.size,0)>MAX_PROJECT_BYTES)throw new Error("Demasiados archivos para mezclar.");
   const totalFrames=exportTimelineFrames(Math.max(...tracks.map(t=>t.offset+clipLength(t))));
   const context=new OfflineAudioContext(2,1,48000);
   const entries:(MixTrack & {eq?:TrackEq;compressor?:TrackCompressor;fx?:TrackFx;automation?:GainPoint[]})[]=[];let bytes=0;
@@ -23,7 +24,7 @@ export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="
     const range=clipRange(t,b.duration,b.sampleRate);
     bytes+=(range.last-range.first)*n*4;
     if(Math.round(t.offset*b.sampleRate)+range.last-range.first>totalFrames)throw new Error("La duración del audio no coincide con el proyecto.");
-    if(bytes>128*1024*1024||range.length+t.offset>300.00003)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
+    if(bytes>MAX_PCM_BYTES||range.length+t.offset>300.00003)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
     const channels=Array.from({length:n},(_,i)=>b.getChannelData(i).slice(range.first,range.last));
     applyClipFades(channels,b.sampleRate,t.fadeIn,t.fadeOut);
     entries.push({take:{sampleRate:b.sampleRate,channels},gainDb:t.gainDb,pan:t.pan,eq:t.eq,compressor:t.compressor,fx:t.fx,automation:t.automation,offsetFrames:Math.round(t.offset*b.sampleRate)});

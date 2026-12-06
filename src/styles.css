@@ -1199,3 +1199,5 @@ nav { display: grid; gap: 8px; }
 
 /* Bar labels share the same horizontal coordinate system as audio clips. */
 .musical-ruler{position:relative;min-height:18px;overflow:hidden}.musical-ruler>span,.musical-ruler>small{position:absolute;top:0;white-space:nowrap}.musical-grid{background-image:linear-gradient(90deg,rgba(189,151,234,.28) 1px,transparent 1px)!important;background-repeat:repeat-x!important}
+
+.studio-capacity{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;border:1px solid rgba(167,139,250,.22);border-radius:10px;margin-bottom:12px}.studio-capacity>div{display:grid;gap:5px}.studio-capacity progress{width:100%;height:8px;accent-color:#b995ee}.studio-capacity>small{grid-column:1/-1;color:var(--muted,#b9aaca)}

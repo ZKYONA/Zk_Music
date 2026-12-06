@@ -1,3 +1,4 @@
+import {MAX_TRACKS,MAX_PROJECT_BYTES} from "../audio/zk-next/studioLimits.ts";
 import type {GridMode} from "../audio/zk-next/timelineGrid";
 import type {MasterTarget} from "../audio/zk-next/mastering";
 import type {StudioTrack} from "../audio/zk-next/mixClient";
@@ -17,7 +18,7 @@ function done(tx:IDBTransaction):Promise<void>{return new Promise((resolve,rejec
 export function validateProject(value:unknown):MixProject{
   if(!value||typeof value!=="object")throw new Error("Proyecto inválido.");
   const p=value as MixProject;
-  if(p.version!==1||typeof p.name!=="string"||p.name.length>120||!Number.isFinite(p.updatedAt)||!Array.isArray(p.tracks)||p.tracks.length>8)throw new Error("Proyecto incompatible.");
+  if(p.version!==1||typeof p.name!=="string"||p.name.length>120||!Number.isFinite(p.updatedAt)||!Array.isArray(p.tracks)||p.tracks.length>MAX_TRACKS)throw new Error("Proyecto incompatible.");
   if(p.id!==undefined&&(typeof p.id!=="string"||!p.id||p.id.length>128||p.id===RECOVERY_KEY))throw new Error("Identificador inválido.");
   if(p.master!==undefined&&!["off","balanced","dynamic","loud"].includes(p.master))throw new Error("Preset master inválido.");
   if(p.tempo!==undefined&&(!Number.isInteger(p.tempo)||p.tempo<60||p.tempo>200))throw new Error("Tempo inválido.");
@@ -35,7 +36,7 @@ export function validateProject(value:unknown):MixProject{
     if(t.peaks!==undefined&&(!Array.isArray(t.peaks)||t.peaks.length>240||!t.peaks.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))throw new Error("Forma de onda inválida.");
     ids.add(t.id);bytes+=t.blob.size;
   }
-  if(bytes>128*1024*1024)throw new Error("El proyecto supera 128 MiB.");
+  if(bytes>MAX_PROJECT_BYTES)throw new Error("El proyecto supera 128 MiB.");
   return p;
 }
 // Persist plain ArrayBuffers instead of browser-specific Blob backing files.
@@ -49,13 +50,13 @@ export function unpackProject(value:unknown):MixProject{
  if(!value||typeof value!=="object")throw new Error("Proyecto inválido.");
  const p=value as Awaited<ReturnType<typeof packProject>>;
  if(p.storageFormat!==2)return validateProject(value);
- if(!Array.isArray(p.tracks)||p.tracks.length>8)throw new Error("Proyecto incompatible.");
+ if(!Array.isArray(p.tracks)||p.tracks.length>MAX_TRACKS)throw new Error("Proyecto incompatible.");
  let size=0;
  for(const track of p.tracks){
   if(!track||!(track.bytes instanceof ArrayBuffer)||typeof track.mime!=="string")throw new Error("Audio local inválido.");
   size+=track.bytes.byteLength;
  }
- if(size>128*1024*1024)throw new Error("El proyecto supera 128 MiB.");
+ if(size>MAX_PROJECT_BYTES)throw new Error("El proyecto supera 128 MiB.");
  const {storageFormat:_,tracks,...metadata}=p;
  return validateProject({...metadata,tracks:tracks.map(({bytes,mime,...track})=>({...track,blob:new Blob([bytes],{type:mime})}))});
 }
@@ -87,7 +88,7 @@ export async function listProjects():Promise<ProjectSummary[]>{
    const rows:ProjectSummary[]=[],req=tx.objectStore(STORE).openCursor();
    req.onsuccess=()=>{const cursor=req.result;if(!cursor){resolve(rows);return;}
     if(cursor.key!==RECOVERY_KEY){const p=cursor.value;
-     if(p&&p.version===1&&typeof p.name==="string"&&Number.isFinite(p.updatedAt)&&Array.isArray(p.tracks)&&p.tracks.length<=8)rows.push({id:String(cursor.key),name:p.name,updatedAt:p.updatedAt,trackCount:p.tracks.length});
+     if(p&&p.version===1&&typeof p.name==="string"&&Number.isFinite(p.updatedAt)&&Array.isArray(p.tracks)&&p.tracks.length<=MAX_TRACKS)rows.push({id:String(cursor.key),name:p.name,updatedAt:p.updatedAt,trackCount:p.tracks.length});
     }cursor.continue();
    };req.onerror=()=>reject(req.error);
   });

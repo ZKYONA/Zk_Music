@@ -1,9 +1,10 @@
+import {MAX_TRACKS,MAX_PROJECT_BYTES} from "../audio/zk-next/studioLimits.ts";
 import type {TrackFx} from "../audio/zk-next/track-fx.worklet.js";
 import type {GainPoint} from "../audio/zk-next/automation";
 import type {TrackCompressor} from "../audio/zk-next/track-compressor.worklet.js";
 import type {TrackEq} from "../audio/zk-next/trackEq";
 import {validateProject,type MixProject} from "./projectStore.js";
-const LEGACY_MAGIC="ZKMIX001", MAGIC="ZKMIX002", HEADER=12, MAX_BYTES=128*1024*1024, MAX_META=1024*1024;
+const LEGACY_MAGIC="ZKMIX001", MAGIC="ZKMIX002", HEADER=12, MAX_BYTES=MAX_PROJECT_BYTES, MAX_META=1024*1024;
 interface FileTrack {name:string;id:string;duration:number;offset:number;gainDb:number;pan:number;mute:boolean;solo:boolean;size:number;mime:string;sha256?:string;trimStart?:number;trimEnd?:number;fadeIn?:number;fadeOut?:number;eq?:TrackEq;compressor?:TrackCompressor;fx?:TrackFx;automation?:GainPoint[];peaks?:number[]}
 async function sha256(blob:Blob):Promise<string>{
   const hash=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());
@@ -27,7 +28,7 @@ export async function decodeProject(file:Blob):Promise<MixProject>{
   const length=new DataView(prefix.buffer).getUint32(8,true);
   if(length<2||length>MAX_META||HEADER+length>file.size)throw new Error("Cabecera de proyecto inválida.");
   const meta=JSON.parse(await file.slice(HEADER,HEADER+length).text());
-  if(!meta||meta.version!==1||!Array.isArray(meta.tracks)||meta.tracks.length>8)throw new Error("Formato de proyecto incompatible.");
+  if(!meta||meta.version!==1||!Array.isArray(meta.tracks)||meta.tracks.length>MAX_TRACKS)throw new Error("Formato de proyecto incompatible.");
   let offset=HEADER+length;
   const tracks:MixProject["tracks"]=[];
   for(const t of meta.tracks as FileTrack[]){

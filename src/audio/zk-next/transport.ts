@@ -1,3 +1,4 @@
+import {MAX_TRACKS,MAX_PROJECT_BYTES,MAX_PCM_BYTES} from "./studioLimits.ts";
 import {fxEnabled} from "./track-fx.worklet.js";
 import fxUrl from "./track-fx.worklet.js?url&no-inline";
 import {samplePeakDb} from "./meters";
@@ -44,7 +45,7 @@ export class MixTransport {
     this.pause();
     const token=this.generation;
     if(!tracks.length)throw new Error("Añade pistas para reproducir.");
-    if(tracks.length>8||tracks.reduce((n,t)=>n+t.blob.size,0)>128*1024*1024)throw new Error("El proyecto supera el límite de memoria.");
+    if(tracks.length>MAX_TRACKS||tracks.reduce((n,t)=>n+t.blob.size,0)>MAX_PROJECT_BYTES)throw new Error("El proyecto supera el límite de memoria.");
     const ctx=this.context??(this.context=new AudioContext({latencyHint:"interactive",sampleRate:48000}));
     if(!this.master){
       this.master=ctx.createGain();
@@ -71,7 +72,7 @@ export class MixTransport {
       let b=this.buffers.get(t.blob);
       if(!b){b=await ctx.decodeAudioData(await t.blob.arrayBuffer());if(token!==this.generation)return false;}
       bytes+=b.length*b.numberOfChannels*4;
-      if(bytes>128*1024*1024||clipRange(t,b.duration,b.sampleRate).length+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
+      if(bytes>MAX_PCM_BYTES||clipRange(t,b.duration,b.sampleRate).length+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
       this.buffers.set(t.blob,b);
     }
     this.duration=Math.max(...tracks.map(t=>{const b=this.buffers.get(t.blob)!;return t.offset+clipRange(t,b.duration,b.sampleRate).length;}));
