@@ -6,6 +6,7 @@ import type {TrackCompressor} from "./audio/zk-next/track-compressor.worklet.js"
 import {canDuplicate,duplicateTrack,moveTrack} from "./audio/zk-next/arrangement";
 import {FLAT_EQ} from "./audio/zk-next/trackEq";
 import {exportStem} from "./audio/zk-next/stemClient";
+import {storeZip,ZIP_LIMIT,type ZipEntry} from "./audio/zk-next/zipStore";
 import {BeatSequencer} from "./BeatSequencer";
 import {initialHistory,commitHistory,undoHistory,redoHistory} from "./audio/zk-next/history";
 import {MIX_ROLES,MIX_ROLE_NAMES,MIX_STYLES,MIX_STYLE_NAMES,inferMixRole,measureClip,smartSettings,type MixRole,type MixStyle} from "./audio/zk-next/smartMix";
@@ -194,6 +195,26 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     }catch(e){setError(e instanceof Error?e.message:"No se pudo exportar la pista.");}
     finally{lock.current=false;setBusy(false);}
   }
+  async function downloadStemPack(){
+    if(lock.current||playing||!tracks.length)return;
+    lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      const length=Math.max(...tracks.map(t=>t.offset+clipLength(t))),entries:ZipEntry[]=[];
+      let size=0;
+      for(const [i,t] of tracks.entries()){
+        setProjectMessage(`Exportando pista ${i+1} de ${tracks.length}…`);
+        const blob=await exportStem(t,length);
+        size+=blob.size;if(size>ZIP_LIMIT-65536)throw new Error("El paquete supera 128 MiB. Exporta las pistas por separado.");
+        const safe=t.name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,"_").slice(0,64).replace(/[. ]+$/,"")||"pista";
+        entries.push({name:`${String(i+1).padStart(2,"0")}-${safe}.wav`,blob});
+      }
+      entries.push({name:"LEEME.txt",blob:new Blob(["ZK Music · stems pre-fader alineados\nWAV 24 bits / 48 kHz. Incluye recorte, posición y fundidos. No aplica mute, solo, EQ, compresión, fader, panorámica ni master. Importa todos los archivos WAV desde el tiempo cero en tu DAW.\n"],{type:"text/plain"})});
+      const blob=await storeZip(entries),u=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=u;a.download=(projectName.trim().replace(/[\\/:*?"<>|]/g,"_")||"proyecto")+"-stems.zip";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+      setProjectMessage(`${tracks.length} stems WAV exportados en un ZIP.`);
+    }catch(e){setProjectMessage("");setError(e instanceof Error?e.message:"No se pudo exportar el paquete.");}
+    finally{lock.current=false;setBusy(false);}
+  }
   async function applySmartMix(){
     if(lock.current||playing||!tracks.length)return;
     lock.current=true;setBusy(true);setError("");setMixReport("");
@@ -290,7 +311,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
       <TrackAutomation index={i+1} points={t.automation} disabled={busy||playing} onChange={automation=>update(t.id,{automation})}/>
     </article>)}
     <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo y ajuste de sonoridad con techo interpolado estimado de -1 dBTP (4×). El objetivo puede no alcanzarse sin saturar. No es un medidor certificado ni IA.</small></label>
-    <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false,true)}>Descargar WAV final</button></div>
+    <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false,true)}>Descargar WAV final</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void downloadStemPack()}>Exportar todos los stems ZIP</button></div>
     {preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div>}
     {preview?.master&&!dirty&&<p className="quality-note">Master: {preview.master.outputLufs===null?"sonoridad no medible":preview.master.outputLufs.toFixed(1)+" LUFS"} · pico estimado {preview.master.estimatedPeakDbtp.toFixed(1)} dBTP · ajuste {preview.master.gainDb.toFixed(1)} dB{preview.master.peakLimited?" · limitado por pico":""}</p>}
     {error&&<p role="alert">{error}</p>}
