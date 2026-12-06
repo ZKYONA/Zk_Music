@@ -158,3 +158,6 @@ An optional upper or lower third follows the selected/estimated major or minor s
 
 ## Local mix instructions
 The mixer offers a small deterministic Spanish command interpreter for role-specific volume, vocal reverb, vocal presence and bass EQ. It previews exact per-track changes, applies them in one track-history operation, marks the master preview stale and supports undo. Unsupported commands are rejected; a baked instrumental is not treated as a separate bass track. No model, external API or audio rewriting is used.
+
+## Windows desktop beta
+The dedicated Windows desktop workflow packages the existing studio as a standalone Electron application. Extract all files and launch `ZK Music PRO.exe`; no browser or separate console is required. Electron 45.6.1 official Windows binary is SHA-256 checked. The embedded local server binds only to 127.0.0.1:4183 and is owned by the application process. The renderer is sandboxed with no Node integration and permissions restricted to microphone access. The app has its own persistent profile (browser projects require manual .zkmix export/import). Optional local Ollama is enabled through the application menu. The beta is unsigned and still uses the existing browser audio engine internally; it is not an ASIO/VST3-native DAW. The Windows workflow tests the actual packaged executable before upload.
