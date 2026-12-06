@@ -1,3 +1,4 @@
+import {splitDualCapture} from "./zk-next/dualCapture";
 import parallelUrl from "./zk-next/parallel-vocal.worklet.js?url&no-inline";
 import deesserUrl from "./zk-next/deesser.worklet.js?url&no-inline";
 import { correctionRatio, DEFAULT_CORRECTION, type CorrectionSettings } from "./zk-next/correction";
@@ -36,7 +37,7 @@ export interface AmbienceSettings {
   feedback: number;
 }
 
-export type CaptureMode = "mix" | "vocal" | "dry";
+export type CaptureMode = "mix" | "vocal" | "dry" | "dual";
 
 export interface TakeAnalysis {
   duration: number;
@@ -823,7 +824,7 @@ export class AudioEngine {
     }
   }
 
-  async startTake(playBeat = true, mode: CaptureMode = "mix"): Promise<{ result: Promise<{blob: Blob; analysis: TakeAnalysis; interrupted?:string}> }> {
+  async startTake(playBeat = true, mode: CaptureMode = "mix"): Promise<{ result: Promise<{blob: Blob; analysis: TakeAnalysis; interrupted?:string;dryBackup?:{blob:Blob;analysis:TakeAnalysis}}> }> {
     if (this.capture || this.startingTake) throw new Error("Ya hay una grabación activa.");
     this.startingTake = true;
     let capture: Capture | undefined;
@@ -831,15 +832,17 @@ export class AudioEngine {
       await this.enableMicrophone();
       const context = this.context!;
       this.stopBeat();
-      const tap = mode === "dry" ? this.micSource! : mode === "vocal" ? this.master! : this.mixBus!;
+      const tap = mode === "dry" || mode === "dual" ? this.micSource! : mode === "vocal" ? this.master! : this.mixBus!;
       capture = await recordPcm(context, tap, {
-        channels: mode === "dry" ? 1 : 2, maxSeconds: 180,
+        channels: mode === "dual" ? 3 : mode === "dry" ? 1 : 2, maxSeconds: Math.min(180, Math.floor(128*1024*1024/(context.sampleRate*(mode==="dual"?3:mode==="dry"?1:2)*4))),
+        ...(mode==="dual"?{processedSource:this.master!}:{}),
       });
       this.capture = capture;
       const current = capture;
       const result = current.result.then(async take => {
         if (!take.channels[0].length) throw new Error("La toma está vacía.");
         this.stopBeat();this.stopMetronome();
+        if(mode==="dual"){const {dry,wet}=splitDualCapture(take);const dryBackup=await exportCapture(dry,true);try{return {...await exportCapture(wet,false),dryBackup,interrupted:take.interrupted};}catch{return {...dryBackup,interrupted:"La exportación procesada falló; se conservó la voz directa."};}}
         return {...await exportCapture(take,mode==="dry"),interrupted:take.interrupted};
       }).finally(() => {
         if (this.capture === current) {

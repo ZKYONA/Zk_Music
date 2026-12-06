@@ -1,3 +1,4 @@
+import {putStoredTakes} from "./storage/takeStore";
 import {Songwriter} from "./Songwriter";
 import {StudioMenu,type StudioPage} from "./StudioMenu";
 import {InstallStudio} from "./InstallStudio";
@@ -411,22 +412,23 @@ export default function App() {
       setMicReady(true);
       setRecording(true);
       setBusy(false);
-      setStatus(captureMode === "mix" ? "Grabando mezcla en WAV…" : captureMode === "dry" ? "Grabando entrada directa en WAV…" : "Grabando voz procesada en WAV…");
-      const {blob, analysis, interrupted} = await session.result;
+      setStatus(captureMode === "mix" ? "Grabando mezcla en WAV…" : captureMode === "dry" ? "Grabando entrada directa en WAV…" : captureMode==="dual"?"Grabando voz directa y procesada…": "Grabando voz procesada en WAV…");
+      const {blob, analysis, interrupted, dryBackup} = await session.result;
       setRecording(false);
       setBusy(true);
       const url = URL.createObjectURL(blob);
       takeUrlsRef.current.add(url);
       const take: RecordedTake = {
-        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : "Directa"}${interrupted?" · Parcial":""}`, url,
+        id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${captureMode === "mix" ? "Mezcla" : captureMode === "vocal" ? "Voz" : captureMode==="dual"&&dryBackup?"Voz procesada · Dual":"Directa"}${interrupted?" · Parcial":""}`, url,
         type: blob.type, createdAt: Date.now(), duration: analysis.duration,
         peaks: analysis.peaks, blob,
       };
-      setTakes(current => [take, ...current]);
-      const { url: _url, ...storedTake } = take;
+      const batch=[take];
+      if(dryBackup){const dryUrl=URL.createObjectURL(dryBackup.blob);takeUrlsRef.current.add(dryUrl);batch.push({...take,id:crypto.randomUUID(),name:`Toma ${takes.length+1} · Directa · Dual${interrupted?" · Parcial":""}`,url:dryUrl,blob:dryBackup.blob,type:dryBackup.blob.type,duration:dryBackup.analysis.duration,peaks:dryBackup.analysis.peaks});}
+      setTakes(current => [...batch, ...current]);
       try {
-        await putStoredTake(storedTake);
-        setStatus(interrupted?"Toma parcial WAV guardada localmente. "+interrupted:"Toma WAV de 24 bits guardada localmente.");
+        await putStoredTakes(batch.map(({url:_,...stored})=>stored));
+        setStatus(interrupted?"Toma parcial WAV guardada localmente. "+interrupted:dryBackup?"Dos tomas sincronizadas WAV guardadas localmente.":"Toma WAV de 24 bits guardada localmente.");
       } catch {
         setStatus("Toma disponible en esta sesión; descarga el archivo antes de cerrar.");
       }
@@ -673,8 +675,9 @@ export default function App() {
                 <option value="mix">Mezcla estéreo · voz + beat</option>
                 <option value="vocal">Voz procesada estéreo · sin beat</option>
                 <option value="dry">Entrada directa mono · sin efectos ZK</option>
+                <option value="dual">Dual PRO · voz directa + procesada</option>
               </select>
-              <small>El beat sigue audible. Máximo 3 min por toma. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
+              <small>El beat sigue audible. Hasta 3 min por toma según frecuencia y memoria. Dual PRO guarda dos WAV de igual duración; la cadena de efectos puede introducir latencia. La entrada directa conserva el procesamiento del dispositivo que hayas elegido.</small>
             </label>
             <label className="toggle-row">
               <input

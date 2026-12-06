@@ -101,5 +101,9 @@ export function putStoredTake(take:StoredTake):Promise<void>{
  if(!validStoredTake(take))return Promise.reject(new Error("Toma inválida."));
  return queueWrite(async()=>{const packed=await packTake(take);await mutate(store=>{store.put(packed);});});
 }
+export function putStoredTakes(takes:StoredTake[]):Promise<void>{
+ if(!takes.length||takes.length>2||!takes.every(validStoredTake)||new Set(takes.map(t=>t.id)).size!==takes.length)return Promise.reject(new Error("Tomas inválidas."));
+ return queueWrite(async()=>{const packed=await Promise.all(takes.map(packTake));await mutate(store=>{for(const take of packed)store.put(take);});});
+}
 export function deleteStoredTake(id:string):Promise<void>{return queueWrite(()=>mutate(store=>{store.delete(id);}));}
 export function clearStoredTakes():Promise<void>{return queueWrite(()=>mutate(store=>{store.clear();}));}
