@@ -324,3 +324,14 @@ test("automatic melodic harmony adds a separate pitched vocal track",async({page
  await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*armonía [1-9][0-9]* notas/,{timeout:90000});
  await expect(page.getByRole("textbox",{name:"Nombre pista 3",exact:true})).toHaveValue("Armonía vocal · superior");
 });
+
+test("local mix command proposes a bounded vocal adjustment before changing the project",async({page})=>{
+ test.setTimeout(120000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByLabel("Subir voz para producir",{exact:true}).setInputFiles({name:"voz.wav",mimeType:"audio/wav",buffer:producerTestWav(261.625565,2)});
+ await page.getByRole("combobox",{name:"Tonalidad de producción vocal"}).selectOption("0:major");await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();
+ await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado/,{timeout:90000});
+ const panel=page.getByRole("region",{name:"Asistente de mezcla por instrucciones"});
+ await panel.getByRole("button",{name:"Sube la voz 2 dB",exact:true}).click();await expect(panel.getByText("Ajuste local · 1 pistas")).toBeVisible();await expect(panel.getByRole("button",{name:"Aplicar cambio musical"})).toBeEnabled();
+ await panel.getByRole("button",{name:"Aplicar cambio musical"}).click();await expect(panel.getByRole("status")).toHaveText(/Ajuste aplicado/);
+ await panel.getByRole("button",{name:"Bajo más potente",exact:true}).click();await expect(panel.getByRole("alert")).toHaveText(/No hay una pista de bajo independiente/);
+});

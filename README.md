@@ -155,3 +155,6 @@ Automatic accompaniment now uses compact chord inversions to reduce abrupt regis
 
 ## Diatonic vocal harmony
 An optional upper or lower third follows the selected/estimated major or minor scale on confident sustained vocal regions, using period-aligned granular shifting and silent gaps. It creates a separate mono backing track from the first lead vocal, not an independently generated singer. The harmony is disabled for rap delivery. It uses the scale, not an imported backing's chord transcription, and does not preserve formants. The extra track counts toward the 128 MiB PCM budget.
+
+## Local mix instructions
+The mixer offers a small deterministic Spanish command interpreter for role-specific volume, vocal reverb, vocal presence and bass EQ. It previews exact per-track changes, applies them in one track-history operation, marks the master preview stale and supports undo. Unsupported commands are rejected; a baked instrumental is not treated as a separate bass track. No model, external API or audio rewriting is used.
