@@ -16,3 +16,18 @@ export function addStepNote(steps:number[][],step:number,note:number):number[][]
  const row=steps[step];if(row.includes(note)||row.length>=4)return steps;
  return steps.map((r,i)=>i===step?[...r,note].sort((a,b)=>a-b):r);
 }
+
+/** One bar of 4/4, rounded to nearest sixteenth; no wrap at the end. */
+export function liveStep(elapsedMs:number,bpm:number):number|null{
+ if(!Number.isFinite(elapsedMs)||elapsedMs<0||!Number.isFinite(bpm)||bpm<60||bpm>200)return null;
+ const step=60000/bpm/4;if(elapsedMs>=16*step)return null;
+ return Math.min(15,Math.round(elapsedMs/step));
+}
+export function insertExpressive(melody:import("./sequencer").Melody,step:number,note:number,velocity:number):import("./sequencer").Melody{
+ if(!Number.isFinite(velocity)||velocity<=0||velocity>1)throw new Error("Velocidad inválida.");
+ const steps=addStepNote(melody.steps,step,note);if(!steps[step].includes(note))return melody;
+ return {...melody,steps,velocities:{...melody.velocities,[step+":"+note]:Math.max(1,Math.round(velocity*127))}};
+}
+export function pruneVelocities(steps:number[][],velocities:Record<string,number>|undefined):Record<string,number>|undefined{
+ if(!velocities)return undefined;return Object.fromEntries(Object.entries(velocities).filter(([k])=>{const [s,n]=k.split(":").map(Number);return steps[s]?.includes(n);}));
+}

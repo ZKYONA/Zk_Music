@@ -2,7 +2,7 @@ import {loadDrums} from "./audio/zk-next/drumLoader";
 import {SongArrangement} from "./SongArrangement";
 import {VirtualPiano} from "./VirtualPiano";
 import {SamplerPanel} from "./SamplerPanel";
-import {addStepNote} from "./audio/zk-next/pianoInput";
+import {insertExpressive,pruneVelocities} from "./audio/zk-next/pianoInput";
 import {loadInstruments} from "./audio/zk-next/instrumentLoader";
 import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument,type DrumKit} from "./audio/zk-next/sequencer";
 import {BEAT_GENRES,BEAT_GENRE_NAMES,BEAT_TEMPOS,BEAT_MOODS,BEAT_MOOD_NAMES,suggestBeat,beatPalette,suggestedArrangement,type BeatGenre,type BeatMood} from "./audio/zk-next/beatAssistant";
@@ -43,7 +43,8 @@ export function BeatSequencer({disabled,onAdd,onClose,onBusyChange}:Props){
  function toggleNote(step:number,midi:number){
    setPattern(old=>{
      const m=old.melody??DEFAULT_MELODY;
-     return {...old,melody:{...m,steps:m.steps.map((notes,i)=>i!==step?notes:notes.includes(midi)?notes.filter(n=>n!==midi):notes.length<4?[...notes,midi].sort((a,b)=>a-b):notes)}};
+     const steps=m.steps.map((notes,i)=>i!==step?notes:notes.includes(midi)?notes.filter(n=>n!==midi):notes.length<4?[...notes,midi].sort((a,b)=>a-b):notes);
+     return {...old,melody:{...m,steps,velocities:pruneVelocities(steps,m.velocities)}};
    });setRendered(null);
  }
  function downloadPattern(){
@@ -127,13 +128,13 @@ export function BeatSequencer({disabled,onAdd,onClose,onBusyChange}:Props){
     <label className="control"><span><strong>Volumen melódico</strong><output>{melody.volume}%</output></span><input aria-label="Volumen melódico" type="range" min={0} max={100} disabled={busy} value={melody.volume} onChange={e=>changeMelody({volume:+e.target.value})}/></label>
    </div>
    <SamplerPanel disabled={busy} selected={melody.instrument==="custom"?melody.sampleId:undefined} onSelect={id=>changeMelody({instrument:id?"custom":undefined,sampleId:id})}/>
-   <VirtualPiano melody={melody} octave={octave} disabled={busy} onInsert={(step,note)=>{setPattern(old=>{const m=old.melody??DEFAULT_MELODY;return {...old,melody:{...m,steps:addStepNote(m.steps,step,note)}};});setRendered(null);}}/>
+   <VirtualPiano melody={melody} octave={octave} bpm={pattern.bpm} disabled={busy} onInsert={(step,note,velocity)=>{setPattern(old=>({...old,melody:insertExpressive(old.melody??DEFAULT_MELODY,step,note,velocity)}));setRendered(null);}}/>
    <div className="beat-grid-scroll"><div className="beat-grid melody-grid"><span/><div className="beat-step-labels">{melody.steps.map((notes,i)=><small key={i}>{i+1}<span className="step-polyphony">{notes.length}/4</span></small>)}</div>
     {Array.from({length:12},(_,i)=>(octave+1)*12+11-i).map(midi=><div className="beat-row" key={midi}><strong className={noteName(midi).includes("♯")?"sharp-key":"white-key"}>{noteName(midi)}</strong><div className="beat-steps">{melody.steps.map((notes,i)=><button key={i} disabled={busy||(!notes.includes(midi)&&notes.length>=4)} aria-label={`${noteName(midi)} paso ${i+1}`} aria-pressed={notes.includes(midi)} className={`beat-step ${notes.includes(midi)?"on":""} ${i%4===0?"downbeat":""}`} onClick={()=>toggleNote(i,midi)}/>)}</div></div>)}
    </div></div>
    <button className="ghost-button" disabled={busy} onClick={()=>changeMelody({steps:Array.from({length:16},()=>[])})}>Limpiar melodía</button>
   </section>}
-  <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setPattern(DEFAULT_PATTERN);setRendered(null);}}>Patrón inicial</button><button className="ghost-button" disabled={busy} onClick={()=>change({drums:{kick:Array(16).fill(false),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)},notes:Array(16).fill(null),melody:{...melody,steps:Array.from({length:16},()=>[])}})}>Limpiar patrón</button><button className="ghost-button" disabled={busy} onClick={()=>void generate(false)}>Generar preview del beat</button><button className="primary-button" disabled={busy||disabled} onClick={()=>void generate(true)}>{busy?"Generando…":"Añadir beat al mezclador"}</button></div>
+  <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setPattern(DEFAULT_PATTERN);setRendered(null);}}>Patrón inicial</button><button className="ghost-button" disabled={busy} onClick={()=>change({drums:{kick:Array(16).fill(false),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)},notes:Array(16).fill(null),melody:{...melody,steps:Array.from({length:16},()=>[]),velocities:undefined}})}>Limpiar patrón</button><button className="ghost-button" disabled={busy} onClick={()=>void generate(false)}>Generar preview del beat</button><button className="primary-button" disabled={busy||disabled} onClick={()=>void generate(true)}>{busy?"Generando…":"Añadir beat al mezclador"}</button></div>
   {rendered&&url&&<div className="editor-preview"><audio controls loop={!pattern.arrangement} src={url} preload="metadata"/><small>{rendered.duration.toFixed(2)} s · WAV 24 bits / 48 kHz</small></div>}
   {error&&<p role="alert">{error}</p>}
  </section>;
