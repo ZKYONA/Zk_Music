@@ -199,3 +199,22 @@ test("live MIDI captures a keyboard performance and allows velocity editing",asy
  const velocity=piano.getByRole("slider",{name:`Intensidad C4 paso ${step}`,exact:true});await expect(velocity).toHaveValue("102");await velocity.fill("42");await expect(velocity).toHaveValue("42");
  await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible();
 });
+
+test("guided workspace persists and performs a real balance and master preview",async({page})=>{
+ await page.goto("/");
+ const guide=page.getByRole("region",{name:"Modo de trabajo",exact:true});
+ await guide.getByRole("button",{name:"Guiado",exact:true}).click();
+ await guide.getByRole("button",{name:"Preparar grabación Dual PRO",exact:true}).click();
+ await expect(page.getByRole("combobox",{name:"Modo de captura",exact:true})).toHaveValue("dual");
+ await page.reload();await expect(guide.getByRole("button",{name:"Guiado",exact:true})).toHaveAttribute("aria-pressed","true");
+ await guide.getByRole("button",{name:"Abrir producción guiada",exact:true}).click();
+ const production=page.getByRole("region",{name:"Producción guiada",exact:true});
+ await production.getByRole("button",{name:"Crear base musical",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await production.getByRole("button",{name:"Balance rápido de pistas",exact:true}).click();
+ await expect(production.getByText(/1 pistas ajustadas/)).toBeVisible();
+ await production.getByRole("button",{name:"Preescuchar master equilibrado",exact:true}).click();
+ await expect(page.getByRole("combobox",{name:"Preset de masterización",exact:true})).toHaveValue("balanced");await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
+ await expect(production.getByRole("button",{name:"Descargar mezcla revisada",exact:true})).toBeEnabled();
+ await guide.getByRole("button",{name:"Profesional",exact:true}).click();await expect(production).toHaveCount(0);await expect(page.getByRole("button",{name:"Preescuchar mezcla",exact:true})).toBeVisible();
+});
