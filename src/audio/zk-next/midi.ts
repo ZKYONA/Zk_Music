@@ -42,6 +42,6 @@ export function exportMidi(input:Pattern):Uint8Array{
  const conductor=track("ZK Music tempo",[{tick:0,order:0,bytes:meta(81,[(tempo>>16)&255,(tempo>>8)&255,tempo&255])},{tick:0,order:1,bytes:meta(88,[4,2,24,8])}],end);
  const parts=[conductor,track("Drums",noteEvents(drums,9),end)];
  if(p.bass)parts.push(track("Bass",[{tick:0,order:-1,bytes:[0xc0,38]},...noteEvents(bass,0)],end));
- if(p.melody?.enabled){const programs={piano:0,guitar:24,flute:73,harp:46};const program=p.melody.instrument?programs[p.melody.instrument]:p.melody.voice==="keys"?0:p.melody.voice==="pluck"?24:89;parts.push(track("Melody",[{tick:0,order:-1,bytes:[0xc1,program]},...noteEvents(melody.map(n=>({...n})),1)],end));if(p.melody.layer&&(p.melody.layerVolume??35)>0){const layer=layerNotes;parts.push(track("Melody layer",[{tick:0,order:-1,bytes:[0xc2,programs[p.melody.layer]]},...noteEvents(layer,2)],end));}}
+ if(p.melody?.enabled){const programs={piano:0,guitar:24,flute:73,harp:46,custom:0};const program=p.melody.instrument?programs[p.melody.instrument]:p.melody.voice==="keys"?0:p.melody.voice==="pluck"?24:89;parts.push(track("Melody",[{tick:0,order:-1,bytes:[0xc1,program]},...noteEvents(melody.map(n=>({...n})),1)],end));if(p.melody.layer&&(p.melody.layerVolume??35)>0){const layer=layerNotes;parts.push(track("Melody layer",[{tick:0,order:-1,bytes:[0xc2,programs[p.melody.layer]]},...noteEvents(layer,2)],end));}}
  return Uint8Array.from([...chunk("MThd",[0,1,0,parts.length,PPQ>>8,PPQ&255]),...parts.flat()]);
 }

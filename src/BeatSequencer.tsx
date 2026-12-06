@@ -1,6 +1,7 @@
 import {loadDrums} from "./audio/zk-next/drumLoader";
 import {SongArrangement} from "./SongArrangement";
 import {VirtualPiano} from "./VirtualPiano";
+import {SamplerPanel} from "./SamplerPanel";
 import {addStepNote} from "./audio/zk-next/pianoInput";
 import {loadInstruments} from "./audio/zk-next/instrumentLoader";
 import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument,type DrumKit} from "./audio/zk-next/sequencer";
@@ -68,7 +69,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   if(worker.current)return;setError("");setBusy(true);
   try{
    let result=rendered;
-   if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer]):{};const drums=await loadDrums(pattern.drumKit??"synth");if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
+   if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer],pattern.melody.sampleId):{};const drums=await loadDrums(pattern.drumKit??"synth");if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
     const w=new Worker(new URL("./audio/zk-next/sequence.worker.ts",import.meta.url),{type:"module"});worker.current=w;
     const timer=setTimeout(()=>finish(new Error("Tiempo de render excedido.")),60000);
     function finish(error?:Error,value?:NonNullable<typeof rendered>){clearTimeout(timer);w.terminate();worker.current=null;if(error)reject(error);else resolve(value!);}
@@ -114,14 +115,15 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   <label className="toggle-row"><input type="checkbox" checked={melody.enabled} disabled={busy} onChange={e=>changeMelody({enabled:e.target.checked})}/><span>Piano roll polifónico</span><small>Hasta cuatro notas por paso; tres octavas, 16 pasos.</small></label>
   {melody.enabled&&<section className="melody-lab" aria-label="Piano roll">
    <div className="controls-grid">
-    <label className="control"><span><strong>Instrumento grabado</strong></span><select aria-label="Instrumento grabado principal" disabled={busy} value={melody.instrument??""} onChange={e=>changeMelody({instrument:e.target.value?e.target.value as RecordedInstrument:undefined})}><option value="">Sintetizador</option>{RECORDED_INSTRUMENTS.map(id=><option key={id} value={id}>{INSTRUMENT_NAMES[id]}</option>)}</select></label>
-    <label className="control"><span><strong>Combinar con</strong></span><select aria-label="Instrumento de capa" disabled={busy} value={melody.layer??""} onChange={e=>changeMelody({layer:e.target.value?e.target.value as RecordedInstrument:undefined})}><option value="">Sin capa</option>{RECORDED_INSTRUMENTS.map(id=><option key={id} value={id}>{INSTRUMENT_NAMES[id]}</option>)}</select></label>
+    <label className="control"><span><strong>Instrumento grabado</strong></span><select aria-label="Instrumento grabado principal" disabled={busy} value={melody.instrument??""} onChange={e=>changeMelody({instrument:e.target.value?e.target.value as RecordedInstrument:undefined,sampleId:undefined})}><option value="">Sintetizador</option>{melody.instrument==="custom"&&<option value="custom">Sampler personal</option>}{RECORDED_INSTRUMENTS.filter(id=>id!=="custom").map(id=><option key={id} value={id}>{INSTRUMENT_NAMES[id]}</option>)}</select></label>
+    <label className="control"><span><strong>Combinar con</strong></span><select aria-label="Instrumento de capa" disabled={busy} value={melody.layer??""} onChange={e=>changeMelody({layer:e.target.value?e.target.value as RecordedInstrument:undefined})}><option value="">Sin capa</option>{RECORDED_INSTRUMENTS.filter(id=>id!=="custom").map(id=><option key={id} value={id}>{INSTRUMENT_NAMES[id]}</option>)}</select></label>
     {melody.layer&&<label className="control"><span><strong>Nivel de capa</strong><output>{melody.layerVolume??35}%</output></span><input aria-label="Volumen de capa" type="range" min={0} max={100} disabled={busy} value={melody.layerVolume??35} onChange={e=>changeMelody({layerVolume:+e.target.value})}/></label>}
     <label className="control"><span><strong>Sintetizador alternativo</strong></span><select aria-label="Instrumento melódico" disabled={busy} value={melody.voice} onChange={e=>changeMelody({voice:e.target.value as MelodyVoice})}><option value="keys">Teclas · síntesis aditiva</option><option value="pluck">Pluck</option><option value="soft">Suave</option></select></label>
     <label className="control"><span><strong>Octava visible</strong></span><select aria-label="Octava del piano roll" disabled={busy} value={octave} onChange={e=>setOctave(+e.target.value)}>{[3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
     <label className="control"><span><strong>Duración de nota</strong></span><select aria-label="Duración de nota" disabled={busy} value={melody.length} onChange={e=>changeMelody({length:+e.target.value as Melody["length"]})}><option value={1}>1 paso</option><option value={2}>2 pasos</option><option value={4}>4 pasos</option></select></label>
     <label className="control"><span><strong>Volumen melódico</strong><output>{melody.volume}%</output></span><input aria-label="Volumen melódico" type="range" min={0} max={100} disabled={busy} value={melody.volume} onChange={e=>changeMelody({volume:+e.target.value})}/></label>
    </div>
+   <SamplerPanel disabled={busy} selected={melody.instrument==="custom"?melody.sampleId:undefined} onSelect={id=>changeMelody({instrument:id?"custom":undefined,sampleId:id})}/>
    <VirtualPiano melody={melody} octave={octave} disabled={busy} onInsert={(step,note)=>{setPattern(old=>{const m=old.melody??DEFAULT_MELODY;return {...old,melody:{...m,steps:addStepNote(m.steps,step,note)}};});setRendered(null);}}/>
    <div className="beat-grid-scroll"><div className="beat-grid melody-grid"><span/><div className="beat-step-labels">{melody.steps.map((notes,i)=><small key={i}>{i+1}<span className="step-polyphony">{notes.length}/4</span></small>)}</div>
     {Array.from({length:12},(_,i)=>(octave+1)*12+11-i).map(midi=><div className="beat-row" key={midi}><strong className={noteName(midi).includes("♯")?"sharp-key":"white-key"}>{noteName(midi)}</strong><div className="beat-steps">{melody.steps.map((notes,i)=><button key={i} disabled={busy||(!notes.includes(midi)&&notes.length>=4)} aria-label={`${noteName(midi)} paso ${i+1}`} aria-pressed={notes.includes(midi)} className={`beat-step ${notes.includes(midi)?"on":""} ${i%4===0?"downbeat":""}`} onClick={()=>toggleNote(i,midi)}/>)}</div></div>)}

@@ -1,14 +1,16 @@
 import type {InstrumentBanks,RecordedInstrument,InstrumentSample} from "./sequencer";
-const notes:Record<RecordedInstrument,[string,number][]>={
+import {readCustomSample} from "./customSampler";
+const notes:Record<Exclude<RecordedInstrument,"custom">,[string,number][]>={
  piano:[["C3",48],["A3",57],["C4",60],["A4",69],["C5",72]],
  guitar:[["G3",55],["C4",60],["G4",67],["C5",72]],
  flute:[["C4",60],["A4",69],["C5",72]],
  harp:[["G3",55],["A4",69],["C5",72]]
 };
 const cache=new Map<RecordedInstrument,InstrumentSample[]>();
-export async function loadInstruments(ids:readonly (RecordedInstrument|undefined)[]):Promise<InstrumentBanks>{
+export async function loadInstruments(ids:readonly (RecordedInstrument|undefined)[],sampleId?:string):Promise<InstrumentBanks>{
  const result:InstrumentBanks={};
  for(const id of new Set(ids.filter((x):x is RecordedInstrument=>!!x))){
+  if(id==="custom"){if(!sampleId)throw new Error("Selecciona una muestra personal.");const sample=await readCustomSample(sampleId);result.custom=[sample];continue;}
   let bank=cache.get(id);
   if(!bank){
    const context=new OfflineAudioContext(2,1,48000);bank=[];

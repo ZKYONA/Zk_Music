@@ -1,0 +1,16 @@
+import {useEffect,useState} from "react";
+import {listCustomSamples,importCustomSample,deleteCustomSample,type CustomSample} from "./audio/zk-next/customSampler";
+import {pianoName} from "./audio/zk-next/pianoInput";
+interface Props{disabled:boolean;selected?:string;onSelect:(id:string|undefined)=>void}
+export function SamplerPanel({disabled,selected,onSelect}:Props){
+ const [samples,setSamples]=useState<CustomSample[]>([]),[root,setRoot]=useState(60),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ useEffect(()=>{let live=true;void listCustomSamples().then(s=>{if(live)setSamples(s);}).catch(()=>{if(live)setMessage("Biblioteca local no disponible.");});return()=>{live=false;};},[]);
+ async function upload(file:File|undefined){if(!file)return;setBusy(true);setMessage("");try{const s=await importCustomSample(file,root);setSamples(await listCustomSamples());onSelect(s.id);setMessage("Muestra guardada y seleccionada.");}catch(e){setMessage(e instanceof Error?e.message:"No se pudo importar.");}finally{setBusy(false);}}
+ async function remove(id:string){if(!window.confirm("¿Eliminar la muestra local? Los patrones que la usen necesitarán volver a importarla."))return;setBusy(true);try{await deleteCustomSample(id);setSamples(await listCustomSamples());if(selected===id)onSelect(undefined);setMessage("Muestra eliminada.");}catch{setMessage("No se pudo eliminar.");}finally{setBusy(false);}}
+ return <section className="creative-assist" aria-label="Sampler personal"><p className="eyebrow">ZK SAMPLER / LOCAL</p><h3>Tu propio instrumento</h3><p className="quality-note">Importa una nota aislada de tu instrumento (WAV, MP3 u otro audio compatible). Hasta 6 segundos, 16 MiB por archivo y 16 muestras en biblioteca. La nota raíz debe coincidir con la grabación. Conserva el archivo original: los patrones .zkbeat guardan su identificador, no el audio.</p>
+ <div className="controls-grid"><label className="control"><span><strong>Nota raíz</strong></span><select aria-label="Nota raíz de muestra" disabled={disabled||busy} value={root} onChange={e=>setRoot(+e.target.value)}>{Array.from({length:73},(_,i)=>24+i).map(n=><option value={n} key={n}>{pianoName(n)}</option>)}</select></label>
+ <label className="control"><span><strong>Importar muestra</strong></span><input type="file" accept="audio/*,.wav,.mp3,.flac,.ogg" aria-label="Importar muestra personal" disabled={disabled||busy} onChange={e=>{const file=e.target.files?.[0];e.target.value="";void upload(file);}}/></label>
+ <label className="control"><span><strong>Biblioteca local</strong></span><select aria-label="Muestra personal" disabled={disabled||busy} value={selected??""} onChange={e=>onSelect(e.target.value||undefined)}><option value="">Sin muestra seleccionada</option>{selected&&!samples.some(s=>s.id===selected)&&<option value={selected}>Muestra no disponible · reimportar</option>}{samples.map(s=><option value={s.id} key={s.id}>{s.name} · {pianoName(s.root)}</option>)}</select></label></div>
+ {selected&&samples.some(s=>s.id===selected)&&<button className="ghost-button danger-button" disabled={disabled||busy} onClick={()=>void remove(selected)}>Eliminar muestra seleccionada</button>}
+ {message&&<p role="status">{message}</p>}</section>;
+}

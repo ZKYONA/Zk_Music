@@ -5,12 +5,12 @@ export const DRUM_KITS=["synth","808","acoustic"] as const;
 export type DrumKit=typeof DRUM_KITS[number];
 export type DrumBanks=Partial<Record<Drum,Float32Array[][]>>;
 export type MelodyVoice="keys"|"pluck"|"soft";
-export const RECORDED_INSTRUMENTS=["piano","guitar","flute","harp"] as const;
+export const RECORDED_INSTRUMENTS=["piano","guitar","flute","harp","custom"] as const;
 export type RecordedInstrument=typeof RECORDED_INSTRUMENTS[number];
 export interface InstrumentSample {root:number;channels:Float32Array[]}
 export type InstrumentBanks=Partial<Record<RecordedInstrument,InstrumentSample[]>>;
-export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa"};
-export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];instrument?:RecordedInstrument;layer?:RecordedInstrument;layerVolume?:number}
+export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa",custom:"Sampler personal"};
+export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];instrument?:RecordedInstrument;sampleId?:string;layer?:RecordedInstrument;layerVolume?:number}
 export const DEFAULT_MELODY:Melody={enabled:false,voice:"keys",length:2,volume:65,steps:Array.from({length:16},()=>[])};
 export const SECTION_ROLES=["intro","verse","chorus","bridge","outro"] as const;
 export type SectionRole=typeof SECTION_ROLES[number];
@@ -30,9 +30,9 @@ export function validatePattern(value:unknown):Pattern{
  if(p.drumLevels!==undefined&&(!p.drumLevels||!DRUMS.every(d=>Number.isFinite(p.drumLevels![d])&&p.drumLevels![d]>=0&&p.drumLevels![d]<=100)))throw new Error("Niveles de batería inválidos.");
  const m=p.melody;
  if(m!==undefined&&(!m||!["keys","pluck","soft"].includes(m.voice)||![1,2,4].includes(m.length)||typeof m.enabled!=="boolean"||!Number.isFinite(m.volume)||m.volume<0||m.volume>100||!Array.isArray(m.steps)||m.steps.length!==16||!m.steps.every(row=>Array.isArray(row)&&row.length<=4&&new Set(row).size===row.length&&row.every(n=>Number.isInteger(n)&&n>=48&&n<=83))))throw new Error("Melodía inválida.");
- if(m&&(m.instrument!==undefined&&!RECORDED_INSTRUMENTS.includes(m.instrument)||m.layer!==undefined&&!RECORDED_INSTRUMENTS.includes(m.layer)||m.layerVolume!==undefined&&(!Number.isFinite(m.layerVolume)||m.layerVolume<0||m.layerVolume>100)))throw new Error("Instrumento inválido.");
+ if(m&&(m.instrument==="custom"&&!(typeof m.sampleId==="string"&&/^[a-f0-9]{64}$/.test(m.sampleId))||m.layer==="custom"||m.instrument!==undefined&&!RECORDED_INSTRUMENTS.includes(m.instrument)||m.layer!==undefined&&!RECORDED_INSTRUMENTS.includes(m.layer)||m.layerVolume!==undefined&&(!Number.isFinite(m.layerVolume)||m.layerVolume<0||m.layerVolume>100)))throw new Error("Instrumento inválido.");
  const drums={kick:[...p.drums.kick],snare:[...p.drums.snare],hat:[...p.drums.hat],clap:[...p.drums.clap]};
- return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.drumKit?{drumKit:p.drumKit}:{}),...(p.drumLevels?{drumLevels:Object.fromEntries(DRUMS.map(d=>[d,p.drumLevels![d]])) as Record<Drum,number>}:{}),...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.instrument?{instrument:m.instrument}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{})}}:{})};
+ return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.drumKit?{drumKit:p.drumKit}:{}),...(p.drumLevels?{drumLevels:Object.fromEntries(DRUMS.map(d=>[d,p.drumLevels![d]])) as Record<Drum,number>}:{}),...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.instrument?{instrument:m.instrument}:{}),...(m.instrument==="custom"?{sampleId:m.sampleId}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{})}}:{})};
 }
 export function encodePattern(pattern:Pattern):string{return JSON.stringify({format:"zkbeat",version:1,pattern:validatePattern(pattern)},null,2);}
 export function decodePattern(text:string):Pattern{
@@ -122,7 +122,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    const bank=banks[id]!,sample=bank.reduce((best,x)=>Math.abs(x.root-midi)<Math.abs(best.root-midi)?x:best);
    const rate=2**((midi-sample.root)/12),available=sample.channels[0].length;
    // Preserve the different attacks and tails of recorded acoustic instruments.
-   const articulation={piano:{attack:.004,release:.42},guitar:{attack:.002,release:.28},flute:{attack:.026,release:.14},harp:{attack:.003,release:.55}}[id];
+   const articulation={piano:{attack:.004,release:.42},guitar:{attack:.002,release:.28},flute:{attack:.026,release:.14},harp:{attack:.003,release:.55},custom:{attack:.005,release:.30}}[id];
    const {attack,release}=articulation,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
    const gain=.26*volume/100*vel,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009));
    for(let i=0;i<n;i++){

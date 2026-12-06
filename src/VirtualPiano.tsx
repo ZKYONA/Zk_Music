@@ -12,7 +12,7 @@ export function VirtualPiano({melody,octave,disabled,onInsert}:Props){
   setLast(pianoName(note));
   if(p.record){if(note<48||note>83)setMessage("Para grabar, usa notas entre C3 y B5.");else if(p.melody.steps[p.step].length>=4&&!p.melody.steps[p.step].includes(note))setMessage("El paso admite hasta cuatro notas.");else{p.onInsert(p.step,note);setMessage("");}}
   player.current??=new PianoAudition();
-  void player.current.play(note,velocity,p.melody.instrument,p.melody.voice,p.melody.volume).catch(e=>{if(mounted.current)setMessage(e instanceof Error?e.message:"No se pudo reproducir.");});
+  void player.current.play(note,velocity,p.melody.instrument,p.melody.voice,p.melody.volume,p.melody.sampleId).catch(e=>{if(mounted.current)setMessage(e instanceof Error?e.message:"No se pudo reproducir.");});
  }
  const hitRef=useRef(hit);hitRef.current=hit;
  function detach(){for(const input of inputs.current)input.onmidimessage=null;inputs.current=[];if(midi.current)midi.current.onstatechange=null;midi.current=null;}

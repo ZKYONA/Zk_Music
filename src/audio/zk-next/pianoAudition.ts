@@ -6,12 +6,12 @@ export class PianoAudition{
  private generation=0;
  private voices=new Set<AudioScheduledSourceNode>();
  private buffers=new WeakMap<InstrumentSample,AudioBuffer>();
- async play(note:number,velocity:number,instrument:RecordedInstrument|undefined,voice:MelodyVoice,level:number){
+ async play(note:number,velocity:number,instrument:RecordedInstrument|undefined,voice:MelodyVoice,level:number,sampleId?:string){
   if(!Number.isInteger(note)||note<0||note>127||!Number.isFinite(velocity)||!Number.isFinite(level))return;
   if(!this.context){this.context=new AudioContext();this.output=this.context.createGain();this.output.gain.value=.34;const comp=this.context.createDynamicsCompressor();this.output.connect(comp).connect(this.context.destination);}
   const ctx=this.context,output=this.output!,generation=this.generation;
   await ctx.resume();
-  const bank=instrument?(await loadInstruments([instrument]))[instrument]:undefined;
+  const bank=instrument?(await loadInstruments([instrument],sampleId))[instrument]:undefined;
   if(generation!==this.generation||ctx.state==="closed")return;
   if(instrument&&!bank?.length)throw new Error("Instrumento no disponible.");
   while(this.voices.size>=12){const oldest=this.voices.values().next().value;if(!oldest)break;this.voices.delete(oldest);try{oldest.stop();}catch{}}
