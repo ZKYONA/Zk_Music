@@ -75,3 +75,20 @@ test("virtual piano inserts chords into the selected step",async({page})=>{
  await expect(page.getByRole("button",{name:"C4 paso 2",exact:true})).toHaveAttribute("aria-pressed","true");
  await piano.getByRole("button",{name:"Detener notas",exact:true}).click();
 });
+
+ test("personal sampler stores a real audio file, renders and survives reload",async({page})=>{
+ const sr=48000,frames=4800,bytes=Buffer.alloc(44+frames*2);
+ bytes.write("RIFF",0);bytes.writeUInt32LE(bytes.length-8,4);bytes.write("WAVEfmt ",8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(sr,24);bytes.writeUInt32LE(sr*2,28);bytes.writeUInt16LE(2,32);bytes.writeUInt16LE(16,34);bytes.write("data",36);bytes.writeUInt32LE(frames*2,40);
+ for(let i=0;i<frames;i++)bytes.writeInt16LE(Math.round(10000*Math.sin(i*2*Math.PI*261.626/sr)),44+i*2);
+ async function openPiano(){await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();await page.getByRole("checkbox",{name:"Piano roll polifónico"}).check();}
+ await page.goto("/");await openPiano();
+ await page.getByLabel("Importar muestra personal").setInputFiles({name:"nota-C4.wav",mimeType:"audio/wav",buffer:bytes});
+ await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("custom");
+ const sample=page.getByRole("combobox",{name:"Muestra personal",exact:true});const selected=await sample.inputValue();expect(selected).toMatch(/^[a-f0-9]{64}$/);
+ await page.getByRole("button",{name:"C4 paso 1",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
+ await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();
+ await expect(page.locator(".beat-sequencer audio")).toBeVisible();
+ await page.reload();await openPiano();
+ await sample.selectOption(selected);await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("custom");
+ });
