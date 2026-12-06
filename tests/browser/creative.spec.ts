@@ -218,3 +218,17 @@ test("guided workspace persists and performs a real balance and master preview",
  await expect(production.getByRole("button",{name:"Descargar mezcla revisada",exact:true})).toBeEnabled();
  await guide.getByRole("button",{name:"Profesional",exact:true}).click();await expect(production).toHaveCount(0);await expect(page.getByRole("button",{name:"Preescuchar mezcla",exact:true})).toBeVisible();
 });
+
+test("four new recorded instruments decode bundled audio and render a real beat offline",async({page})=>{
+ test.setTimeout(90000);
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");await page.getByRole("checkbox",{name:"Piano roll polifónico"}).check();
+ await page.getByRole("button",{name:"C4 paso 1",exact:true}).click();
+ const selection=page.getByRole("combobox",{name:"Instrumento grabado principal",exact:true});
+ for(const id of ["guitar-electric","violin","saxophone","trumpet"]){
+  await selection.selectOption(id);
+  const response=await page.request.get(`/instruments/${id}/C4.mp3`);expect(response.ok()).toBe(true);expect((await response.body()).length).toBeGreaterThan(10000);
+  await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible({timeout:20000});
+  await expect.poll(()=>page.locator(".beat-sequencer audio").evaluate((a:HTMLAudioElement)=>a.duration)).toBeGreaterThan(0);
+ }
+});
