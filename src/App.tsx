@@ -637,7 +637,7 @@ export default function App() {
             <p>Tu audio y tus proyectos permanecen en este dispositivo.</p>
           </div>
         </section>
-        {/\\bElectron\\//i.test(navigator.userAgent)?<section className="install-studio" aria-label="Aplicación de escritorio"><strong>ZK Music PRO · Desktop</strong><small>Windows · motor local</small><p>Sin navegador externo. Tus proyectos se guardan en el perfil local de la aplicación.</p></section>:<InstallStudio />}
+        {navigator.userAgent.includes("Electron/")?<section className="install-studio" aria-label="Aplicación de escritorio"><strong>ZK Music PRO · Desktop</strong><small>Windows · motor local</small><p>Sin navegador externo. Tus proyectos se guardan en el perfil local de la aplicación.</p></section>:<InstallStudio />}
       </aside>
 
       <section className="workspace">
