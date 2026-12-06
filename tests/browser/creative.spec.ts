@@ -190,13 +190,14 @@ test("live MIDI captures a keyboard performance and allows velocity editing",asy
  await page.getByRole("slider",{name:"Tempo del beat",exact:true}).fill("60");
  await page.getByRole("checkbox",{name:"Piano roll polifónico"}).check();
  const piano=page.getByRole("region",{name:"Piano virtual",exact:true});
- await piano.getByRole("button",{name:"Grabar MIDI en vivo",exact:true}).click();await page.keyboard.press("a");
+ await piano.getByRole("button",{name:"Grabar MIDI en vivo",exact:true}).click();await page.keyboard.down("a");await page.waitForTimeout(300);await page.keyboard.up("a");
  const pressed=page.getByRole("button",{name:/^C4 paso \d+$/,pressed:true});await expect(pressed).toHaveCount(1);
  const step=Number((await pressed.getAttribute("aria-label"))?.split(" ").at(-1));
  await piano.getByRole("button",{name:"Detener grabación MIDI",exact:true}).click();
  await piano.getByRole("checkbox",{name:"Insertar notas en el paso seleccionado"}).check();
  await piano.getByRole("combobox",{name:"Paso de grabación"}).selectOption(String(step-1));
  const velocity=piano.getByRole("slider",{name:`Intensidad C4 paso ${step}`,exact:true});await expect(velocity).toHaveValue("102");await velocity.fill("42");await expect(velocity).toHaveValue("42");
+ const length=piano.getByRole("slider",{name:`Duración C4 paso ${step}`,exact:true});await expect.poll(async()=>Number(await length.inputValue())).toBeGreaterThan(.25);await length.fill("3.25");await expect(length).toHaveValue("3.25");
  await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible();
 });
 

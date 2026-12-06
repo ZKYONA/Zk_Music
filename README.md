@@ -116,3 +116,6 @@ In the mixer, choose **Usar mezcla como instrumental** to render the audible tra
 
 ## Expanded acoustic and electric instrument library
 Four additional recorded instruments: electric guitar, violin, saxophone and trumpet. Each contains four actual recordings mapped to MIDI roots, with instrument-specific attack and release, layered playback, export to WAV, approximate General MIDI instrument mapping, and local offline use. The source recordings have CC BY 3.0 distribution attribution in public/instruments/CREDITS.txt. These are sparse, single-dynamic multisamples, not full multi-velocity or legato orchestral libraries. Concurrent sample loads share a cached promise; failed loads can retry.
+
+## Expressive note duration
+Each melody note can have its own gate length (0.25–16 sixteenth-note steps, with 0.05-step UI resolution). The keyboard and Web MIDI note-off events measure held duration during one-bar recording. Unreleased notes are finalized when capture stops; the existing duration default is kept for notes without an override. WAV synthesis/sample envelopes and MIDI export use the same note gate. Retriggering in MIDI truncates overlapping same-pitch notes; sampled release tails may overlap in WAV. Preview audition is still independent of key-hold length. Patterns retain optional duration data, and removing notes clears their associated overrides.
