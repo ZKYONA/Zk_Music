@@ -4,7 +4,7 @@ import {meterFraction,METER_FLOOR} from "./audio/zk-next/meters";
 interface Props{tracks:StudioTrack[];meters:Record<string,number>;playhead:number;span:number;disabled:boolean;onChange:(id:string,patch:Partial<StudioTrack>)=>void;onInspect:(id:string)=>void}
 const tone=(i:number)=>"track-tone-"+i%5;
 export function MixerDesk({tracks,meters,playhead,span,disabled,onChange,onInspect}:Props){
- const hasSolo=tracks.some(t=>t.solo);
+ const hasSolo=tracks.some(t=>t.solo&&!t.mute);
  return <section className="mixer-desk" aria-label="Mesa de mezcla rápida">
   <header className="desk-heading"><div><p className="eyebrow">SAKURA / MESA DE MEZCLA</p><h3>Arreglo y canales</h3></div><span className="chip">{tracks.length}/8 pistas · 48 kHz</span></header>
   {!tracks.length?<p className="desk-empty">Importa audio, añade una toma o crea un beat para comenzar. Aquí aparecerán los clips y los canales reales de tu proyecto.</p>:<>
