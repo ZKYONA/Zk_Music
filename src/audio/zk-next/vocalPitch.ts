@@ -1,7 +1,7 @@
 import {detectPitchYin} from "./pitch.ts";
-import type {PcmTake} from "./pcm";
+import type {PcmTake,PitchEdit} from "./pcm";
+export type {PitchEdit} from "./pcm";
 export interface PitchRegion{start:number;end:number;midi:number;confidence:number}
-export interface PitchEdit{start:number;end:number;semitones:number;sourceMidi:number}
 const HOP=.04,MAX_REGIONS=1000;
 function check(t:PcmTake){const n=t.channels[0]?.length??0;if(!Number.isInteger(t.sampleRate)||t.sampleRate<8000||t.sampleRate>192000||!n||t.channels.length<1||t.channels.length>2||t.channels.some(c=>c.length!==n)||n/t.sampleRate>180.01||n*t.channels.length*4>128*1024*1024)throw Error("El editor de afinación admite hasta 3 minutos y 128 MiB PCM.");return n;}
 /** Monophonic analysis, averaged downsampling and confidence-gated note segmentation. */

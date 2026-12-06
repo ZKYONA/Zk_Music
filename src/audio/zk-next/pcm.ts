@@ -81,12 +81,13 @@ export function analyzePcm(take:PcmTake, points=96):{duration:number;peaks:numbe
   return {duration:frames/take.sampleRate,peaks:peaks.map(p=>p/max)};
 }
 
+export interface PitchEdit{start:number;end:number;semitones:number;sourceMidi:number}
 export interface EditOptions {
   start: number; end: number; fadeIn: number; fadeOut: number; gainDb: number; normalize: boolean;
   noise?: {start:number;duration:number;reductionDb:number};
   harmony?: {semitones:number;mix:number;double:boolean};
   vocalAssist?: "natural"|"clean"|"punch";
-  pitchEdits?: import("./vocalPitch").PitchEdit[];
+  pitchEdits?: PitchEdit[];
 }
 /** Non-destructive trim, linear fades and gain with a -1 dBFS sample ceiling. */
 export function editPcm(take:PcmTake, options:EditOptions):PcmTake {

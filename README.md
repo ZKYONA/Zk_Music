@@ -102,3 +102,6 @@ Three bell bands with individually adjustable 20 Hz–20 kHz centers, ±12 dB ga
 
 ## Live MIDI entry
 The virtual piano captures one bar at the selected tempo, quantized to sixteenth notes, from mouse, keyboard or Web MIDI note-on input. Overdubs keep existing notes; velocities 1–127 persist in .zkbeat and affect WAV and MIDI export. Edit velocities in selected-step mode. Note lengths remain global and the clock is a browser performance timer, not latency-compensated hardware MIDI. No audible count-in or metronome in this mode yet.
+
+## Vocal note editor (experimental)
+Analyze isolated monophonic recordings up to three minutes, identify confidence-gated note regions, select notes on the piano-style graph, and apply manual corrections within ±300 cents or round detected pitches to the nearest semitone. Processing preserves frame count and leaves unselected regions untouched at the pitch stage. The original recording is never overwritten. Granular shifting does not preserve formants; listen before saving. Not suitable for polyphonic music or a substitute for Melodyne-class editing.
