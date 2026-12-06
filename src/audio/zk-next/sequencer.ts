@@ -5,11 +5,11 @@ export const DRUM_KITS=["synth","808","acoustic"] as const;
 export type DrumKit=typeof DRUM_KITS[number];
 export type DrumBanks=Partial<Record<Drum,Float32Array[][]>>;
 export type MelodyVoice="keys"|"pluck"|"soft";
-export const RECORDED_INSTRUMENTS=["piano","guitar","flute","harp","custom"] as const;
+export const RECORDED_INSTRUMENTS=["piano","guitar","flute","harp","guitar-electric","violin","saxophone","trumpet","custom"] as const;
 export type RecordedInstrument=typeof RECORDED_INSTRUMENTS[number];
 export interface InstrumentSample {root:number;channels:Float32Array[]}
 export type InstrumentBanks=Partial<Record<RecordedInstrument,InstrumentSample[]>>;
-export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa",custom:"Sampler personal"};
+export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa","guitar-electric":"Guitarra eléctrica",violin:"Violín",saxophone:"Saxofón",trumpet:"Trompeta",custom:"Sampler personal"};
 export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];velocities?:Record<string,number>;instrument?:RecordedInstrument;sampleId?:string;layer?:RecordedInstrument;layerVolume?:number}
 export const DEFAULT_MELODY:Melody={enabled:false,voice:"keys",length:2,volume:65,steps:Array.from({length:16},()=>[])};
 export const SECTION_ROLES=["intro","verse","chorus","bridge","outro"] as const;
@@ -123,7 +123,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    const bank=banks[id]!,sample=bank.reduce((best,x)=>Math.abs(x.root-midi)<Math.abs(best.root-midi)?x:best);
    const rate=2**((midi-sample.root)/12),available=sample.channels[0].length;
    // Preserve the different attacks and tails of recorded acoustic instruments.
-   const articulation={piano:{attack:.004,release:.42},guitar:{attack:.002,release:.28},flute:{attack:.026,release:.14},harp:{attack:.003,release:.55},custom:{attack:.005,release:.30}}[id];
+   const articulation={piano:{attack:.004,release:.42},guitar:{attack:.002,release:.28},flute:{attack:.026,release:.14},harp:{attack:.003,release:.55},"guitar-electric":{attack:.003,release:.32},violin:{attack:.045,release:.20},saxophone:{attack:.025,release:.16},trumpet:{attack:.018,release:.12},custom:{attack:.005,release:.30}}[id];
    const {attack,release}=articulation,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
    const gain=.26*volume/100*vel,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009));
    for(let i=0;i<n;i++){
@@ -150,7 +150,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
     // A guitarist's chord is normally a sequence of string attacks, not a simultaneous block.
     // At zero humanization the sequencer retains exact timing.
     const chordRank=melody.steps[s].filter(n=>n<midi).length;
-    const articulatedTime=(id:RecordedInstrument)=>id==="guitar"?when+Math.round(chordRank*.012*sampleRate*human):when;
+    const articulatedTime=(id:RecordedInstrument)=>(id==="guitar"||id==="guitar-electric")?when+Math.round(chordRank*.012*sampleRate*human):when;
     if(melody.instrument)sampled(articulatedTime(melody.instrument),midi,melody.instrument,gate,melody.volume,vel);
     else note(when,midi,melody.voice,gate,melody.volume*vel);
     if(melody.layer)sampled(articulatedTime(melody.layer),midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel);

@@ -12,3 +12,9 @@ These MP3 files are redistributed unchanged. ZK Music selects nearest recorded n
 Drum recordings:
 TR-808 by Michael Fischer (1994), CC0 repackage: https://github.com/tidalcycles/sounds-tr808-fischer (CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/). bd8/BD5050.WAV, sd8/SD5050.WAV, ch8/CH.WAV, cp8/CP.WAV. Files redistributed unchanged with lowercase names.
 Virtuosity Drums, Versilian Studios and Karoryfer Samples: https://github.com/sfzinstruments/virtuosity_drums (CC0 1.0). Mid mic kick snare-on vl3 rr1/rr2, snare center vl25, closed hi-hat vl3 rr1/rr2. Original FLAC files unchanged, renamed for lookup. The acoustic kit uses the 808 clap. Render uses bounded gain normalization, sample alternation, envelope and optional timing/velocity humanization.
+
+Expanded recorded instruments (16 unchanged MP3 recordings, four roots per instrument):
+Violin and trumpet: Versilian Studios / VSCO 2 Community Edition, CC0, https://versilian-studios.com/vsco-community/
+Electric guitar and saxophone: Karoryfer Samples, https://www.karoryfer.com/karoryfer-samples
+MP3 distribution by Nicholaus P. Brosowsky / tonejs-instruments contributors, CC BY 3.0 https://creativecommons.org/licenses/by/3.0/.
+Source pinned to https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/samples ; original catalog https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt . Files stored unchanged; decode, normalization, transposition and envelope performed locally. Attribution required for redistributed samples; no endorsement implied.

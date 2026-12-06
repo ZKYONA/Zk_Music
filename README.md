@@ -113,3 +113,6 @@ Switch between the full professional workflow and a persistent guided mode. Guid
 
 ## Direct instrumental handoff
 In the mixer, choose **Usar mezcla como instrumental** to render the audible tracks without master processing, save the editable project, and transfer the WAV into the recording engine at the project tempo. Dual PRO is prepared; the user explicitly starts recording. Reopen the saved project to add the new vocal. The backing remains in memory for the recording session; the saved project is persistent. No automatic sample-accurate vocal alignment is claimed.
+
+## Expanded acoustic and electric instrument library
+Four additional recorded instruments: electric guitar, violin, saxophone and trumpet. Each contains four actual recordings mapped to MIDI roots, with instrument-specific attack and release, layered playback, export to WAV, approximate General MIDI instrument mapping, and local offline use. The source recordings have CC BY 3.0 distribution attribution in public/instruments/CREDITS.txt. These are sparse, single-dynamic multisamples, not full multi-velocity or legato orchestral libraries. Concurrent sample loads share a cached promise; failed loads can retry.

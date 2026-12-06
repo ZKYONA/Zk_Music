@@ -22,7 +22,7 @@ export class PianoAudition{
    let buffer=this.buffers.get(sample);
    if(!buffer){buffer=ctx.createBuffer(sample.channels.length,sample.channels[0].length,48000);sample.channels.forEach((c,i)=>buffer!.getChannelData(i).set(c));this.buffers.set(sample,buffer);}
    const node=ctx.createBufferSource(),rate=2**((note-sample.root)/12);node.buffer=buffer;node.playbackRate.value=rate;source=node;
-   seconds=Math.min(1.5,buffer.duration/rate);attack=instrument==="flute"?.026:.005;
+   seconds=Math.min(1.5,buffer.duration/rate);attack=instrument==="violin"?.045:instrument==="flute"||instrument==="saxophone"?.026:instrument==="trumpet"?.018:.005;
   }else{
    const node=ctx.createOscillator();node.type=voice==="soft"?"sine":voice==="pluck"?"triangle":"triangle";node.frequency.value=440*2**((note-69)/12);source=node;seconds=voice==="pluck"?.45:.8;attack=voice==="soft"?.025:.005;
   }

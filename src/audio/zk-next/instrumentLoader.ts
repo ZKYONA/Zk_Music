@@ -4,16 +4,21 @@ const notes:Record<Exclude<RecordedInstrument,"custom">,[string,number][]>={
  piano:[["C3",48],["A3",57],["C4",60],["A4",69],["C5",72]],
  guitar:[["G3",55],["C4",60],["G4",67],["C5",72]],
  flute:[["C4",60],["A4",69],["C5",72]],
- harp:[["G3",55],["A4",69],["C5",72]]
+ harp:[["G3",55],["A4",69],["C5",72]],
+ "guitar-electric":[["C3",48],["C4",60],["A4",69],["C5",72]],
+ violin:[["G3",55],["C4",60],["G4",67],["G5",79]],
+ saxophone:[["D3",50],["C4",60],["G4",67],["G5",79]],
+ trumpet:[["F3",53],["C4",60],["G4",67],["F5",77]]
 };
-const cache=new Map<RecordedInstrument,InstrumentSample[]>();
+const cache=new Map<Exclude<RecordedInstrument,"custom">,Promise<InstrumentSample[]>>();
 export async function loadInstruments(ids:readonly (RecordedInstrument|undefined)[],sampleId?:string):Promise<InstrumentBanks>{
  const result:InstrumentBanks={};
  for(const id of new Set(ids.filter((x):x is RecordedInstrument=>!!x))){
   if(id==="custom"){if(!sampleId)throw new Error("Selecciona una muestra personal.");const sample=await readCustomSample(sampleId);result.custom=[sample];continue;}
-  let bank=cache.get(id);
-  if(!bank){
-   const context=new OfflineAudioContext(2,1,48000);bank=[];
+  let pending=cache.get(id);
+  if(!pending){
+   const load=async()=>{
+   const context=new OfflineAudioContext(2,1,48000),bank:InstrumentSample[]=[];
    for(const [name,root] of notes[id]){
     const response=await fetch(import.meta.env.BASE_URL+"instruments/"+id+"/"+name+".mp3",{signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw new Error("Falta una muestra de "+id+".");
@@ -28,9 +33,11 @@ export async function loadInstruments(ids:readonly (RecordedInstrument|undefined
     const gain=Math.min(4,.9/peak);
     bank.push({root,channels:channels.map(ch=>Float32Array.from(ch.subarray(start),x=>Number.isFinite(x)?x*gain:0))});
    }
-   cache.set(id,bank);
+   return bank;
+   };
+   pending=load().catch(e=>{cache.delete(id);throw e;});cache.set(id,pending);
   }
-  result[id]=bank;
+  result[id]=await pending;
  }
  return result;
 }

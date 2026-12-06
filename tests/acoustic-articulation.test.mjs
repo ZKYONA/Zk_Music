@@ -22,3 +22,5 @@ test("transposed guitar chord remains deterministic with humanization",()=>{
  assert.ok(a.every(Number.isFinite));
  assert.ok(energy(a,0,10000)>0);
 });
+
+test("expanded recorded instruments validate and render with distinct articulation",()=>{const ids=["guitar-electric","violin","saxophone","trumpet"];for(const instrument of ids){const p={...base,melody:{...base.melody,instrument}};const result=renderPattern(p,{[instrument]:bank});assert.ok(energy(result.channels[0],0,10000)>0);assert.ok(result.channels[0].every(Number.isFinite));}const a=renderPattern({...base,melody:{...base.melody,instrument:"guitar-electric"}},{"guitar-electric":bank}).channels[0],b=renderPattern({...base,melody:{...base.melody,instrument:"violin"}},{violin:bank}).channels[0];assert.ok(energy(a,0,500)>energy(b,0,500));});
