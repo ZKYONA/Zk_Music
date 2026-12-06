@@ -314,3 +314,13 @@ test("long automatic instrumental renders more than the previous sixty-second ce
  test.setTimeout(240000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Modo de producción automática"}).selectOption("instrumental");await page.getByRole("combobox",{name:"Duración instrumental automática"}).selectOption("90");await page.getByRole("button",{name:"Generar instrumental automática",exact:true}).click();
  await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado/,{timeout:210000});const audio=page.locator(".mix-studio .editor-preview audio");await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.duration),{timeout:30000}).toBeGreaterThanOrEqual(90);
 });
+
+test("automatic melodic harmony adds a separate pitched vocal track",async({page})=>{
+ test.setTimeout(120000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByLabel("Subir voz para producir",{exact:true}).setInputFiles({name:"melodia.wav",mimeType:"audio/wav",buffer:producerTestWav(261.625565,3)});
+ await page.getByRole("combobox",{name:"Tonalidad de producción vocal"}).selectOption("0:major");
+ await page.getByRole("combobox",{name:"Armonía vocal automática"}).selectOption("upper");
+ await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();
+ await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*armonía [1-9][0-9]* notas/,{timeout:90000});
+ await expect(page.getByRole("textbox",{name:"Nombre pista 3",exact:true})).toHaveValue("Armonía vocal · superior");
+});
