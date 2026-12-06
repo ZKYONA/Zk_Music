@@ -9,7 +9,7 @@ import {BEAT_GENRES,BEAT_GENRE_NAMES,BEAT_TEMPOS,BEAT_MOODS,BEAT_MOOD_NAMES,sugg
 import {exportMidi} from "./audio/zk-next/midi";
 import {useEffect,useRef,useState} from "react";
 import {DEFAULT_PATTERN,DEFAULT_MELODY,DRUMS,encodePattern,decodePattern,type Drum,type Pattern,type Melody,type MelodyVoice} from "./audio/zk-next/sequencer";
-interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[]})=>void;onClose:()=>void;onBusyChange:(busy:boolean)=>void}
+interface Props{disabled:boolean;onAdd:(item:{name:string;blob:Blob;duration:number;peaks:number[];bpm:number})=>void;onClose:()=>void;onBusyChange:(busy:boolean)=>void}
 const names:Record<Drum,string>={kick:"Kick",snare:"Snare",hat:"Hi-hat",clap:"Clap"};
 const noteName=(midi:number)=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][midi%12]+(Math.floor(midi/12)-1);
 export function BeatSequencer({disabled,onAdd,onClose,onBusyChange}:Props){
@@ -82,7 +82,7 @@ export function BeatSequencer({disabled,onAdd,onClose,onBusyChange}:Props){
    });}
    if(!alive.current)return;
    setRendered(result);
-   if(add)onAdd({name:`${pattern.arrangement?"Canción":"Beat"} ${pattern.bpm} BPM`,...result});
+   if(add)onAdd({name:`${pattern.arrangement?"Canción":"Beat"} ${pattern.bpm} BPM`,...result,bpm:pattern.bpm});
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:"No se pudo generar.");}finally{endOperation();}
  }
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">

@@ -13,7 +13,7 @@ export async function encodeProject(project:MixProject):Promise<Blob>{
   const p=validateProject(project);
   const tracks:FileTrack[]=[];
   for(const {blob,...t} of p.tracks)tracks.push({...t,size:blob.size,mime:blob.type,sha256:await sha256(blob)});
-  const meta={version:1,name:p.name,updatedAt:p.updatedAt,master:p.master??"off",...(p.tempo===undefined?{}:{tempo:p.tempo}),tracks};
+  const meta={version:1,name:p.name,updatedAt:p.updatedAt,master:p.master??"off",...(p.tempo===undefined?{}:{tempo:p.tempo}),...(p.grid===undefined?{}:{grid:p.grid}),tracks};
   const json=new TextEncoder().encode(JSON.stringify(meta));
   if(json.length>MAX_META)throw new Error("Metadatos demasiado grandes.");
   const prefix=new Uint8Array(HEADER);prefix.set(new TextEncoder().encode(MAGIC));new DataView(prefix.buffer).setUint32(8,json.length,true);
@@ -37,5 +37,5 @@ export async function decodeProject(file:Blob):Promise<MixProject>{
     tracks.push({id:t.id,name:t.name,duration:t.duration,offset:t.offset,gainDb:t.gainDb,pan:t.pan,mute:t.mute,solo:t.solo,blob,...(t.trimStart===undefined?{}:{trimStart:t.trimStart}),...(t.trimEnd===undefined?{}:{trimEnd:t.trimEnd}),...(t.fadeIn===undefined?{}:{fadeIn:t.fadeIn}),...(t.fadeOut===undefined?{}:{fadeOut:t.fadeOut}),...(t.eq===undefined?{}:{eq:t.eq}),...(t.compressor===undefined?{}:{compressor:t.compressor}),...(t.fx===undefined?{}:{fx:t.fx}),...(t.automation===undefined?{}:{automation:t.automation}),...(t.peaks===undefined?{}:{peaks:t.peaks})});
   }
   if(offset!==file.size)throw new Error("El tamaño del proyecto no coincide.");
-  return validateProject({version:1,name:meta.name,updatedAt:meta.updatedAt,master:meta.master,...(meta.tempo===undefined?{}:{tempo:meta.tempo}),tracks});
+  return validateProject({version:1,name:meta.name,updatedAt:meta.updatedAt,master:meta.master,...(meta.tempo===undefined?{}:{tempo:meta.tempo}),...(meta.grid===undefined?{}:{grid:meta.grid}),tracks});
 }
