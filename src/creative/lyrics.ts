@@ -1,4 +1,4 @@
-export const LYRIC_STYLES=["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop"] as const;
+export const LYRIC_STYLES=["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop","R&B","Afrobeat","Dancehall","House"] as const;
 export const LYRIC_MOODS=["Superación","Romántico","Melancólico","Fiesta","Reflexivo"] as const;
 export type LyricStyle=typeof LYRIC_STYLES[number];export type LyricMood=typeof LYRIC_MOODS[number];
 const phrases:Record<LyricMood,string[][]>={

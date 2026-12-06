@@ -57,6 +57,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   const [autoReport,setAutoReport]=useState("");
   const [applyFx,setApplyFx]=useState(false);
   const [projectName,setProjectName]=useState("Mi proyecto");
+  const [projectLyrics,setProjectLyrics]=useState("");
   const [projectId,setProjectId]=useState<string|null>(null);
   const [projectList,setProjectList]=useState<ProjectSummary[]>([]);
   const [selectedProject,setSelectedProject]=useState("");
@@ -90,7 +91,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   useEffect(()=>{
     if(!recoveryLoaded||!recoveryReady.current||!projectDirty||!tracks.length||recovery)return;
     const epoch=recoveryEpoch.current;
-    const snapshot:MixProject={version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups};
+    const snapshot:MixProject={version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups,lyrics:projectLyrics};
     setRecoveryState("Preparando respaldo…");
     const timer=setTimeout(()=>{
       recoveryQueue.current=recoveryQueue.current.catch(()=>{}).then(async()=>{
@@ -100,14 +101,14 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       });
     },700);
     return()=>clearTimeout(timer);
-  },[tracks,master,tempo,grid,groups,projectName,projectDirty,recoveryLoaded,recovery]);
+  },[tracks,master,tempo,grid,groups,projectName,projectLyrics,projectDirty,recoveryLoaded,recovery]);
   useEffect(()=>{if(!projectDirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[projectDirty]);
   async function discardRecovery(){
     recoveryEpoch.current++;await recoveryQueue.current.catch(()=>{});await clearRecovery();setRecovery(null);setRecoveryState("");
   }
   function restoreRecovery(){if(!recovery)return;if(projectDirty&&!window.confirm("¿Reemplazar la edición actual por el respaldo?"))return;applyProject(recovery);setRecovery(null);setRecoveryState("Respaldo recuperado como copia sin guardar.");}
-  const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups});
-  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setTempo(p.tempo??140);setGrid(p.grid??"seconds");setGroups(p.groups??{});setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
+  const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups,lyrics:projectLyrics});
+  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setTempo(p.tempo??140);setGrid(p.grid??"seconds");setGroups(p.groups??{});setProjectName(p.name);setProjectLyrics(p.lyrics??"");setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean,copy=false){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
@@ -125,7 +126,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
     if(lock.current)return;
     if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
     lock.current=true;setBusy(true);
-    try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setTempo(140);setGrid("seconds");setGroups({});setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
+    try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");setProjectLyrics("");resetTracks([]);setMaster("off");setTempo(140);setGrid("seconds");setGroups({});setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function closeMixer(){
@@ -278,7 +279,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
       next.push({id:crypto.randomUUID(),name:"Instrumental · "+options.genre,blob:r.beat.blob,duration:r.beat.analysis.duration,peaks:r.beat.analysis.peaks,gainDb:gain(r.beat.stats.rmsDb,r.voices.length?-24:-19,0),pan:0,offset:0,mute:false,solo:false,group:"instruments"});
       const result=await renderStudioMix(next,"balanced",{});
       const title=(options.voices[0]?.file.name??options.backing?.name??options.genre).replace(/\.[^.]+$/,"").slice(0,90);
-      const p:MixProject={version:1,id:crypto.randomUUID(),name:title+" · Producción ZK",updatedAt:Date.now(),tracks:next,master:"balanced",tempo:options.bpm,grid:"beat",groups:{}};
+      const p:MixProject={version:1,id:crypto.randomUUID(),name:title+" · Producción ZK",updatedAt:Date.now(),tracks:next,master:"balanced",tempo:options.bpm,grid:"beat",groups:{},lyrics:options.lyrics??""};
       await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(result);setDirty(false);setProjectDirty(false);try{setProjectList(await listProjects());}catch{}
       setAutoReport("Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.voices.length+" voces · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · BPM elegido "+options.bpm+". Revisa la preescucha.");
     }catch(e){setAutoReport("");setError(e instanceof Error?e.message:"No se pudo producir la canción.");}finally{lock.current=false;setBusy(false);}
@@ -307,6 +308,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
     {guided&&<section className="studio-guide" aria-label="Producción guiada"><p className="eyebrow">ZK / QUICK PRODUCTION</p><h3>Prepara tu mezcla</h3><p className="quality-note">{tracks.length?`${tracks.length} pistas listas. Usa una sola versión de cada toma para evitar duplicar la voz.`:"Añade tomas guardadas o importa audio desde los controles de abajo."} El balance automático solo modifica volumen; conserva tus efectos.</p><div className="editor-actions"><button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>{setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}}>Crear base musical</button><button className="primary-button" disabled={busy||playing||!tracks.length} onClick={()=>void applySmartMix(true)}>Balance rápido de pistas</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void render(false,false,"balanced")}>Preescuchar master equilibrado</button><button className="ghost-button" disabled={busy||playing||!tracks.length||dirty||!preview} onClick={()=>void render(false,true)}>Descargar mezcla revisada</button></div>{mixReport&&<p>{mixReport}</p>}<small>Preescucha y revisa el resultado antes de descargar. Los parámetros avanzados siguen disponibles.</small></section>}
     {!tracks.length&&<VoiceProducer disabled={busy||playing} onProduce={options=>void autoProduce(options)}/>}
     {autoReport&&<section className="creative-assist" aria-label="Resultado de producción automática"><p role="status">{autoReport}</p>{preview&&!dirty&&tracks.length>0&&<div className="editor-actions"><button className="primary-button" disabled={busy||playing} onClick={()=>document.querySelector(".mix-studio .editor-preview")?.scrollIntoView({block:"center"})}>Escuchar canción producida</button><button className="ghost-button" disabled={busy||playing} onClick={()=>void render(false,true)}>Descargar canción WAV</button></div>}</section>}
+    {tracks.length>0&&<details className="creative-assist" open={!!projectLyrics||undefined}><summary>Letra y notas de canción</summary><label className="control"><span><strong>Letra guardada con el proyecto</strong></span><textarea aria-label="Letra del proyecto guardado" rows={6} maxLength={12000} value={projectLyrics} disabled={busy} onChange={e=>{setProjectLyrics(e.target.value);setProjectDirty(true);}}/></label></details>}
     <p className="quality-note">Hasta {MAX_TRACKS} pistas, 5 minutos, render estéreo de 48 kHz y WAV de 24 bits. Las tomas originales permanecen intactas. Stem WAV exporta cada clip alineado desde cero, con recortes y fundidos, antes de ecualización, compresión, volumen, panorámica y master.</p>
     <div className="studio-capacity" aria-label="Capacidad del proyecto"><div><strong>{tracks.length}/{MAX_TRACKS} pistas</strong><progress aria-label="Pistas utilizadas" max={MAX_TRACKS} value={tracks.length}/></div><div><strong>{(tracks.reduce((n,t)=>n+t.blob.size,0)/1048576).toFixed(1)} / 128 MiB de archivos</strong><progress aria-label="Memoria de archivos" max={MAX_PROJECT_BYTES} value={tracks.reduce((n,t)=>n+t.blob.size,0)}/></div><small>El audio decodificado tiene un presupuesto separado; los proyectos largos con muchas pistas pueden requerir reducir clips o exportar por partes.</small></div>
     <div ref={projectRegion} className="studio-anchor"><div className="mix-project-bar"><label className="control"><span><strong>Proyecto local</strong><output>{projectDirty?"Sin guardar":" "}</output></span><input aria-label="Nombre del proyecto" maxLength={120} value={projectName} disabled={busy} onChange={e=>{setProjectName(e.target.value);setProjectDirty(true);}}/></label><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true)}>Guardar proyecto</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void projectAction(true,true)}>Guardar copia del proyecto</button><button className="ghost-button" disabled={busy} onClick={()=>{if(!projectDirty||window.confirm("¿Reemplazar los cambios sin guardar por el proyecto local?"))void projectAction(false);}}>Cargar proyecto</button></div>

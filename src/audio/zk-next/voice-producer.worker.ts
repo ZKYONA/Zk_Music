@@ -5,7 +5,7 @@ import {enhanceVoice} from "./vocalAssistant";
 import {wav24,analyzePcm,pcmStats,type PcmTake} from "./pcm";
 import type {BeatGenre,BeatMood} from "./beatAssistant";
 type Source={take:PcmTake;offset:number};
-self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey}>)=>{
+self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean}>)=>{
  try{
  const {mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed}=e.data;
  if(!["voice","instrumental","existing"].includes(mode)||!Array.isArray(voices)||voices.length>3||mode==="instrumental"&&voices.length!==0||mode!=="instrumental"&&voices.length===0||mode==="existing"&&(!backing||!e.data.key)||mode!=="existing"&&backing||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isFinite(strength)||strength<0||strength>100)throw Error("Configuración de producción inválida.");
@@ -22,7 +22,7 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  let beat:PcmTake;
  if(backing)beat=backing;
  else{
-  const patterns=vocalBarPatterns(regions,key,genre,mood,bpm,duration,seed),frames=Math.round(duration*48000),channels=[new Float32Array(frames),new Float32Array(frames)];
+  const patterns=vocalBarPatterns(regions,key,genre,mood,bpm,duration,seed,!!e.data.arranged),frames=Math.round(duration*48000),channels=[new Float32Array(frames),new Float32Array(frames)];
   for(let bar=0;bar<patterns.length;bar++){const at=Math.round(bar*240/bpm*48000),rendered=renderPattern(patterns[bar],banks,drums),n=Math.min(rendered.channels[0].length,frames-at);if(n<=0)break;for(let c=0;c<2;c++)for(let i=0;i<n;i++){const g=Math.min(1,i/240,(n-i-1)/240);channels[c][at+i]=rendered.channels[c][i]*g;}}
   beat={sampleRate:48000,channels};
  }
