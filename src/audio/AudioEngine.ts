@@ -1,3 +1,4 @@
+import parallelUrl from "./zk-next/parallel-vocal.worklet.js?url&no-inline";
 import deesserUrl from "./zk-next/deesser.worklet.js?url&no-inline";
 import { correctionRatio, DEFAULT_CORRECTION, type CorrectionSettings } from "./zk-next/correction";
 import { DEFAULT_TUNING, type TuningSettings } from "./tuning";
@@ -24,6 +25,7 @@ export interface VocalFxSettings {
   mid: number;
   high: number;
   compression: number;
+  parallel?: number;
   output: number;
 }
 
@@ -62,6 +64,7 @@ const DEFAULT_FX: VocalFxSettings = {
   mid: 1,
   high: 1.5,
   compression: 35,
+  parallel: 0,
   output: -1,
 };
 
@@ -183,6 +186,7 @@ export class AudioEngine {
   private ringOscillator: OscillatorNode | null = null;
   private ringDepth: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
+  private parallelVocal: AudioWorkletNode | null = null;
   private dryGain: GainNode | null = null;
   private convolver: ConvolverNode | null = null;
   private reverbWet: GainNode | null = null;
@@ -406,9 +410,15 @@ export class AudioEngine {
         .connect(this.ringGain)
         .connect(this.compressor);
 
-      this.compressor.connect(this.dryGain).connect(this.limiter);
-      this.compressor.connect(this.convolver).connect(this.reverbWet).connect(this.limiter);
-      this.compressor.connect(this.delayNode).connect(this.delayWet).connect(this.limiter);
+      try {
+        await this.context.audioWorklet.addModule(parallelUrl);
+        this.parallelVocal=new AudioWorkletNode(this.context,"zk-parallel-vocal",{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:"explicit",outputChannelCount:[1]});
+      } catch {this.parallelVocal=null;}
+      const vocalBus:AudioNode=this.parallelVocal??this.compressor;
+      if(this.parallelVocal)this.compressor.connect(this.parallelVocal);
+      vocalBus.connect(this.dryGain).connect(this.limiter);
+      vocalBus.connect(this.convolver).connect(this.reverbWet).connect(this.limiter);
+      vocalBus.connect(this.delayNode).connect(this.delayWet).connect(this.limiter);
       this.delayNode.connect(this.delayFeedback).connect(this.delayNode);
 
       this.limiter
@@ -731,6 +741,7 @@ export class AudioEngine {
       this.compressor.release.setTargetAtTime(0.18, now, 0.01);
     }
 
+    this.parallelVocal?.port.postMessage({amount:next.parallel??0});
     this.master?.gain.setTargetAtTime(
       dbToGain(next.output + enhancement.outputDb),
       now,
@@ -952,6 +963,7 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.parallelVocal?.port.close();this.parallelVocal=null;
     this.dynamicDeesser?.port.close();this.dynamicDeesser=null;
     this.pitchShift?.port.close();
     this.pitchShift=null;

@@ -51,6 +51,7 @@ const INITIAL_FX: VocalFxSettings = {
   mid: 1,
   high: 1.5,
   compression: 35,
+  parallel: 0,
   output: -1,
 };
 
@@ -493,6 +494,7 @@ export default function App() {
       mid: preset.mid,
       high: preset.high,
       compression: preset.compression,
+      parallel: fx.parallel??0,
       output: preset.output,
     });
     setStatus(`Preset “${preset.name}” aplicado.`);
@@ -962,6 +964,11 @@ export default function App() {
               <small>Nivela la interpretación.</small>
             </label>
 
+            <label className="control">
+              <span><strong>Compresión paralela</strong><output>{Math.round(fx.parallel??0)}%</output></span>
+              <input aria-label="Compresión paralela vocal" type="range" min="0" max="100" step="1" value={fx.parallel??0} onChange={event=>setFxValue("parallel",Number(event.target.value))}/>
+              <small>Mezcla la señal vocal directa de esta etapa con una copia comprimida, para ganar cuerpo sin perder ataques. Usa audífonos al monitorizar.</small>
+            </label>
             <label className="control">
               <span><strong>Salida</strong><output>{formatDb(fx.output)}</output></span>
               <input type="range" min="-12" max="3" step="0.5" value={fx.output}

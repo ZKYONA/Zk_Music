@@ -55,7 +55,7 @@ export function sanitizeStudioPreferences(input: unknown): Partial<StudioPrefere
   out.enhancement=choice(raw.enhancement,["raw","clean","flagship"] as const);
   out.voiceCharacter=choice(raw.voiceCharacter,["natural","warm","bright","radio","robot"] as const);
   const fx=object(raw.fx), ambience=object(raw.ambience), tuning=object(raw.tuning);
-  out.fx={highPass:num(fx.highPass,40,180,80),low:num(fx.low,-8,8,0),mid:num(fx.mid,-8,8,1),high:num(fx.high,-8,8,1.5),compression:num(fx.compression,0,100,35),output:num(fx.output,-12,3,-1)};
+  out.fx={highPass:num(fx.highPass,40,180,80),low:num(fx.low,-8,8,0),mid:num(fx.mid,-8,8,1),high:num(fx.high,-8,8,1.5),compression:num(fx.compression,0,100,35),parallel:num(fx.parallel,0,100,0),output:num(fx.output,-12,3,-1)};
   out.ambience={reverb:num(ambience.reverb,0,60,12),delay:num(ambience.delay,0,50,7),delayMs:num(ambience.delayMs,60,650,145),feedback:num(ambience.feedback,0,65,18)};
   out.tuning={root:Math.round(num(tuning.root,0,11,0)),scale:choice(tuning.scale,["chromatic","major","minor","major-pentatonic","minor-pentatonic"] as const)??"chromatic"};
   out.beatVolume=num(raw.beatVolume,0,100,85);out.bpm=Math.round(num(raw.bpm,50,240,120));
