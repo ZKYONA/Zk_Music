@@ -20,6 +20,7 @@ test("genre suggestion creates an editable playable beat",async({page})=>{
  await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("guitar");
  await expect(page.getByRole("combobox",{name:"Instrumento de capa"})).toHaveValue("flute");
  await expect(page.getByRole("slider",{name:"Humanización del beat"})).toHaveValue("35");
+ await expect(page.getByRole("combobox",{name:"Kit de batería"})).toHaveValue("808");
  await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
  await expect(page.getByText("1. Beat 94 BPM",{exact:true})).toBeVisible();
@@ -33,4 +34,12 @@ test("song arrangement changes duration and can be rendered into the mixer",asyn
  await page.getByRole("combobox",{name:"Compases sección 1",exact:true}).selectOption("1");await page.getByRole("combobox",{name:"Compases sección 2",exact:true}).selectOption("1");
  await expect(page.getByText(/2\/32 compases/)).toBeVisible();
  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();await expect(page.getByText("1. Canción 140 BPM",{exact:true})).toBeVisible();
+});
+
+test("acoustic kit loads bundled recordings and renders a WAV",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Kit de batería"}).selectOption("acoustic");
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
 });

@@ -1,6 +1,7 @@
+import {loadDrums} from "./audio/zk-next/drumLoader";
 import {SongArrangement} from "./SongArrangement";
 import {loadInstruments} from "./audio/zk-next/instrumentLoader";
-import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument} from "./audio/zk-next/sequencer";
+import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument,type DrumKit} from "./audio/zk-next/sequencer";
 import {BEAT_GENRES,BEAT_TEMPOS,suggestBeat,type BeatGenre} from "./audio/zk-next/beatAssistant";
 import {exportMidi} from "./audio/zk-next/midi";
 import {useEffect,useRef,useState} from "react";
@@ -12,7 +13,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
  const [pattern,setPattern]=useState<Pattern>(DEFAULT_PATTERN),[busy,setBusy]=useState(false),[error,setError]=useState(""),[url,setUrl]=useState("");
  const [octave,setOctave]=useState(4);
  const [genre,setGenre]=useState<BeatGenre>("trap"),[root,setRoot]=useState(0),[seed,setSeed]=useState(1);
- function suggest(){const next=suggestBeat(genre,root,seed,BEAT_TEMPOS[genre]);const pair:Record<BeatGenre,[RecordedInstrument,RecordedInstrument]>={trap:["piano","harp"],reggaeton:["guitar","flute"],drill:["piano","flute"],lofi:["piano","guitar"]};const [instrument,layer]=pair[genre];next.humanize=35;next.melody={...next.melody!,instrument,layer,layerVolume:24};setPattern(next);setSeed(x=>x+1);setRendered(null);setPatternMessage("Patrón sugerido · editable y exportable.");}
+ function suggest(){const next=suggestBeat(genre,root,seed,BEAT_TEMPOS[genre]);const pair:Record<BeatGenre,[RecordedInstrument,RecordedInstrument]>={trap:["piano","harp"],reggaeton:["guitar","flute"],drill:["piano","flute"],lofi:["piano","guitar"]};const [instrument,layer]=pair[genre];next.humanize=35;next.drumKit=genre==="lofi"?"acoustic":"808";next.melody={...next.melody!,instrument,layer,layerVolume:24};setPattern(next);setSeed(x=>x+1);setRendered(null);setPatternMessage("Patrón sugerido · editable y exportable.");}
  const [patternMessage,setPatternMessage]=useState("");
  const melody=pattern.melody??DEFAULT_MELODY;
  const [rendered,setRendered]=useState<{blob:Blob;duration:number;peaks:number[]}|null>(null);
@@ -55,13 +56,13 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
   if(worker.current)return;setError("");setBusy(true);
   try{
    let result=rendered;
-   if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer]):{};if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
+   if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer]):{};const drums=await loadDrums(pattern.drumKit??"synth");if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
     const w=new Worker(new URL("./audio/zk-next/sequence.worker.ts",import.meta.url),{type:"module"});worker.current=w;
     const timer=setTimeout(()=>finish(new Error("Tiempo de render excedido.")),60000);
     function finish(error?:Error,value?:NonNullable<typeof rendered>){clearTimeout(timer);w.terminate();worker.current=null;if(error)reject(error);else resolve(value!);}
     w.onmessage=e=>e.data.ok?finish(undefined,{blob:new Blob([e.data.wav],{type:"audio/wav"}),duration:e.data.analysis.duration,peaks:e.data.analysis.peaks}):finish(new Error(e.data.error));
     w.onerror=()=>finish(new Error("No se pudo generar el patrón."));
-    try{w.postMessage({pattern,banks});}catch(e){finish(e instanceof Error?e:new Error(String(e)));}
+    try{w.postMessage({pattern,banks,drums});}catch(e){finish(e instanceof Error?e:new Error(String(e)));}
    });}
    if(!alive.current)return;
    setRendered(result);
@@ -84,6 +85,11 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
    <label className="control"><span><strong>Interpretación humana</strong><output>{pattern.humanize??0}%</output></span><input aria-label="Humanización del beat" type="range" min={0} max={100} value={pattern.humanize??0} disabled={busy} onChange={e=>change({humanize:+e.target.value})}/></label>
    <label className="control"><span><strong>Swing</strong><output>{pattern.swing}%</output></span><input type="range" min={0} max={50} value={pattern.swing} disabled={busy} onChange={e=>change({swing:+e.target.value})}/></label>
   </div>
+  <section className="creative-assist" aria-label="Sonidos de batería"><p className="eyebrow">ZK INSTRUMENTS / DRUMS</p><h3>Kit de percusión</h3>
+   <label className="control"><span><strong>Sonido</strong></span><select aria-label="Kit de batería" disabled={busy} value={pattern.drumKit??"synth"} onChange={e=>change({drumKit:e.target.value as DrumKit})}><option value="synth">Batería electrónica sintetizada</option><option value="808">TR-808 · muestras de caja de ritmos</option><option value="acoustic">Batería acústica · bombo, caja y hi-hat + clap 808</option></select></label>
+   <div className="controls-grid">{DRUMS.map(d=><label className="control" key={d}><span><strong>{names[d]}</strong><output>{pattern.drumLevels?.[d]??100}%</output></span><input aria-label={`Nivel de ${names[d]}`} type="range" min={0} max={100} value={pattern.drumLevels?.[d]??100} disabled={busy} onChange={e=>change({drumLevels:{kick:100,snare:100,hat:100,clap:100,...pattern.drumLevels,[d]:+e.target.value}})}/></label>)}</div>
+   <small>La batería acústica alterna muestras de bombo y hi-hat. El clap del kit acústico procede de la TR-808. Todos los sonidos se procesan localmente.</small>
+  </section>
   <div className="beat-grid-scroll"><div className="beat-grid">
    <span/><div className="beat-step-labels">{Array.from({length:16},(_,i)=><small key={i}>{i+1}</small>)}</div>
    {DRUMS.map(d=><div className="beat-row" key={d}><strong>{names[d]}</strong><div className="beat-steps">{pattern.drums[d].map((v,i)=><button key={i} disabled={busy} aria-label={`${names[d]} paso ${i+1}`} aria-pressed={v} className={`beat-step ${v?"on":""} ${i%4===0?"downbeat":""}`} onClick={()=>toggle(d,i)} />)}</div></div>)}

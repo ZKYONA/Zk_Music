@@ -35,7 +35,7 @@ export function exportMidi(input:Pattern):Uint8Array{
  const add=(dest:Note[],tick:number,duration:number,pitch:number,velocity:number)=>dest.push({tick,end:Math.min(end,tick+duration),pitch,velocity});
  for(let b=0;b<songBars(p);b++){const current=scoreBar(p,b);for(let s=0;s<16;s++){
   const tick=Math.round((b*16+s+(s%2?p.swing/100:0))*STEP);
-  for(const d of DRUMS)if(current.drums[d][s])add(drums,tick,Math.round(STEP*.4),drumNotes[d],d==="hat"?75:105);
+  for(const d of DRUMS)if(current.drums[d][s]&&(p.drumLevels?.[d]??100)>0)add(drums,tick,Math.round(STEP*.4),drumNotes[d],Math.max(1,Math.round((d==="hat"?75:105)*(p.drumLevels?.[d]??100)/100)));
   const n=p.notes[s];if(current.bass&&n!==null)add(bass,tick,Math.round(STEP*.92),n,100);
   const m=current.melody;if(m?.enabled&&m.volume>0)for(const pitch of m.steps[s]){add(melody,tick,Math.round(STEP*m.length*.9),pitch,Math.max(1,Math.round(m.volume*1.27)));if(m.layer&&(m.layerVolume??35)>0)add(layerNotes,tick,Math.round(STEP*m.length*.9),pitch,Math.max(1,Math.round(m.volume*1.27*(m.layerVolume??35)/100)));}
  }}

@@ -1,0 +1,5 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {DEFAULT_PATTERN,renderPattern,encodePattern,decodePattern} from "../src/audio/zk-next/sequencer.ts";
+const hit=Float32Array.from({length:1000},(_,i)=>.6*Math.sin(i*.3)),alternate=Float32Array.from(hit,x=>-x);
+const drums={kick:[[hit],[alternate]],snare:[[hit]],hat:[[hit]],clap:[[hit]]};
+test("drum samples alternate, stay deterministic and honor channel level",()=>{const p={...DEFAULT_PATTERN,bpm:120,bars:1,drumKit:"acoustic",drumLevels:{kick:100,snare:0,hat:0,clap:0},drums:{kick:Array.from({length:16},(_,i)=>i===0||i===4),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)}};assert.deepEqual(decodePattern(encodePattern(p)),p);const a=renderPattern(p,{},drums),b=renderPattern(p,{},drums);assert.deepEqual(a.channels,b.channels);assert.ok(a.channels[0][20]!==0);assert.equal(a.channels[0][20],-a.channels[0][24020]);const silent=renderPattern({...p,drumLevels:{...p.drumLevels,kick:0}}, {},drums);assert.ok(silent.channels[0].every(x=>x===0));assert.throws(()=>renderPattern(p));assert.throws(()=>encodePattern({...p,drumKit:"unknown"}));});

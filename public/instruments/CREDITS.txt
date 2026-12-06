@@ -8,3 +8,7 @@ MP3 distribution for guitar, flute, harp: https://github.com/nbrosowsky/tonejs-i
 Distribution sample license: CC BY 3.0 https://github.com/nbrosowsky/tonejs-instruments/blob/master/LICENSE.md
 Original source details: https://github.com/nbrosowsky/tonejs-instruments/blob/master/sample-source-info.txt
 These MP3 files are redistributed unchanged. ZK Music selects nearest recorded note, resamples pitch, truncates/normalizes decoded PCM and applies amplitude envelopes/velocity in render. Credit the relevant recordings and licenses when distributing derived material as required. No endorsement is implied. These assets have separate licenses from the ZK Music code.
+
+Drum recordings:
+TR-808 by Michael Fischer (1994), CC0 repackage: https://github.com/tidalcycles/sounds-tr808-fischer (CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/). bd8/BD5050.WAV, sd8/SD5050.WAV, ch8/CH.WAV, cp8/CP.WAV. Files redistributed unchanged with lowercase names.
+Virtuosity Drums, Versilian Studios and Karoryfer Samples: https://github.com/sfzinstruments/virtuosity_drums (CC0 1.0). Mid mic kick snare-on vl3 rr1/rr2, snare center vl25, closed hi-hat vl3 rr1/rr2. Original FLAC files unchanged, renamed for lookup. The acoustic kit uses the 808 clap. Render uses bounded gain normalization, sample alternation, envelope and optional timing/velocity humanization.
