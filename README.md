@@ -119,3 +119,6 @@ Four additional recorded instruments: electric guitar, violin, saxophone and tru
 
 ## Expressive note duration
 Each melody note can have its own gate length (0.25–16 sixteenth-note steps, with 0.05-step UI resolution). The keyboard and Web MIDI note-off events measure held duration during one-bar recording. Unreleased notes are finalized when capture stops; the existing duration default is kept for notes without an override. WAV synthesis/sample envelopes and MIDI export use the same note gate. Retriggering in MIDI truncates overlapping same-pitch notes; sampled release tails may overlap in WAV. Preview audition is still independent of key-hold length. Patterns retain optional duration data, and removing notes clears their associated overrides.
+
+## Independent melodic phrases
+Select any of the first 16 bars in Beat Lab. Bars without an override repeat the principal phrase; editing another bar creates its own note, velocity and duration data. Copy the previous bar or restore the principal phrase. WAV and MIDI share the same bar score. Instruments and global melody parameters remain shared. Arrangement density rules still apply; bars beyond 16 use the principal phrase. Live recording currently targets the selected bar. Backups use compact JSON when variations exist to stay within existing file-size limits.
