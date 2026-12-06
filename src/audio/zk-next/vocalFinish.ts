@@ -1,8 +1,9 @@
+import {MAX_PRODUCTION_SECONDS,PRODUCTION_RATE} from "./productionLimits.ts";
 import type {PcmTake} from "./pcm";
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const amp=(db:number)=>10**(db/20);
 const finite=(x:number)=>Number.isFinite(x)?x:0;
-function frames(t:PcmTake){const n=t.channels[0]?.length??0;if(t.sampleRate!==48000||!n||n>2880000||t.channels.length<1||t.channels.length>2||t.channels.some(c=>c.length!==n))throw Error("Audio de producción incompatible.");return n;}
+function frames(t:PcmTake){const n=t.channels[0]?.length??0;if(t.sampleRate!==48000||!n||n>MAX_PRODUCTION_SECONDS*PRODUCTION_RATE||t.channels.length<1||t.channels.length>2||t.channels.some(c=>c.length!==n))throw Error("Audio de producción incompatible.");return n;}
 /** Linked high-band dynamic attenuation; original input remains unchanged. */
 export function deessVoice(take:PcmTake,maxDb=5):{take:PcmTake;reductionDb:number}{
  const n=frames(take),sr=take.sampleRate;if(!Number.isFinite(maxDb)||maxDb<0||maxDb>9)throw Error("De-esser inválido.");
@@ -21,7 +22,7 @@ export function deessVoice(take:PcmTake,maxDb=5):{take:PcmTake;reductionDb:numbe
 /** Envelope-controlled offline backing gain. Offsets are the real vocal timeline offsets. */
 export function duckBacking(beat:PcmTake,voices:{take:PcmTake;offset:number}[],maxDb:number):{take:PcmTake;reductionDb:number}{
  const n=frames(beat),sr=beat.sampleRate;if(!Number.isFinite(maxDb)||maxDb<0||maxDb>6||voices.length>3)throw Error("Duck inválido.");
- const sources=voices.map(v=>{const length=frames(v.take);if(!Number.isFinite(v.offset)||v.offset<0||v.offset>60)throw Error("Inicio vocal inválido.");return {...v,length,start:Math.round(v.offset*sr)};});
+ const sources=voices.map(v=>{const length=frames(v.take);if(!Number.isFinite(v.offset)||v.offset<0||v.offset>MAX_PRODUCTION_SECONDS)throw Error("Inicio vocal inválido.");return {...v,length,start:Math.round(v.offset*sr)};});
  const channels=beat.channels.map(()=>new Float32Array(n)),attack=Math.exp(-1/(sr*.012)),release=Math.exp(-1/(sr*.18));let env=0,gain=1,reductionDb=0;
  for(let i=0;i<n;i++){
   let p=0;for(const v of sources){const j=i-v.start;if(j>=0&&j<v.length)for(const c of v.take.channels)p=Math.max(p,Math.abs(finite(c[j])));}

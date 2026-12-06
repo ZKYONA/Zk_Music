@@ -31,7 +31,7 @@ export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="
   }
   const worker=new Worker(new URL("./mix.worker.ts",import.meta.url),{type:"module"});
   return new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>finish(new Error("Tiempo de mezcla excedido.")),60000);
+    const timeout=setTimeout(()=>finish(new Error("Tiempo de mezcla excedido.")),totalFrames>48000*60?180000:60000);
     function finish(error?:Error,result?:RenderedMix){clearTimeout(timeout);worker.terminate();if(error)reject(error);else resolve(result!);}
     worker.onmessage=event=>{const d=event.data;if(!d.ok){finish(new Error(d.error));return;}finish(undefined,{blob:new Blob([d.wav],{type:"audio/wav"}),analysis:d.analysis,stats:d.stats,attenuationDb:d.attenuationDb,master:d.master});};
     worker.onerror=()=>finish(new Error("No se pudo renderizar la mezcla."));

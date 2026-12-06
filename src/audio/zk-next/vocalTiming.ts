@@ -1,10 +1,11 @@
+import {MAX_PRODUCTION_SECONDS} from "./productionLimits.ts";
 import type {PcmTake} from "./pcm";
 export interface RhythmEstimate{bpm:number;phase:number;confidence:number;onsets:number;automatic:boolean}
 export type VocalDelivery="melodic"|"rap";
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 /** Short-time amplitude attacks, not a phoneme or beat transcription model. */
 export function vocalOnsets(take:PcmTake):number[]{
- const sr=take.sampleRate,x=take.channels[0];if(!x||!Number.isFinite(sr)||sr<8000||sr>192000||x.length/sr>60.001)throw Error("Audio rítmico inválido.");
+ const sr=take.sampleRate,x=take.channels[0];if(!x||!Number.isFinite(sr)||sr<8000||sr>192000||x.length/sr>MAX_PRODUCTION_SECONDS+.001)throw Error("Audio rítmico inválido.");
  const hop=Math.round(sr*.01),levels:number[]=[];let max=0;
  for(let i=0;i<x.length;i+=hop){let sum=0;const end=Math.min(x.length,i+hop);for(let j=i;j<end;j++){const v=Number.isFinite(x[j])?x[j]:0;sum+=v*v;}const rms=Math.sqrt(sum/(end-i));levels.push(rms);max=Math.max(max,rms);}
  if(max<.003)return [];
@@ -16,7 +17,7 @@ export function vocalOnsets(take:PcmTake):number[]{
 }
 /** Fit a regular eighth-note grid, with a genre-tempo prior and conservative fallback. */
 export function estimateVocalRhythm(onsets:number[],preferred:number):RhythmEstimate{
- if(!Number.isInteger(preferred)||preferred<60||preferred>200||onsets.some(t=>!Number.isFinite(t)||t<0||t>60))throw Error("Parámetros de ritmo inválidos.");
+ if(!Number.isInteger(preferred)||preferred<60||preferred>200||onsets.some(t=>!Number.isFinite(t)||t<0||t>MAX_PRODUCTION_SECONDS))throw Error("Parámetros de ritmo inválidos.");
  const times=[...onsets].sort((a,b)=>a-b),fallback={bpm:preferred,phase:0,confidence:0,onsets:times.length,automatic:false};
  if(times.length<7||times.at(-1)!-times[0]<2.5)return fallback;
  function fit(bpm:number,ts:number[]){let a=0,b=0;const period=30/bpm;for(const t of ts){const angle=2*Math.PI*t/period;a+=Math.cos(angle);b+=Math.sin(angle);}return {coherence:Math.hypot(a,b)/ts.length,phase:((Math.atan2(b,a)/(2*Math.PI)%1+1)%1)*period};}

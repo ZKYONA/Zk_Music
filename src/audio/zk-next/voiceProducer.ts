@@ -1,3 +1,4 @@
+import {MAX_PRODUCTION_SECONDS} from "./productionLimits.ts";
 import type {PitchRegion} from "./vocalPitch";
 import type {Pattern} from "./sequencer";
 import {suggestBeat,beatPalette,type BeatGenre,type BeatMood} from "./beatAssistant.ts";
@@ -11,7 +12,7 @@ export function inferVocalKey(notes:PitchRegion[]):VocalKey{
  for(const scale of ["minor","major"] as const)for(let root=0;root<12;root++){const coverage=scales[scale].reduce((n,i)=>n+h[(root+i)%12],0)/total;const value=coverage+.12*h[root]/total+.05*h[(root+7)%12]/total;if(value>score){score=value;best={root,scale,coverage};}}return best;
 }
 export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenre,mood:BeatMood,bpm:number,duration:number,seed:number,arranged=false):Pattern[]{
- if(!Number.isFinite(duration)||duration<.25||duration>60||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Ajustes de producción inválidos (voz de hasta 60 segundos).");
+ if(!Number.isFinite(duration)||duration<.25||duration>MAX_PRODUCTION_SECONDS||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Ajustes de producción inválidos (voz de hasta 3 minutos).");
  const palette=beatPalette(genre,mood),barSeconds=240/bpm,count=Math.ceil(duration/barSeconds);
  const scale=scales[key.scale],chords=scale.map((_,i)=>[0,2,4].map(j=>{const d=i+j;return key.root+scale[d%7]+12*Math.floor(d/7);}));
  let previous=0;
@@ -28,8 +29,8 @@ export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenr
 export type ProductionMode="voice"|"instrumental"|"existing";
 export type VocalRole="lead"|"backing";
 export function productionDuration(voices:{duration:number;offset:number}[],instrumentalDuration?:number):number{
- if(!Array.isArray(voices)||voices.length>3||voices.some(v=>!Number.isFinite(v.duration)||v.duration<.25||v.duration>60||!Number.isFinite(v.offset)||v.offset<0||v.offset>59.75)||instrumentalDuration!==undefined&&(!Number.isFinite(instrumentalDuration)||instrumentalDuration<.25||instrumentalDuration>60))throw Error("Duración de producción inválida.");
- const duration=Math.max(instrumentalDuration??0,...voices.map(v=>v.duration+v.offset));if(duration<.25||duration>60.000001)throw Error("La producción completa debe durar como máximo 60 segundos.");return duration;
+ if(!Array.isArray(voices)||voices.length>3||voices.some(v=>!Number.isFinite(v.duration)||v.duration<.25||v.duration>MAX_PRODUCTION_SECONDS||!Number.isFinite(v.offset)||v.offset<0||v.offset>MAX_PRODUCTION_SECONDS-.25)||instrumentalDuration!==undefined&&(!Number.isFinite(instrumentalDuration)||instrumentalDuration<.25||instrumentalDuration>MAX_PRODUCTION_SECONDS))throw Error("Duración de producción inválida.");
+ const duration=Math.max(instrumentalDuration??0,...voices.map(v=>v.duration+v.offset));if(duration<.25||duration>MAX_PRODUCTION_SECONDS+.000001)throw Error("La producción completa debe durar como máximo 180 segundos.");return duration;
 }
 
 export function automaticSection(bar:number,count:number):"intro"|"verse"|"chorus"|"outro"{if(count<4)return "chorus";if(bar===0)return "intro";if(bar===count-1)return "outro";return bar<Math.ceil(count*.48)?"verse":"chorus";}

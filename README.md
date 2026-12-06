@@ -142,3 +142,6 @@ Automatic production also supports three mastering targets: dynamic (-16 LUFS), 
 
 ## Automatic vocal finishing
 The automatic producer optionally attenuates high-band sibilance using linked envelope-based dynamic filtering, reduces instrumental level by 0–6 dB in response to vocal energy at each source's timeline offset, and creates a separate stereo double from the first lead vocal using two modulated short delays. The double is an effect on the original performance, not independently sung harmony. The backing gain is baked into a new audio copy, not live sidechain routing; moving or muting vocal tracks later does not recalculate it. Source files remain unchanged. Peak reduction is reported as measured processor gain, not a quality score.
+
+## Longer automatic productions
+Automatic production accepts up to 180 seconds on the timeline, 64 MiB per source, 96 MiB total source files, and a 128 MiB decoded track budget (including stereo backing and optional stereo double). A full three-minute mono lead plus stereo instrumental fits the budget. Multiple long vocals/doubles may exceed it and are rejected before rendering. Worker timeouts are extended for long projects; pitch analysis retains its existing note-region cap. The limits are for track PCM, not total browser heap usage. Hardware performance still varies.

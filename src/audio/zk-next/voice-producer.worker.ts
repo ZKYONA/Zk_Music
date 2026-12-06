@@ -1,3 +1,4 @@
+import {MAX_PRODUCTION_SECONDS,checkProductionBudget} from "./productionLimits";
 import {deessVoice,duckBacking,stereoDouble} from "./vocalFinish";
 import {vocalOnsets,estimateVocalRhythm,type VocalDelivery,type RhythmEstimate} from "./vocalTiming";
 import {analyzeVocalNotes,suggestPitchEdits,correctVocalNotes} from "./vocalPitch";
@@ -13,8 +14,10 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  if(!["voice","instrumental","existing"].includes(mode)||!Array.isArray(voices)||voices.length>3||mode==="instrumental"&&voices.length!==0||mode!=="instrumental"&&voices.length===0||mode==="existing"&&(!backing||!e.data.key)||mode!=="existing"&&backing||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isFinite(strength)||strength<0||strength>100)throw Error("Configuración de producción inválida.");
  const length=(t:PcmTake)=>{if(t.sampleRate!==48000||!t.channels.length||t.channels.length>2||!t.channels.every(c=>c.length===t.channels[0].length))throw Error("PCM inválido.");return t.channels[0].length/48000;};
  const duration=productionDuration(voices.map(v=>({duration:length(v.take),offset:v.offset})),mode==="instrumental"?seconds:backing?length(backing):undefined);
+ const doubleIndex=e.data.doubleVoice?voices.findIndex(v=>v.role!=="backing"):-1;
+ checkProductionBudget(voices.map(v=>length(v.take)),backing?length(backing):duration,doubleIndex>=0?length(voices[doubleIndex].take):0);
  const delivery=e.data.delivery??"melodic";if(!["melodic","rap"].includes(delivery))throw Error("Tipo de voz inválido.");
- const timingSource=voices[0];const rhythm:RhythmEstimate=e.data.autoTiming&&mode==="voice"&&timingSource?estimateVocalRhythm(vocalOnsets(timingSource.take).map(t=>t+timingSource.offset).filter(t=>t<=60),bpm):{bpm,phase:0,confidence:0,onsets:0,automatic:false};
+ const timingSource=voices[0];const rhythm:RhythmEstimate=e.data.autoTiming&&mode==="voice"&&timingSource?estimateVocalRhythm(vocalOnsets(timingSource.take).map(t=>t+timingSource.offset).filter(t=>t<=MAX_PRODUCTION_SECONDS),bpm):{bpm,phase:0,confidence:0,onsets:0,automatic:false};
  const sets=voices.map(v=>analyzeVocalNotes(v.take));
  const regions=sets.flatMap((notes,i)=>notes.map(n=>({...n,start:n.start+voices[i].offset,end:n.end+voices[i].offset})));
  const estimated=regions.length?inferVocalKey(regions):null;
@@ -31,7 +34,6 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
   beat={sampleRate:48000,channels};
  }
  const amount=e.data.duckDb??2;if(processed.length&&amount>0){const ducked=duckBacking(beat,processed.map((take,i)=>({take,offset:voices[i].offset})),amount);beat=ducked.take;duckDb=ducked.reductionDb;}
- const doubleIndex=e.data.doubleVoice?voices.findIndex(v=>v.role!=="backing"):-1;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=pack(beat),double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined;
  self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,voices:v,beat:b,double,doubleIndex,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),b.wav,...(double?[double.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
