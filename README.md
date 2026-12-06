@@ -150,3 +150,5 @@ Long instrumental arrangements now revisit verse and chorus, include a reduced-d
 
 ## Optional phrase microtiming
 With a confident estimated grid and generated accompaniment, the first vocal can be gently shifted toward nearby eighth-note boundaries. Activity regions separated by at least 160 ms are moved as intact PCM (up to 45 ms, with edge fades), not resampled. Far-off-grid attacks, tight gaps, continuous passages and low-confidence rhythm are left alone. Default is off; the project reports the number of adjusted phrases and maximum shift. It does not identify syllables or correct large tempo drift. Original audio files and stored takes remain unchanged.
+
+Automatic accompaniment now uses compact chord inversions to reduce abrupt register jumps while retaining root-based bass, plus genre-specific syncopation and sparse arpeggiated chord patterns. These are deterministic composition rules, not generative neural audio.

@@ -15,11 +15,12 @@ export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenr
  if(!Number.isFinite(duration)||duration<.25||duration>MAX_PRODUCTION_SECONDS||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Ajustes de producción inválidos (voz de hasta 3 minutos).");
  const palette=beatPalette(genre,mood),barSeconds=240/bpm,count=Math.ceil(duration/barSeconds);
  const scale=scales[key.scale],chords=scale.map((_,i)=>[0,2,4].map(j=>{const d=i+j;return key.root+scale[d%7]+12*Math.floor(d/7);}));
- let previous=0;
+ let previous=0,previousVoicing:number[]|undefined;
  return Array.from({length:count},(_,bar)=>{const h=weights(notes,bar*barSeconds,(bar+1)*barSeconds),total=h.reduce((a,b)=>a+b,0);
   const chosen=total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):notes.length?previous:[0,5,3,4][bar%4];previous=chosen;
   const chord=chords[chosen].map(n=>48+n),p=suggestBeat(genre,key.root,seed+bar,bpm,mood);
-  const steps=Array.from({length:16},(_,i)=>i%8===0?chord:i%8===4?[chord[1],chord[2]]:[]);
+  const voicing=voiceChord(chord,previousVoicing);previousVoicing=voicing;
+  const steps=accompanimentSteps(voicing,genre,mood,bar);
   p.bars=1;p.humanize=palette.humanize;p.drumKit=palette.drumKit;p.notes=p.notes.map(n=>n===null?null:36+pc(chord[0]));p.melody={...p.melody!,instrument:palette.instrument,layer:palette.layer,layerVolume:16,volume:45,steps,length:4};
   if(arranged&&!notes.length){const section=automaticSection(bar,count);if(section==="intro"||section==="outro"){p.drums.kick.fill(false);p.drums.snare.fill(false);p.drums.clap.fill(false);p.bass=false;p.melody.layer=undefined;p.melody.volume=section==="intro"?38:30;}else if(section==="verse"){p.drums.clap.fill(false);p.melody.layer=undefined;p.melody.volume=40;}else if(section==="bridge"){p.drums.kick.fill(false);p.drums.clap.fill(false);p.notes=p.notes.map((n,i)=>i%8===0?n:null);p.melody.steps=p.melody.steps.map((n,i)=>i%8===0?n:[]);p.melody.volume=36;p.melody.layerVolume=12;}else{p.melody.volume=52;p.melody.layerVolume=24;if(bar+1<count&&automaticSection(bar+1,count)!=="chorus")p.drums.hat[15]=true;}}
   return p;
@@ -40,4 +41,30 @@ export function automaticSection(bar:number,count:number):"intro"|"verse"|"choru
  if(bar<edge)return "intro";if(bar>=count-edge)return "outro";
  const at=(bar-edge)/body;
  if(at<.26)return "verse";if(at<.48)return "chorus";if(at<.70)return "verse";if(at<.79)return "bridge";return "chorus";
+}
+
+/** Choose a compact inversion that minimizes voice movement between neighboring chords.
+ * Preserve chord pitch classes; bass is still determined from the root. */
+export function voiceChord(chord:number[],previous?:number[]):number[]{
+ if(chord.length!==3||chord.some(n=>!Number.isInteger(n)||n<48||n>83))throw Error("Acorde inválido.");
+ const choices:number[][]=[];
+ for(let inversion=0;inversion<3;inversion++){
+  const inverted=[...chord.slice(inversion),...chord.slice(0,inversion).map(n=>n+12)];
+  for(const octave of [-12,0,12]){const notes=inverted.map(n=>n+octave);if(notes.every(n=>n>=48&&n<=79))choices.push(notes);}
+ }
+ if(!choices.length)return [...chord];
+ const cost=(notes:number[])=>previous&&previous.length===3?notes.reduce((n,p,i)=>n+Math.abs(p-previous[i]),0)+.08*Math.abs(notes[1]-62):Math.abs(notes[1]-62)+.05*(notes[2]-notes[0]);
+ return choices.reduce((best,n)=>cost(n)<cost(best)?n:best,choices[0]);
+}
+export function accompanimentSteps(chord:number[],genre:BeatGenre,mood:BeatMood,bar:number):number[][]{
+ const [a,b,c]=chord,steps=Array.from({length:16},()=>[] as number[]);
+ const full=(i:number)=>{steps[i]=[a,b,c];},single=(i:number,n:number)=>{steps[i]=[n];},pair=(i:number)=>{steps[i]=[b,c];};
+ // Distinct rhythmic voicings, all notes from the selected chord.
+ if(mood==="relaxed"||mood==="cinematic"){full(0);pair(8);if(bar%4===3)single(14,c);}
+ else if(genre==="trap"||genre==="drill"){full(0);single(4,c);pair(8);single(12,b);if(bar%4===3)single(15,c);}
+ else if(genre==="reggaeton"||genre==="dancehall"||genre==="afrobeat"){full(0);pair(6);full(8);pair(12);if(bar%4===3)single(15,c);}
+ else if(genre==="house"){full(0);pair(4);full(8);pair(12);}
+ else if(genre==="rnb"||genre==="lofi"){full(0);single(5,c);pair(8);single(13,b);}
+ else{full(0);pair(4);full(8);pair(12);if(bar%4===3)single(15,c);}
+ return steps;
 }
