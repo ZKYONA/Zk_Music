@@ -294,3 +294,16 @@ test("multiple vocal files and uploaded backing produce independent tracks",asyn
  await page.getByRole("button",{name:"Producir con mi instrumental",exact:true}).click();
  const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*2 voces/,{timeout:60000});await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Voz principal · cantante-a.wav");await expect(page.getByRole("textbox",{name:"Nombre pista 2",exact:true})).toHaveValue("Voz principal · cantante-b.wav");await expect(page.getByRole("textbox",{name:"Nombre pista 3",exact:true})).toHaveValue("Instrumental · reggaeton");await expect(result.getByRole("button",{name:"Descargar canción WAV"})).toBeEnabled();
 });
+
+test("chanteo rhythmic input estimates the beat tempo and applies selected urban master",async({page})=>{
+ test.setTimeout(120000);
+ const sr=48000,n=sr*8,wav=producerTestWav(220,8);
+ for(let i=0;i<n;i++){const t=i/sr-.12,phase=t%.3125;const value=t>=0&&phase<.075?Math.round(8000*Math.sin(2*Math.PI*220*i/sr)*Math.min(1,phase/.009)):0;wav.writeInt16LE(value,44+i*2);}
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByLabel("Subir voz para producir",{exact:true}).setInputFiles({name:"chanteo.wav",mimeType:"audio/wav",buffer:wav});
+ await page.getByRole("combobox",{name:"Tipo de interpretación vocal"}).selectOption("rap");await page.getByRole("combobox",{name:"Master automático"}).selectOption("loud");
+ await expect(page.getByRole("checkbox",{name:"Ajustar ritmo a la voz"})).toBeChecked();
+ await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();
+ const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*96 BPM estimados.*master /,{timeout:90000});
+ await expect(page.getByRole("combobox",{name:"Preset de masterización"})).toHaveValue("loud");await expect(result.getByRole("button",{name:"Descargar canción WAV"})).toBeEnabled();
+});

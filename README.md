@@ -137,3 +137,5 @@ The automatic producer shares genre, mood and BPM with a lyric workspace. Offlin
 
 ## Voice-first timing and rap delivery
 For a generated backing only, optional vocal rhythm analysis extracts energy attacks from the first vocal, searches a regular eighth-note grid around the chosen genre tempo, and accepts an estimated BPM and non-negative grid phase only if the grid fit passes a conservative threshold. Otherwise it keeps the chosen BPM. The voice itself is not stretched, and other vocal offsets are unchanged. Rap/chanteo mode uses punch dynamics, limits pitch correction to confident sustained regions (chromatic, maximum 35%), and uses an explicitly selected or fallback instrumental key rather than inferring harmony from speech pitch. This is a heuristic, not a phoneme alignment or free-tempo warping engine; grid confidence is not a probability of musical correctness.
+
+Automatic production also supports three mastering targets: dynamic (-16 LUFS), balanced (-14 LUFS), and intense (-11 LUFS). Actual measured output may be quieter due to the peak ceiling; the report shows estimated achieved loudness rather than claiming the target was reached.

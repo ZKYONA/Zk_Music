@@ -1,3 +1,4 @@
+import type {MasterTarget} from "./mastering";
 import type {RhythmEstimate,VocalDelivery} from "./vocalTiming";
 import {decodeEditAudio,type EditedAudio} from "./editClient";
 import {loadInstruments} from "./instrumentLoader";
@@ -5,7 +6,7 @@ import {loadDrums} from "./drumLoader";
 import {beatPalette,type BeatGenre,type BeatMood} from "./beatAssistant";
 import {productionDuration,type VocalKey,type ProductionMode,type VocalRole} from "./voiceProducer";
 export interface VoiceSource{file:File;offset:number;role:VocalRole}
-export interface VoiceProductionOptions{mode:ProductionMode;voices:VoiceSource[];backing?:File;seconds:number;genre:BeatGenre;mood:BeatMood;bpm:number;strength:number;key?:VocalKey;lyrics?:string;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery}
+export interface VoiceProductionOptions{mode:ProductionMode;voices:VoiceSource[];backing?:File;seconds:number;genre:BeatGenre;mood:BeatMood;bpm:number;strength:number;key?:VocalKey;lyrics?:string;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;master?:Exclude<MasterTarget,"off">}
 export interface VoiceProduction{key:VocalKey;estimated:VocalKey|null;regions:number;corrected:number;rhythm:RhythmEstimate;voices:EditedAudio[];beat:EditedAudio}
 async function decodeSource(blob:Blob,count:1|2){
  if(blob.size>32*1024*1024)throw Error("Cada archivo debe pesar como máximo 32 MiB.");
