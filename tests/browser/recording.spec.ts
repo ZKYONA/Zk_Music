@@ -450,3 +450,28 @@ test("vocal note editor analyzes a recording without replacing the original",asy
  if(await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).count()){await editor.getByRole("button",{name:"Afinar según escala",exact:true}).click();await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).fill("50");}
  await page.getByRole("button",{name:"Guardar copia WAV",exact:true}).click();await expect(page.getByText("Copia editada guardada localmente.")).toBeVisible();await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(2);
 });
+
+test("instrumental handoff loads audio and tempo in Dual PRO and preserves editable project",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("textbox",{name:"Nombre del proyecto",exact:true}).fill("Instrumental de prueba");
+ await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("slider",{name:"Tempo del beat",exact:true}).fill("100");
+ await page.getByRole("combobox",{name:"Compases del beat",exact:true}).selectOption("1");
+ await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByRole("button",{name:"Usar mezcla como instrumental",exact:true}).click();
+ await expect(page.getByText("Instrumental del estudio cargada. Proyecto guardado. Dual PRO listo para grabar.",{exact:true})).toBeVisible({timeout:30000});
+ await expect(page.getByRole("combobox",{name:"Modo de captura",exact:true})).toHaveValue("dual");
+ await expect(page.getByText("Instrumental de prueba · Base.wav",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Grabar",exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:"Grabar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
+ await page.waitForTimeout(1000);
+ await page.getByRole("button",{name:"Detener",exact:true}).click();
+ await expect(page.getByText("Dos tomas sincronizadas WAV guardadas localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await expect(page.getByRole("textbox",{name:"Nombre del proyecto",exact:true})).toHaveValue("Instrumental de prueba");
+ await expect(page.getByRole("slider",{name:"Tempo del proyecto",exact:true})).toHaveValue("100");
+ await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Beat 100 BPM");
+});
