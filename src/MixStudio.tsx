@@ -1,3 +1,4 @@
+import {ParametricEq} from "./ParametricEq";
 import {GROUPS,GROUP_NAMES,audibleTracks,type Group,type GroupMixer,type GroupSettings} from "./audio/zk-next/groupMixer";
 import {MAX_TRACKS,MAX_PROJECT_BYTES} from "./audio/zk-next/studioLimits.ts";
 import {gridSeconds,snapOffset,musicalPosition,timelineTicks,type GridMode} from "./audio/zk-next/timelineGrid";
@@ -326,8 +327,8 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
         <label className="control"><span><strong>Panorámica</strong><output>{t.pan===0?"Centro":t.pan<0?`L ${Math.round(-t.pan*100)}`:`R ${Math.round(t.pan*100)}`}</output></span><input type="range" min={-1} max={1} step={.01} value={t.pan} disabled={busy} onChange={e=>update(t.id,{pan:+e.target.value})}/></label>
         <label className="control"><span><strong>Inicio (s)</strong><output>{t.offset.toFixed(2)}</output></span><input type="number" min={0} max={Math.max(0,300-clipLength(t))} step={.01} value={t.offset} disabled={busy||playing} onChange={e=>update(t.id,{offset:Math.max(0,Math.min(300-clipLength(t),+e.target.value||0))})}/></label>
       </div>
-      <details className="track-eq"><summary>Ecualizador de pista {i+1}</summary><div className="controls-grid">
-        {(["low","mid","high"] as const).map(key=><label className="control" key={key}><span><strong>{key==="low"?"Graves · 150 Hz":key==="mid"?"Medios · 1 kHz":"Agudos · 6 kHz"}</strong><output>{(t.eq??FLAT_EQ)[key]} dB</output></span><input aria-label={`${key==="low"?"Graves":key==="mid"?"Medios":"Agudos"} pista ${i+1}`} type="number" min={-12} max={12} step={.5} disabled={busy||playing} value={(t.eq??FLAT_EQ)[key]} onChange={e=>update(t.id,{eq:{...(t.eq??FLAT_EQ),[key]:Math.max(-12,Math.min(12,+e.target.value||0))}})}/></label>)}
+      <details className="track-eq"><summary>Ecualizador de pista {i+1}</summary><ParametricEq eq={t.eq??FLAT_EQ} index={i+1} disabled={busy||playing} onChange={next=>update(t.id,{eq:next})}/><div className="controls-grid">
+        {(["low","mid","high"] as const).map(key=><label className="control" key={key}><span><strong>{key==="low"?"Graves":key==="mid"?"Medios":"Agudos"}</strong><output>{(t.eq??FLAT_EQ)[key]} dB</output></span><input aria-label={`${key==="low"?"Graves":key==="mid"?"Medios":"Agudos"} pista ${i+1}`} type="number" min={-12} max={12} step={.5} disabled={busy||playing} value={(t.eq??FLAT_EQ)[key]} onChange={e=>update(t.id,{eq:{...(t.eq??FLAT_EQ),[key]:Math.max(-12,Math.min(12,+e.target.value||0))}})}/></label>)}
         <label className="control"><span><strong>Filtro pasa-altos</strong></span><select aria-label={`Pasa-altos pista ${i+1}`} disabled={busy||playing} value={(t.eq??FLAT_EQ).highpass} onChange={e=>update(t.id,{eq:{...(t.eq??FLAT_EQ),highpass:+e.target.value}})}>{[0,40,60,80,100,120,150,200,250].map(f=><option key={f} value={f}>{f===0?"Desactivado":`${f} Hz`}</option>)}</select></label>
         <button className="ghost-button" disabled={busy||playing} onClick={()=>update(t.id,{eq:undefined})}>Restablecer EQ</button>
       </div><small>Detén la reproducción para modificar el EQ. Se aplica al render de mezcla, no al stem pre-EQ.</small></details>
