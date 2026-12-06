@@ -88,10 +88,18 @@ export function scoreBar(p:Pattern,bar:number):Pattern{
  // Keep the same harmonic material and chosen instruments. Variation is in instrumentation/density.
  return {...p,drums,bass,melody};
 }
-export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={}):PcmTake{
+export const BEAT_STEMS=["drums","bass","instruments"] as const;
+export type BeatStem=typeof BEAT_STEMS[number];
+export type BeatStemAudio=Record<BeatStem,PcmTake>;
+export function renderPatternStems(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={}):BeatStemAudio{
+ const stems={} as BeatStemAudio;renderPattern(input,banks,drumBanks,stems);return stems;
+}
+export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},stems?:BeatStemAudio):PcmTake{
  const p=validatePattern(input),melody=p.melody;
  const sampleRate=48000,step=60/p.bpm/4,length=Math.round(step*16*songBars(p)*sampleRate);
- const left=new Float32Array(length),right=new Float32Array(length);
+ const mixLeft=new Float32Array(length),mixRight=new Float32Array(length);let left=mixLeft,right=mixRight;
+ if(stems)for(const role of BEAT_STEMS)stems[role]={sampleRate,channels:[new Float32Array(length),new Float32Array(length)]};
+ function route(role:BeatStem){if(stems){[left,right]=stems[role].channels;}}
  const clipIndex=(i:number)=>p.arrangement?(i<length?i:-1):i%length;
  for(const id of [melody?.instrument,melody?.layer])if(melody?.enabled&&id){const bank=banks[id];if(!bank?.length||bank.length>12||bank.some(a=>!Number.isInteger(a.root)||a.root<24||a.root>96||a.channels.length<1||a.channels.length>2||!a.channels[0]?.length||a.channels.some(c=>!(c instanceof Float32Array)||c.length!==a.channels[0].length||c.length>sampleRate*8)))throw new Error("No están disponibles las muestras de "+INSTRUMENT_NAMES[id]+".");}
  const kit=p.drumKit??"synth",roundRobin:Record<Drum,number>={kick:0,snare:0,hat:0,clap:0};
@@ -169,9 +177,9 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  }
  for(let bar=0;bar<songBars(p);bar++){const current=scoreBar(p,bar),melody=current.melody;for(let s=0;s<16;s++){
    const at=Math.round((bar*16+s+(s%2?p.swing/100:0))*step*sampleRate);
-   for(const d of DRUMS)if(current.drums[d][s])hit(d,timing(at),velocity());
-   const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity());
-   if(melody?.enabled&&melody.volume>0)for(const midi of melody.steps[s]){
+   route("drums");for(const d of DRUMS)if(current.drums[d][s])hit(d,timing(at),velocity());
+   route("bass");const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity());
+   route("instruments");if(melody?.enabled&&melody.volume>0)for(const midi of melody.steps[s]){
     const when=timing(at),vel=velocity()*(melody.velocities?.[s+":"+midi]??127)/127,gate=step*noteDurationSteps(melody,s,midi);
     // A guitarist's chord is normally a sequence of string attacks, not a simultaneous block.
     // At zero humanization the sequencer retains exact timing.
@@ -182,9 +190,10 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
     if(melody.layer)sampled(articulatedTime(melody.layer),midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel);
    }
  }}
- if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}left[length-1]=0;right[length-1]=0;}
+ if(stems){left=mixLeft;right=mixRight;for(const role of BEAT_STEMS){const [l,r]=stems[role].channels;for(let i=0;i<length;i++){left[i]+=l[i];right[i]+=r[i];}}}
+ if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}left[length-1]=0;right[length-1]=0;if(stems)for(const role of BEAT_STEMS)for(const c of stems[role].channels){for(let i=0;i<fade;i++)c[length-fade+i]*=(fade-i-1)/Math.max(1,fade-1);c[length-1]=0;}}
  let peak=0;for(const c of [left,right])for(const x of c)peak=Math.max(peak,Math.abs(x));
  const gain=peak>.88?.88/peak:1;
- if(gain<1)for(const c of [left,right])for(let i=0;i<c.length;i++)c[i]*=gain;
+ if(gain<1){for(const c of [left,right])for(let i=0;i<c.length;i++)c[i]*=gain;if(stems)for(const role of BEAT_STEMS)for(const c of stems[role].channels)for(let i=0;i<c.length;i++)c[i]*=gain;}
  return {sampleRate,channels:[left,right]};
 }
