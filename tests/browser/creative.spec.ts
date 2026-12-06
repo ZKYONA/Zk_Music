@@ -276,8 +276,15 @@ test("voice-first producer creates a mastered editable project from an uploaded 
 
 function producerTestWav(freq:number,seconds=2){const sr=48000,n=sr*seconds,wav=Buffer.alloc(44+n*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(sr,24);wav.writeUInt32LE(sr*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(n*2,40);for(let i=0;i<n;i++)wav.writeInt16LE(Math.round(6500*Math.sin(2*Math.PI*freq*i/sr)*Math.min(1,i/480,(n-i-1)/480)),44+i*2);return wav;}
 test("automatic instrumental mode creates a mastered project without voice input",async({page})=>{
- test.setTimeout(90000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Modo de producción automática"}).selectOption("instrumental");await page.getByRole("combobox",{name:"Duración instrumental automática"}).selectOption("15");await page.getByRole("button",{name:"Generar instrumental automática",exact:true}).click();
+ test.setTimeout(90000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Modo de producción automática"}).selectOption("instrumental");await page.getByRole("combobox",{name:"Duración instrumental automática"}).selectOption("15");
+ await page.getByRole("textbox",{name:"Tema de producción",exact:true}).fill("Una noche que no quiero olvidar");
+ await page.getByRole("button",{name:"Sugerir letra para esta pista",exact:true}).click();
+ const lyrics=page.getByRole("textbox",{name:"Letra de la producción",exact:true});await expect(lyrics).toHaveValue(/Una noche que no quiero olvidar/);
+ await lyrics.fill("[Coro]\nEscucha mi corazón");await expect(page.getByRole("button",{name:"canción",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Generar instrumental automática",exact:true}).click();
  const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*0 voces/,{timeout:60000});await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Instrumental · reggaeton");await expect(result.getByRole("button",{name:"Descargar canción WAV"})).toBeEnabled();
+ const saved=page.getByRole("textbox",{name:"Letra del proyecto guardado",exact:true});await expect(saved).toHaveValue("[Coro]\nEscucha mi corazón");
+ await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();await expect(saved).toHaveValue("[Coro]\nEscucha mi corazón");
 });
 test("multiple vocal files and uploaded backing produce independent tracks",async({page})=>{
  test.setTimeout(90000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Modo de producción automática"}).selectOption("existing");

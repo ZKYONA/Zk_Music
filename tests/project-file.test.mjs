@@ -24,3 +24,5 @@ test("legacy ZKMIX001 backups remain readable",async()=>{
 });
 
 test("portable backup round trips 32 channels and rejects overflow",async()=>{const tracks=Array.from({length:32},(_,i)=>({...p.tracks[0],id:String(i),name:"Pista "+i}));const restored=await decodeProject(await encodeProject({...p,tracks}));assert.equal(restored.tracks.length,32);assert.equal(restored.tracks[31].name,"Pista 31");await assert.rejects(()=>encodeProject({...p,tracks:[...tracks,{...tracks[0],id:"overflow"}]}));});
+
+test("project lyrics survive portable round trip with Unicode and reject excessive data",async()=>{const lyrics="[Coro]\nMi corazón — una canción 🎵";const p2={...p,lyrics};assert.equal((await decodeProject(await encodeProject(p2))).lyrics,lyrics);await assert.rejects(()=>encodeProject({...p,lyrics:"x".repeat(12001)}));await assert.rejects(()=>encodeProject({...p,lyrics:12}));});
