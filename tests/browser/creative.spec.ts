@@ -260,3 +260,16 @@ test("AI producer previews a validated plan before replacing the editable patter
  await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
  await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();await expect(page.locator(".beat-sequencer audio")).toBeVisible({timeout:20000});
 });
+
+test("voice-first producer creates a mastered editable project from an uploaded vocal tone",async({page})=>{
+ test.setTimeout(120000);
+ const sr=48000,n=sr*3,wav=Buffer.alloc(44+n*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(sr,24);wav.writeUInt32LE(sr*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(n*2,40);
+ for(let i=0;i<n;i++){const f=i<sr?261.625:i<2*sr?329.628:349.228;wav.writeInt16LE(Math.round(7000*Math.sin(2*Math.PI*f*i/sr)*Math.min(1,i/480,(n-i-1)/480)),44+i*2);}
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ await page.getByRole("textbox",{name:"Nombre del proyecto",exact:true}).fill("Prueba");
+ await page.getByLabel("Subir voz para producir",{exact:true}).setInputFiles({name:"voz-prueba.wav",mimeType:"audio/wav",buffer:wav});
+ await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();
+ const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado/,{timeout:90000});
+ await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Voz · afinada y limpia");await expect(page.getByRole("textbox",{name:"Nombre pista 2",exact:true})).toHaveValue("Instrumental · reggaeton");
+ await expect(page.getByRole("combobox",{name:"Preset de masterización",exact:true})).toHaveValue("balanced");await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();await expect(result.getByRole("button",{name:"Descargar canción WAV",exact:true})).toBeEnabled();
+});
