@@ -96,3 +96,6 @@ Assign clips to vocals, backing, drums, bass or instruments. Group gain and mute
 
 ## Live mix analysis
 Optional 32-band logarithmic stereo spectrum, sample peaks, RMS and inter-channel correlation read from the real monitoring graph before its protective compressor. FFT magnitude is not calibrated band energy; this is not the rendered master, true peak or LUFS measurement. Disable analysis display to skip UI sampling.
+
+## Parametric track EQ
+Three bell bands with individually adjustable 20 Hz–20 kHz centers, ±12 dB gain and Q 0.2–12, plus high-pass filter. Draggable response graph calculated from actual filter coefficients at 48 kHz. Live and offline DSP use the same coefficient generator; stop playback to edit. Existing fixed-band settings retain their original centers and Q. All parameters survive portable project backups.

@@ -169,3 +169,18 @@ test("live spectrum reads actual mix peaks and resets on stop",async({page})=>{
  await page.getByRole("button",{name:"Detener pistas",exact:true}).click();await expect(left).toHaveText("−∞ dBFS");
  await page.getByRole("checkbox",{name:"Mostrar analizador PRO"}).uncheck();await expect(analyzer).toHaveCount(0);
 });
+
+test("parametric EQ curve changes with real band controls and survives project reload",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByText("Ecualizador de pista 1",{exact:true}).click();
+ const graph=page.getByRole("img",{name:"Curva de respuesta EQ pista 1",exact:true}),path=graph.locator("path"),flat=await path.getAttribute("d");
+ await page.getByRole("spinbutton",{name:"Medios pista 1",exact:true}).fill("6");
+ await page.getByRole("slider",{name:"Frecuencia Medios pista 1",exact:true}).fill("700");
+ await page.getByRole("slider",{name:"Q Medios pista 1",exact:true}).fill("3");
+ expect(await path.getAttribute("d")).not.toBe(flat);
+ await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await page.getByText("Ecualizador de pista 1",{exact:true}).click();await expect(page.getByRole("slider",{name:"Q Medios pista 1",exact:true})).toHaveValue("3");await expect(page.getByRole("spinbutton",{name:"Medios pista 1",exact:true})).toHaveValue("6");
+});
