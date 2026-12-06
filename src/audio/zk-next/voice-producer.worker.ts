@@ -1,3 +1,4 @@
+import {applyPhraseTiming,type PhraseTimingReport} from "./phraseTiming";
 import {MAX_PRODUCTION_SECONDS,checkProductionBudget} from "./productionLimits";
 import {deessVoice,duckBacking,stereoDouble} from "./vocalFinish";
 import {vocalOnsets,estimateVocalRhythm,type VocalDelivery,type RhythmEstimate} from "./vocalTiming";
@@ -8,7 +9,7 @@ import {enhanceVoice} from "./vocalAssistant";
 import {wav24,analyzePcm,pcmStats,type PcmTake} from "./pcm";
 import type {BeatGenre,BeatMood} from "./beatAssistant";
 type Source={take:PcmTake;offset:number;role?:"lead"|"backing"};
-self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean}>)=>{
+self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number}>)=>{
  try{
  const {mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed}=e.data;
  if(!["voice","instrumental","existing"].includes(mode)||!Array.isArray(voices)||voices.length>3||mode==="instrumental"&&voices.length!==0||mode!=="instrumental"&&voices.length===0||mode==="existing"&&(!backing||!e.data.key)||mode!=="existing"&&backing||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isFinite(strength)||strength<0||strength>100)throw Error("Configuración de producción inválida.");
@@ -18,6 +19,9 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  checkProductionBudget(voices.map(v=>length(v.take)),backing?length(backing):duration,doubleIndex>=0?length(voices[doubleIndex].take):0);
  const delivery=e.data.delivery??"melodic";if(!["melodic","rap"].includes(delivery))throw Error("Tipo de voz inválido.");
  const timingSource=voices[0];const rhythm:RhythmEstimate=e.data.autoTiming&&mode==="voice"&&timingSource?estimateVocalRhythm(vocalOnsets(timingSource.take).map(t=>t+timingSource.offset).filter(t=>t<=MAX_PRODUCTION_SECONDS),bpm):{bpm,phase:0,confidence:0,onsets:0,automatic:false};
+ const phraseReport:PhraseTimingReport={moved:0,maxShiftMs:0};
+ const timingAmount=e.data.phraseTiming??0;if(!Number.isFinite(timingAmount)||timingAmount<0||timingAmount>100)throw Error("Intensidad de timing inválida.");
+ if(mode==="voice"&&rhythm.automatic&&timingAmount>0&&voices[0]){const aligned=applyPhraseTiming(voices[0].take,voices[0].offset,rhythm,timingAmount);voices[0].take=aligned.take;Object.assign(phraseReport,aligned.report);}
  const sets=voices.map(v=>analyzeVocalNotes(v.take));
  const regions=sets.flatMap((notes,i)=>notes.map(n=>({...n,start:n.start+voices[i].offset,end:n.end+voices[i].offset})));
  const estimated=regions.length?inferVocalKey(regions):null;
@@ -35,6 +39,6 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  }
  const amount=e.data.duckDb??2;if(processed.length&&amount>0){const ducked=duckBacking(beat,processed.map((take,i)=>({take,offset:voices[i].offset})),amount);beat=ducked.take;duckDb=ducked.reductionDb;}
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=pack(beat),double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,voices:v,beat:b,double,doubleIndex,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),b.wav,...(double?[double.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,voices:v,beat:b,double,doubleIndex,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),b.wav,...(double?[double.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };
