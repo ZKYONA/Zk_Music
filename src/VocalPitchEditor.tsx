@@ -11,7 +11,7 @@ export function VocalPitchEditor({blob,duration,disabled,edits,onChange,onBusy}:
  const range=regions[selected],amount=edits.find(e=>e.start===range?.start)?.semitones??0;
  const pages=Math.max(1,Math.ceil(duration/10)),start=page*10,span=Math.min(10,duration-start);
  const visible=regions.map((n,i)=>({n,i})).filter(({n})=>n.end>start&&n.start<start+span);
- const pitches=visible.map(({n})=>Math.round(n.midi));const lo=Math.max(30,Math.min(48,...pitches)-2),hi=Math.min(90,Math.max(72,...pitches)+2);
+ const pitches=visible.flatMap(({n})=>[Math.round(n.midi),Math.round(n.midi+(edits.find(e=>e.start===n.start)?.semitones??0))]);const lo=Math.max(30,Math.min(48,...pitches)-2),hi=Math.min(90,Math.max(72,...pitches)+2);
  const y=(m:number)=>12+(hi-m)/(hi-lo)*152;
  async function analyze(){onBusy(true);setMessage("Analizando voz…");try{const notes=await analyzeTakePitch(blob);setRegions(notes);setSelected(0);setPage(0);onChange([]);setMessage(notes.length?notes.length+" regiones detectadas. Selecciona una nota.":"No se detectaron notas vocales suficientemente claras.");}catch(e){setMessage(e instanceof Error?e.message:"Análisis fallido.");}finally{onBusy(false);}}
  function change(semitones:number){if(!range)return;const next=edits.filter(e=>e.start!==range.start);if(Math.abs(semitones)>.005)next.push({start:range.start,end:range.end,semitones,sourceMidi:range.midi});onChange(next.sort((a,b)=>a.start-b.start));}

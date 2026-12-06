@@ -443,8 +443,10 @@ test("vocal note editor analyzes a recording without replacing the original",asy
  await page.getByRole("button",{name:"Grabar",exact:true}).click();await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();
  await page.waitForTimeout(1500);await page.getByRole("button",{name:"Detener",exact:true}).click();await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
  await page.getByRole("button",{name:"Editar",exact:true}).click();
- const editor=page.getByRole("region",{name:"Editor de afinación vocal",exact:true});await editor.getByRole("button",{name:"Analizar notas vocales",exact:true}).click();
+ const editor=page.getByRole("region",{name:"Editor de afinación vocal",exact:true});
+ await editor.getByRole("combobox",{name:"Tonalidad vocal",exact:true}).selectOption("9");await editor.getByRole("combobox",{name:"Escala vocal",exact:true}).selectOption("minor");await editor.getByRole("slider",{name:"Fuerza de afinación",exact:true}).fill("75");await expect(editor.getByRole("slider",{name:"Fuerza de afinación",exact:true})).toHaveValue("75");
+ await editor.getByRole("button",{name:"Analizar notas vocales",exact:true}).click();
  await expect(editor.getByRole("status")).toHaveText(/regiones detectadas|No se detectaron notas vocales suficientemente claras/,{timeout:30000});
- if(await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).count()){await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).fill("50");}
+ if(await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).count()){await editor.getByRole("button",{name:"Afinar según escala",exact:true}).click();await editor.getByRole("slider",{name:"Corrección de nota vocal",exact:true}).fill("50");}
  await page.getByRole("button",{name:"Guardar copia WAV",exact:true}).click();await expect(page.getByText("Copia editada guardada localmente.")).toBeVisible();await expect(page.getByRole("button",{name:"WAV",exact:true})).toHaveCount(2);
 });
