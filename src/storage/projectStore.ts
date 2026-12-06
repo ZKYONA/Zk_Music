@@ -1,8 +1,9 @@
+import {GROUPS,validGroups,type GroupMixer} from "../audio/zk-next/groupMixer.ts";
 import {MAX_TRACKS,MAX_PROJECT_BYTES} from "../audio/zk-next/studioLimits.ts";
 import type {GridMode} from "../audio/zk-next/timelineGrid";
 import type {MasterTarget} from "../audio/zk-next/mastering";
 import type {StudioTrack} from "../audio/zk-next/mixClient";
-export interface MixProject {version:1;id?:string;name:string;updatedAt:number;tracks:StudioTrack[];master?:MasterTarget;tempo?:number;grid?:GridMode}
+export interface MixProject {version:1;id?:string;name:string;updatedAt:number;tracks:StudioTrack[];master?:MasterTarget;tempo?:number;grid?:GridMode;groups?:GroupMixer}
 export interface ProjectSummary {id:string;name:string;updatedAt:number;trackCount:number}
 const DATABASE="zk-music-projects", STORE="drafts", KEY="current", RECOVERY_KEY="__zk_recovery__";
 function open():Promise<IDBDatabase>{
@@ -23,9 +24,11 @@ export function validateProject(value:unknown):MixProject{
   if(p.master!==undefined&&!["off","balanced","dynamic","loud"].includes(p.master))throw new Error("Preset master inválido.");
   if(p.tempo!==undefined&&(!Number.isInteger(p.tempo)||p.tempo<60||p.tempo>200))throw new Error("Tempo inválido.");
   if(p.grid!==undefined&&!["seconds","beat","half","quarter","bar","free"].includes(p.grid))throw new Error("Cuadrícula inválida.");
+  if(p.groups!==undefined&&!validGroups(p.groups))throw new Error("Grupos inválidos.");
   let bytes=0;const ids=new Set<string>();
   for(const t of p.tracks){
     if(!t||typeof t.id!=="string"||ids.has(t.id)||typeof t.name!=="string"||!(t.blob instanceof Blob)||!Number.isFinite(t.duration)||t.duration<=0||t.duration>300||!Number.isFinite(t.offset)||t.offset<0||!Number.isFinite(t.gainDb)||t.gainDb< -36||t.gainDb>12||!Number.isFinite(t.pan)||Math.abs(t.pan)>1||typeof t.mute!=="boolean"||typeof t.solo!=="boolean")throw new Error("Pista de proyecto inválida.");
+    if(t.group!==undefined&&!GROUPS.includes(t.group))throw new Error("Grupo de pista inválido.");
     const start=t.trimStart??0,end=t.trimEnd??t.duration;
     if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>t.duration+.001||end<=start||t.offset+end-start>300.01)throw new Error("Recorte inválido.");
     if(![t.fadeIn??0,t.fadeOut??0].every(v=>Number.isFinite(v)&&v>=0&&v<=5))throw new Error("Fundido inválido.");

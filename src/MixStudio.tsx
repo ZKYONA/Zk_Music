@@ -1,3 +1,4 @@
+import {GROUPS,GROUP_NAMES,audibleTracks,type Group,type GroupMixer,type GroupSettings} from "./audio/zk-next/groupMixer";
 import {MAX_TRACKS,MAX_PROJECT_BYTES} from "./audio/zk-next/studioLimits.ts";
 import {gridSeconds,snapOffset,musicalPosition,timelineTicks,type GridMode} from "./audio/zk-next/timelineGrid";
 import {DEFAULT_FX,type TrackFx} from "./audio/zk-next/track-fx.worklet.js";
@@ -45,6 +46,8 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
   const [tempo,setTempo]=useState(140);
   const drag=useRef<{id:string;x:number;offset:number;width:number;span:number}|null>(null);
   const [master,setMaster]=useState<MasterTarget>("off");
+  const [groups,setGroups]=useState<GroupMixer>({});
+  function updateGroup(group:Group,patch:Partial<GroupSettings>){setGroups(old=>({...old,[group]:{gainDb:0,mute:false,...old[group],...patch}}));setDirty(true);setProjectDirty(true);}
   const [mixStyle,setMixStyle]=useState<MixStyle>("balanced");
   const [mixRoles,setMixRoles]=useState<Record<string,MixRole>>({});
   const [mixReport,setMixReport]=useState("");
@@ -83,7 +86,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
   useEffect(()=>{
     if(!recoveryLoaded||!recoveryReady.current||!projectDirty||!tracks.length||recovery)return;
     const epoch=recoveryEpoch.current;
-    const snapshot:MixProject={version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid};
+    const snapshot:MixProject={version:1,name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups};
     setRecoveryState("Preparando respaldo…");
     const timer=setTimeout(()=>{
       recoveryQueue.current=recoveryQueue.current.catch(()=>{}).then(async()=>{
@@ -93,14 +96,14 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
       });
     },700);
     return()=>clearTimeout(timer);
-  },[tracks,master,tempo,grid,projectName,projectDirty,recoveryLoaded,recovery]);
+  },[tracks,master,tempo,grid,groups,projectName,projectDirty,recoveryLoaded,recovery]);
   useEffect(()=>{if(!projectDirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[projectDirty]);
   async function discardRecovery(){
     recoveryEpoch.current++;await recoveryQueue.current.catch(()=>{});await clearRecovery();setRecovery(null);setRecoveryState("");
   }
   function restoreRecovery(){if(!recovery)return;if(projectDirty&&!window.confirm("¿Reemplazar la edición actual por el respaldo?"))return;applyProject(recovery);setRecovery(null);setRecoveryState("Respaldo recuperado como copia sin guardar.");}
-  const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid});
-  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setTempo(p.tempo??140);setGrid(p.grid??"seconds");setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
+  const currentProject=()=>({version:1 as const,id:projectId??crypto.randomUUID(),name:projectName.trim()||"Mi proyecto",updatedAt:Date.now(),tracks,master,tempo,grid,groups});
+  function applyProject(p:Awaited<ReturnType<typeof loadProject>>){if(!p)return;recoveryEpoch.current++;resetTracks(p.tracks);setMaster(p.master??"off");setTempo(p.tempo??140);setGrid(p.grid??"seconds");setGroups(p.groups??{});setProjectName(p.name);setProjectId(p.id??null);setPreview(null);setDirty(true);setProjectDirty(!p.id);}
   async function projectAction(save:boolean,copy=false){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setProjectMessage("");
     try{
@@ -118,7 +121,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     if(lock.current)return;
     if(projectDirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return;
     lock.current=true;setBusy(true);
-    try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setTempo(140);setGrid("seconds");setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
+    try{await clearCurrentRecovery();setProjectId(null);setProjectName("Mi proyecto");resetTracks([]);setMaster("off");setTempo(140);setGrid("seconds");setGroups({});setPreview(null);setProjectDirty(false);setDirty(true);setProjectMessage("Proyecto nuevo.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function closeMixer(){
@@ -236,7 +239,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     if(lock.current||playing||!tracks.length)return;
     lock.current=true;setBusy(true);setError("");setMixReport("");
     try{
-      const solo=tracks.some(t=>t.solo&&!t.mute),active=tracks.filter(t=>!t.mute&&(!solo||t.solo));
+      const active=audibleTracks(tracks,groups);
       if(!active.length)throw new Error("No hay pistas audibles.");
       const context=new OfflineAudioContext(2,1,48000),patches=new Map<string,Partial<StudioTrack>>();
       let silent=0;
@@ -256,7 +259,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
   }
   async function render(save:boolean,download=false){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");
-    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master);setPreview(result);setDirty(false);if(save)await onSave(result);
+    try{const result=!dirty&&preview?preview:await renderStudioMix(tracks,master,groups);setPreview(result);setDirty(false);if(save)await onSave(result);
       if(download){const u=URL.createObjectURL(result.blob),a=document.createElement("a");a.href=u;a.download=(projectName.trim().replace(/[\\/:*?"<>|]/g,"_")||"mezcla")+".wav";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
@@ -278,8 +281,9 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     <div ref={beatRegion} className="studio-anchor beat-region">{!beatLab&&<button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>setBeatLab(true)}>Abrir Beat Lab</button>}
     {beatLab&&<BeatSequencer onBusyChange={setBeatBusy} disabled={operationBusy||playing||tracks.length>=MAX_TRACKS} onAdd={item=>{if(!tracks.length)setTempo(item.bpm);add([item]);setBeatLab(false);}} onClose={()=>setBeatLab(false)}/>}</div>
     <div className="editor-actions"><button className="ghost-button" disabled={busy||playing||!history.past.length} onClick={()=>historyAction(false)}>Deshacer</button><button className="ghost-button" disabled={busy||playing||!history.future.length} onClick={()=>historyAction(true)}>Rehacer</button><small>Historial de cambios de pistas · 24 pasos</small></div>
-    <StudioTransport tempo={tempo} tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
+    <StudioTransport groups={groups} tempo={tempo} tracks={tracks} duration={tracks.length?total:0} disabled={busy} onTime={setPlayhead} onPlaying={setPlaying} onMeters={setMeters}/>
     {tracks.length>0&&<section className="creative-assist" aria-label="Mezcla asistida"><p className="eyebrow">ZK SMART MIX / LOCAL</p><h3>Balance inicial de mezcla</h3><p className="quality-note">Analiza picos y RMS activo del audio recortado, sin subir archivos. Los roles son sugeridos por nombre y puedes corregirlos. No sustituye una mezcla final; conserva panorámica, automatización, recortes y audio original.</p><div className="controls-grid"><label className="control"><span><strong>Estilo de mezcla</strong></span><select aria-label="Estilo de mezcla asistida" disabled={busy||playing} value={mixStyle} onChange={e=>setMixStyle(e.target.value as MixStyle)}>{MIX_STYLES.map(s=><option key={s} value={s}>{MIX_STYLE_NAMES[s]}</option>)}</select></label>{tracks.map((t,i)=><label className="control" key={t.id}><span><strong>{t.name}</strong></span><select aria-label={`Rol de mezcla pista ${i+1}`} disabled={busy||playing} value={mixRoles[t.id]??inferMixRole(t.name)} onChange={e=>setMixRoles(old=>({...old,[t.id]:e.target.value as MixRole}))}>{MIX_ROLES.map(r=><option key={r} value={r}>{MIX_ROLE_NAMES[r]}</option>)}</select></label>)}</div><label className="toggle-row"><input type="checkbox" checked={applyFx} disabled={busy||playing} onChange={e=>setApplyFx(e.target.checked)}/><span>Reemplazar también EQ y compresión con presets del rol</span></label><button className="primary-button" disabled={busy||playing} onClick={()=>void applySmartMix()}>Analizar y ajustar mezcla</button>{mixReport&&<p role="status">{mixReport}</p>}</section>}
+    <section className="creative-assist" aria-label="Grupos de mezcla"><p className="eyebrow">ZK MIX / GROUP CONTROL</p><h3>Grupos de mezcla</h3><div className="controls-grid">{GROUPS.map(g=>{const state=groups[g]??{gainDb:0,mute:false},count=tracks.filter(t=>t.group===g).length;return <div className="control" key={g}><span><strong>{GROUP_NAMES[g]}</strong><output>{state.gainDb} dB · {count}</output></span><input type="range" min={-24} max={6} step={.5} aria-label={`Volumen grupo ${GROUP_NAMES[g]}`} disabled={busy} value={state.gainDb} onChange={e=>updateGroup(g,{gainDb:+e.target.value})}/><label className="toggle-row"><input type="checkbox" aria-label={`Silenciar grupo ${GROUP_NAMES[g]}`} checked={state.mute} disabled={busy} onChange={e=>updateGroup(g,{mute:e.target.checked})}/>Silenciar grupo</label></div>})}</div><small>Asigna pistas a grupos para ajustar su volumen conjunto sin cambiar sus faders. Los grupos afectan la reproducción y la mezcla final; no los stems pre-fader. Los ajustes de grupo se guardan en el proyecto.</small></section>
     <MixerDesk tempo={tempo} grid={grid} tracks={tracks} meters={meters} playhead={playhead} span={timelineSpan} disabled={busy} onChange={update} onInspect={inspectTrack}/>
     <div className="timeline-ruler"><span>0 s</span><span>{(timelineSpan/2).toFixed(1)} s</span><span>{timelineSpan} s</span></div>
     <section className="creative-assist" aria-label="Cuadrícula musical"><p className="eyebrow">ZK ARRANGEMENT / GRID</p><div className="controls-grid"><label className="control"><span><strong>Tempo del proyecto</strong><output>{tempo} BPM</output></span><input aria-label="Tempo del proyecto" type="range" min={60} max={200} value={tempo} disabled={busy||playing} onChange={e=>{setTempo(+e.target.value);setProjectDirty(true);}}/></label><label className="control"><span><strong>Ajuste de clips</strong></span><select aria-label="Cuadrícula de clips" value={grid} disabled={busy||playing} onChange={e=>{setGrid(e.target.value as GridMode);setProjectDirty(true);}}><option value="seconds">0,1 segundos</option><option value="bar">Compás · 4/4</option><option value="beat">Negra · 1/4</option><option value="half">Corchea · 1/8</option><option value="quarter">Semicorchea · 1/16</option><option value="free">Libre · 0,01 s</option></select></label><output aria-label="Posición musical">{musicalPosition(playhead,tempo)} · compás.pulso.paso</output></div><small>El tempo define la regla y la rejilla, no cambia la velocidad ni la afinación de archivos existentes. El ajuste afecta arrastre y flechas.</small></section>
@@ -287,6 +291,7 @@ export function MixStudio({takes,onSave,onClose,navigation}:Props){
     {tracks.map((t,i)=><article key={t.id} ref={node=>{if(node)trackRegions.current.set(t.id,node);else trackRegions.current.delete(t.id);}} tabIndex={-1} aria-label={`Editor de pista ${i+1}`} className={`mix-track track-tone-${i%5} studio-anchor`}>
       <div className="mix-track-title"><strong>{i+1}. {t.name}</strong><div><button className="ghost-button" aria-label={`Silenciar pista ${i+1}`} aria-pressed={t.mute} disabled={busy} onClick={()=>update(t.id,{mute:!t.mute})}>M</button><button className="ghost-button" aria-label={`Solo pista ${i+1}`} aria-pressed={t.solo} disabled={busy} onClick={()=>update(t.id,{solo:!t.solo})}>S</button><button className="ghost-button danger-button" disabled={busy} aria-label={`Quitar pista ${i+1}`} onClick={()=>{setTracks(old=>old.filter(x=>x.id!==t.id));setDirty(true);setProjectDirty(true);}}>×</button></div></div>
       <div className="track-level"><span>Señal post-fader</span><div className="track-meter" role="meter" aria-label={`Nivel pista ${i+1}`} aria-valuemin={-90} aria-valuemax={24} aria-valuenow={Math.round(Math.min(24,meters[t.id]??METER_FLOOR)*10)/10}><i className={(meters[t.id]??METER_FLOOR)>=0?"peak-over":""} style={{width:`${meterFraction(meters[t.id]??METER_FLOOR)*100}%`}}/></div><output>{(meters[t.id]??METER_FLOOR)<=-89.9?"−∞":(meters[t.id]??METER_FLOOR).toFixed(1)} dBFS{(meters[t.id]??METER_FLOOR)>=0?" · sobre 0":""}</output></div>
+      <label className="control"><span><strong>Grupo de mezcla</strong></span><select aria-label={`Grupo pista ${i+1}`} disabled={busy} value={t.group??""} onChange={e=>update(t.id,{group:e.target.value?e.target.value as Group:undefined})}><option value="">Sin grupo</option>{GROUPS.map(g=><option key={g} value={g}>{GROUP_NAMES[g]}</option>)}</select></label>
       <div className="track-organize"><label className="control"><span><strong>Nombre de pista</strong></span><input aria-label={`Nombre pista ${i+1}`} maxLength={180} value={t.name} disabled={busy} onChange={e=>update(t.id,{name:e.target.value})}/></label><button className="ghost-button" aria-label={`Duplicar pista ${i+1}`} disabled={busy||playing||!canDuplicate(tracks,t)} onClick={()=>duplicate(t)}>Duplicar</button><button className="ghost-button" aria-label={`Subir pista ${i+1}`} disabled={busy||playing||i===0} onClick={()=>reorder(t,-1)}>↑</button><button className="ghost-button" aria-label={`Bajar pista ${i+1}`} disabled={busy||playing||i===tracks.length-1} onClick={()=>reorder(t,1)}>↓</button></div>
       <div className={`mix-timeline ${grid!=="seconds"&&grid!=="free"?"musical-grid":""}`} style={grid!=="seconds"&&grid!=="free"?{backgroundSize:`${240/tempo/timelineSpan*100}% 100%`}:undefined} aria-label={`Pista ${i+1}: ${t.offset.toFixed(2)} segundos`}>
         <span role="slider" tabIndex={busy||playing?-1:0} aria-label={`Mover pista ${i+1}`} aria-valuemin={0} aria-valuemax={Math.max(0,300-clipLength(t))} aria-valuenow={t.offset} aria-disabled={busy||playing}

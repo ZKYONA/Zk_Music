@@ -1,3 +1,4 @@
+import {audibleTracks,groupGainDb,type Group,type GroupMixer} from "./groupMixer.ts";
 import {MAX_TRACKS,MAX_PROJECT_BYTES,MAX_PCM_BYTES} from "./studioLimits.ts";
 import type {TrackFx} from "./track-fx.worklet.js";
 import type {GainPoint} from "./automation";
@@ -7,11 +8,10 @@ import {clipRange,applyClipFades,clipLength,exportTimelineFrames} from "./clips"
 import type {MasterTarget,MasterReport} from "./mastering";
 import type {MixTrack} from "./pcm";
 import type {EditedAudio} from "./editClient";
-export interface StudioTrack {id:string;name:string;blob:Blob;gainDb:number;pan:number;offset:number;mute:boolean;solo:boolean;duration:number;trimStart?:number;trimEnd?:number;fadeIn?:number;fadeOut?:number;eq?:TrackEq;compressor?:TrackCompressor;fx?:TrackFx;automation?:GainPoint[];peaks?:number[]}
+export interface StudioTrack {id:string;name:string;blob:Blob;gainDb:number;pan:number;offset:number;mute:boolean;solo:boolean;duration:number;group?:Group;trimStart?:number;trimEnd?:number;fadeIn?:number;fadeOut?:number;eq?:TrackEq;compressor?:TrackCompressor;fx?:TrackFx;automation?:GainPoint[];peaks?:number[]}
 export interface RenderedMix extends EditedAudio {attenuationDb:number;master:MasterReport|null}
-export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="off"):Promise<RenderedMix>{
-  const solo=tracks.some(t=>t.solo&&!t.mute);
-  const active=tracks.filter(t=>!t.mute&&(!solo||t.solo));
+export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="off",groups:GroupMixer={}):Promise<RenderedMix>{
+  const active=audibleTracks(tracks,groups);
   if(!active.length)throw new Error("No hay pistas audibles.");
   if(active.length>MAX_TRACKS||active.reduce((sum,t)=>sum+t.blob.size,0)>MAX_PROJECT_BYTES)throw new Error("Demasiados archivos para mezclar.");
   const totalFrames=exportTimelineFrames(Math.max(...tracks.map(t=>t.offset+clipLength(t))));
@@ -27,7 +27,7 @@ export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="
     if(bytes>MAX_PCM_BYTES||range.length+t.offset>300.00003)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
     const channels=Array.from({length:n},(_,i)=>b.getChannelData(i).slice(range.first,range.last));
     applyClipFades(channels,b.sampleRate,t.fadeIn,t.fadeOut);
-    entries.push({take:{sampleRate:b.sampleRate,channels},gainDb:t.gainDb,pan:t.pan,eq:t.eq,compressor:t.compressor,fx:t.fx,automation:t.automation,offsetFrames:Math.round(t.offset*b.sampleRate)});
+    entries.push({take:{sampleRate:b.sampleRate,channels},gainDb:t.gainDb+groupGainDb(t,groups),pan:t.pan,eq:t.eq,compressor:t.compressor,fx:t.fx,automation:t.automation,offsetFrames:Math.round(t.offset*b.sampleRate)});
   }
   const worker=new Worker(new URL("./mix.worker.ts",import.meta.url),{type:"module"});
   return new Promise((resolve,reject)=>{

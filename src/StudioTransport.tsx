@@ -1,10 +1,11 @@
+import type {GroupMixer} from "./audio/zk-next/groupMixer";
 import {musicalPosition} from "./audio/zk-next/timelineGrid";
 import {useEffect,useRef,useState} from "react";
 import type {StudioTrack} from "./audio/zk-next/mixClient";
 import {MixTransport} from "./audio/zk-next/transport";
-interface Props{tempo:number;tracks:StudioTrack[];duration:number;disabled:boolean;onTime:(seconds:number)=>void;onPlaying:(playing:boolean)=>void;onMeters:(meters:Record<string,number>)=>void}
+interface Props{groups:GroupMixer;tempo:number;tracks:StudioTrack[];duration:number;disabled:boolean;onTime:(seconds:number)=>void;onPlaying:(playing:boolean)=>void;onMeters:(meters:Record<string,number>)=>void}
 function timeLabel(s:number){const m=Math.floor(s/60);return `${m}:${(s-m*60).toFixed(2).padStart(5,"0")}`;}
-export function StudioTransport({tempo,tracks,duration,disabled,onTime,onPlaying,onMeters}:Props){
+export function StudioTransport({groups,tempo,tracks,duration,disabled,onTime,onPlaying,onMeters}:Props){
   const player=useRef<MixTransport|null>(null);
   if(!player.current)player.current=new MixTransport();
   const [position,setPosition]=useState(0),[playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState("");
@@ -16,12 +17,12 @@ export function StudioTransport({tempo,tracks,duration,disabled,onTime,onPlaying
   function stop(){request.current++;player.current!.stop();setLoading(false);publish(0);state(false);}
   async function start(from=position){
     const id=++request.current;setLoading(true);setError("");
-    try{const ok=await player.current!.play(tracks,from);if(id===request.current&&ok)state(true);}
+    try{const ok=await player.current!.play(tracks,from,groups);if(id===request.current&&ok)state(true);}
     catch(e){if(id===request.current){setError(e instanceof Error?e.message:"No se pudo reproducir.");state(false);}}
     finally{if(id===request.current)setLoading(false);}
   }
   function seek(s:number){const resume=playing;pause();player.current!.seek(s);publish(s);if(resume)void start(s);}
-  useEffect(()=>{player.current!.update(tracks);},[tracks]);
+  useEffect(()=>{player.current!.update(tracks,groups);},[tracks,groups]);
   useEffect(()=>{stop();},[layout]);
   useEffect(()=>{if(disabled)pause();},[disabled]);
   useEffect(()=>{

@@ -1,3 +1,4 @@
+import {audibleTracks,groupGainDb,type GroupMixer} from "./groupMixer.ts";
 import {MAX_TRACKS,MAX_PROJECT_BYTES,MAX_PCM_BYTES} from "./studioLimits.ts";
 import {fxEnabled} from "./track-fx.worklet.js";
 import fxUrl from "./track-fx.worklet.js?url&no-inline";
@@ -41,7 +42,7 @@ export class MixTransport {
     }
     this.voices.clear();
   }
-  async play(tracks:StudioTrack[],from:number):Promise<boolean>{
+  async play(tracks:StudioTrack[],from:number,groups:GroupMixer={}):Promise<boolean>{
     this.pause();
     const token=this.generation;
     if(!tracks.length)throw new Error("Añade pistas para reproducir.");
@@ -117,15 +118,15 @@ export class MixTransport {
         this.voices.set(t.id,{source,gain,left,right,nodes,meters});
         source.start(startAt,range.first/buffer.sampleRate+offset,range.length-offset);
       }
-      this.running=true;this.update(tracks,true);return true;
+      this.running=true;this.update(tracks,groups,true);return true;
     }catch(error){this.pause();throw error;}
   }
-  update(tracks:StudioTrack[],immediate=false){
+  update(tracks:StudioTrack[],groups:GroupMixer={},immediate=false){
     const ctx=this.context;if(!ctx)return;
-    const solo=tracks.some(t=>t.solo&&!t.mute);
+    const audible=new Set(audibleTracks(tracks,groups).map(t=>t.id));
     for(const t of tracks){
       const v=this.voices.get(t.id);if(!v)continue;
-      const value=t.mute||(solo&&!t.solo)?0:10**(t.gainDb/20);
+      const value=audible.has(t.id)?10**((t.gainDb+groupGainDb(t,groups))/20):0;
       const set=(p:AudioParam,x:number)=>immediate?p.setValueAtTime(x,ctx.currentTime):p.setTargetAtTime(x,ctx.currentTime,.015);
       set(v.gain.gain,value);set(v.left.gain,1-Math.max(0,t.pan));set(v.right.gain,1+Math.min(0,t.pan));
     }
