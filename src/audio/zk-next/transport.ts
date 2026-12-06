@@ -1,3 +1,4 @@
+import {stereoMetrics,logSpectrum,type MixAnalysis} from "./mixAnalysis";
 import {audibleTracks,groupGainDb,type GroupMixer} from "./groupMixer.ts";
 import {MAX_TRACKS,MAX_PROJECT_BYTES,MAX_PCM_BYTES} from "./studioLimits.ts";
 import {fxEnabled} from "./track-fx.worklet.js";
@@ -14,6 +15,9 @@ interface Voice { source:AudioBufferSourceNode; gain:GainNode; left:GainNode; ri
 export class MixTransport {
   private context:AudioContext|null=null;
   private master:GainNode|null=null;
+  private masterMeters:[AnalyserNode,AnalyserNode]|null=null;
+  private analysisTime:[Float32Array<ArrayBuffer>,Float32Array<ArrayBuffer>]=[new Float32Array(4096),new Float32Array(4096)];
+  private analysisFreq:[Float32Array<ArrayBuffer>,Float32Array<ArrayBuffer>]=[new Float32Array(2048),new Float32Array(2048)];
   private voices=new Map<string,Voice>();
   private buffers=new Map<Blob,AudioBuffer>();
   private compressorModule:Promise<void>|null=null;
@@ -35,6 +39,11 @@ export class MixTransport {
     for(const [id,v] of this.voices){let peak=-90;for(const meter of v.meters){meter.getFloatTimeDomainData(this.meterBuffer);peak=Math.max(peak,samplePeakDb([this.meterBuffer]));}result[id]=peak;}
     return result;
   }
+  readAnalysis():MixAnalysis|null{
+    if(!this.running||!this.context||!this.masterMeters)return null;
+    for(let i=0;i<2;i++){this.masterMeters[i].getFloatTimeDomainData(this.analysisTime[i]);this.masterMeters[i].getFloatFrequencyData(this.analysisFreq[i]);}
+    return {...stereoMetrics(...this.analysisTime),...logSpectrum(...this.analysisFreq,this.context.sampleRate)};
+  }
   private clear(){
     for(const v of this.voices.values()){
       try{v.source.stop();}catch{}
@@ -55,6 +64,12 @@ export class MixTransport {
       const compressor=ctx.createDynamicsCompressor();
       compressor.threshold.value=-3;compressor.knee.value=0;compressor.ratio.value=20;compressor.attack.value=.003;compressor.release.value=.08;
       this.master.connect(compressor).connect(ctx.destination);
+      // Non-audible tap before preview protection; no signal is duplicated into the output.
+      const splitter=ctx.createChannelSplitter(2),silent=ctx.createGain();silent.gain.value=0;
+      this.masterMeters=[ctx.createAnalyser(),ctx.createAnalyser()];
+      this.master.connect(splitter);
+      this.masterMeters.forEach((meter,i)=>{meter.fftSize=4096;meter.smoothingTimeConstant=.7;splitter.connect(meter,i);meter.connect(silent);});
+      silent.connect(ctx.destination);
     }
     await ctx.resume();
     if(token!==this.generation)return false;
@@ -134,5 +149,5 @@ export class MixTransport {
   pause(){this.position=this.time;this.running=false;this.generation++;this.clear();}
   stop(){this.pause();this.position=0;}
   seek(seconds:number){this.pause();this.position=Math.max(0,seconds);}
-  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;this.compressorModule=null;this.fxModule=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
+  dispose(){this.stop();this.buffers.clear();const ctx=this.context;this.context=null;this.master=null;this.masterMeters=null;this.compressorModule=null;this.fxModule=null;if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});}
 }

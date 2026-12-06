@@ -93,3 +93,6 @@ The optional Dual PRO capture mode records direct mono and processed stereo voca
 
 ## Group mixing
 Assign clips to vocals, backing, drums, bass or instruments. Group gain and mute are linear controls shared by live transport and offline export, persisted in project backups. Individual faders remain independent; pre-fader stems ignore groups. This is not yet summed nonlinear bus processing or send effects. Group settings are separate from track-edit undo history.
+
+## Live mix analysis
+Optional 32-band logarithmic stereo spectrum, sample peaks, RMS and inter-channel correlation read from the real monitoring graph before its protective compressor. FFT magnitude is not calibrated band energy; this is not the rendered master, true peak or LUFS measurement. Disable analysis display to skip UI sampling.
