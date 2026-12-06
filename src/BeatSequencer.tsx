@@ -1,3 +1,4 @@
+import {SongArrangement} from "./SongArrangement";
 import {loadInstruments} from "./audio/zk-next/instrumentLoader";
 import {RECORDED_INSTRUMENTS,INSTRUMENT_NAMES,type RecordedInstrument} from "./audio/zk-next/sequencer";
 import {BEAT_GENRES,BEAT_TEMPOS,suggestBeat,type BeatGenre} from "./audio/zk-next/beatAssistant";
@@ -56,7 +57,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
    let result=rendered;
    if(!result){const banks=pattern.melody?.enabled?await loadInstruments([pattern.melody.instrument,pattern.melody.layer]):{};if(!alive.current)return;result=await new Promise<NonNullable<typeof rendered>>((resolve,reject)=>{
     const w=new Worker(new URL("./audio/zk-next/sequence.worker.ts",import.meta.url),{type:"module"});worker.current=w;
-    const timer=setTimeout(()=>finish(new Error("Tiempo de render excedido.")),30000);
+    const timer=setTimeout(()=>finish(new Error("Tiempo de render excedido.")),60000);
     function finish(error?:Error,value?:NonNullable<typeof rendered>){clearTimeout(timer);w.terminate();worker.current=null;if(error)reject(error);else resolve(value!);}
     w.onmessage=e=>e.data.ok?finish(undefined,{blob:new Blob([e.data.wav],{type:"audio/wav"}),duration:e.data.analysis.duration,peaks:e.data.analysis.peaks}):finish(new Error(e.data.error));
     w.onerror=()=>finish(new Error("No se pudo generar el patrón."));
@@ -64,7 +65,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
    });}
    if(!alive.current)return;
    setRendered(result);
-   if(add)onAdd({name:`Beat ${pattern.bpm} BPM`,...result});
+   if(add)onAdd({name:`${pattern.arrangement?"Canción":"Beat"} ${pattern.bpm} BPM`,...result});
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:"No se pudo generar.");}finally{if(alive.current)setBusy(false);}
  }
  return <section className="beat-sequencer" aria-label="Secuenciador de instrumentos">
@@ -76,9 +77,10 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
     <button className="primary-button" disabled={busy} onClick={suggest}>Sugerir beat editable</button></div><small>Genera batería, bajo y acordes compatibles, con dos instrumentos grabados y variación humana. Reemplaza el patrón actual; puedes editar cada nota.</small></section>
   <div className="mix-project-bar"><button className="ghost-button" disabled={busy} onClick={downloadPattern}>Exportar patrón .zkbeat</button><button className="ghost-button" disabled={busy} onClick={downloadMidi}>Exportar MIDI</button><label className="control"><span><strong>Importar patrón editable</strong></span><input aria-label="Importar patrón ZK" type="file" accept=".zkbeat" disabled={busy} onChange={e=>{void importPattern(e.target.files?.[0]);e.target.value="";}}/></label></div>
   {patternMessage&&<small role="status">{patternMessage}</small>}
+  <SongArrangement pattern={pattern} disabled={busy} onChange={change}/>
   <div className="controls-grid">
    <label className="control"><span><strong>Tempo</strong><output>{pattern.bpm} BPM</output></span><input aria-label="Tempo del beat" type="range" min={60} max={200} value={pattern.bpm} disabled={busy} onChange={e=>change({bpm:+e.target.value})}/></label>
-   <label className="control"><span><strong>Compases</strong></span><select aria-label="Compases del beat" value={pattern.bars} disabled={busy} onChange={e=>change({bars:+e.target.value})}>{[1,2,4,8,16].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+   <label className="control"><span><strong>Compases</strong></span><select aria-label="Compases del beat" value={pattern.bars} disabled={busy||!!pattern.arrangement} onChange={e=>change({bars:+e.target.value})}>{[1,2,4,8,16].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
    <label className="control"><span><strong>Interpretación humana</strong><output>{pattern.humanize??0}%</output></span><input aria-label="Humanización del beat" type="range" min={0} max={100} value={pattern.humanize??0} disabled={busy} onChange={e=>change({humanize:+e.target.value})}/></label>
    <label className="control"><span><strong>Swing</strong><output>{pattern.swing}%</output></span><input type="range" min={0} max={50} value={pattern.swing} disabled={busy} onChange={e=>change({swing:+e.target.value})}/></label>
   </div>
@@ -105,7 +107,7 @@ export function BeatSequencer({disabled,onAdd,onClose}:Props){
    <button className="ghost-button" disabled={busy} onClick={()=>changeMelody({steps:Array.from({length:16},()=>[])})}>Limpiar melodía</button>
   </section>}
   <div className="editor-actions"><button className="ghost-button" disabled={busy} onClick={()=>{setPattern(DEFAULT_PATTERN);setRendered(null);}}>Patrón inicial</button><button className="ghost-button" disabled={busy} onClick={()=>change({drums:{kick:Array(16).fill(false),snare:Array(16).fill(false),hat:Array(16).fill(false),clap:Array(16).fill(false)},notes:Array(16).fill(null),melody:{...melody,steps:Array.from({length:16},()=>[])}})}>Limpiar patrón</button><button className="ghost-button" disabled={busy} onClick={()=>void generate(false)}>Generar preview del beat</button><button className="primary-button" disabled={busy||disabled} onClick={()=>void generate(true)}>{busy?"Generando…":"Añadir beat al mezclador"}</button></div>
-  {rendered&&url&&<div className="editor-preview"><audio controls loop src={url} preload="metadata"/><small>{rendered.duration.toFixed(2)} s · WAV 24 bits / 48 kHz</small></div>}
+  {rendered&&url&&<div className="editor-preview"><audio controls loop={!pattern.arrangement} src={url} preload="metadata"/><small>{rendered.duration.toFixed(2)} s · WAV 24 bits / 48 kHz</small></div>}
   {error&&<p role="alert">{error}</p>}
  </section>;
 }

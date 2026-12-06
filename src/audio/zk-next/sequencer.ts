@@ -9,7 +9,12 @@ export type InstrumentBanks=Partial<Record<RecordedInstrument,InstrumentSample[]
 export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa"};
 export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];instrument?:RecordedInstrument;layer?:RecordedInstrument;layerVolume?:number}
 export const DEFAULT_MELODY:Melody={enabled:false,voice:"keys",length:2,volume:65,steps:Array.from({length:16},()=>[])};
-export interface Pattern {bpm:number;bars:number;swing:number;drums:Record<Drum,boolean[]>;notes:(number|null)[];bass:boolean;melody?:Melody;humanize?:number}
+export const SECTION_ROLES=["intro","verse","chorus","bridge","outro"] as const;
+export type SectionRole=typeof SECTION_ROLES[number];
+export interface SongSection {role:SectionRole;bars:1|2|4|8|16}
+export const SECTION_NAMES:Record<SectionRole,string>={intro:"Intro",verse:"Verso",chorus:"Coro",bridge:"Puente",outro:"Final"};
+export const DEFAULT_ARRANGEMENT:SongSection[]=[{role:"intro",bars:2},{role:"verse",bars:8},{role:"chorus",bars:8},{role:"bridge",bars:4},{role:"chorus",bars:8},{role:"outro",bars:2}];
+export interface Pattern {bpm:number;bars:number;swing:number;drums:Record<Drum,boolean[]>;notes:(number|null)[];bass:boolean;melody?:Melody;humanize?:number;arrangement?:SongSection[]}
 export const DEFAULT_PATTERN:Pattern={bpm:140,bars:4,swing:0,drums:{kick:[true,false,false,false,false,false,true,false,true,false,false,false,false,false,true,false],snare:[false,false,false,false,true,false,false,false,false,false,false,false,true,false,false,false],hat:Array.from({length:16},(_,i)=>i%2===0),clap:Array(16).fill(false)},notes:[36,null,null,null,36,null,null,39,41,null,null,null,39,null,34,null],bass:false};
 /** Validate and copy an untrusted pattern without retaining arbitrary properties. */
 export function validatePattern(value:unknown):Pattern{
@@ -17,11 +22,12 @@ export function validatePattern(value:unknown):Pattern{
  const p=value as Pattern;
  if(!Number.isFinite(p.bpm)||p.bpm<60||p.bpm>200||![1,2,4,8,16].includes(p.bars)||!Number.isFinite(p.swing)||p.swing<0||p.swing>50||typeof p.bass!=="boolean"||!p.drums||!DRUMS.every(d=>Array.isArray(p.drums[d])&&p.drums[d].length===16&&p.drums[d].every(v=>typeof v==="boolean"))||!Array.isArray(p.notes)||p.notes.length!==16||p.notes.some(n=>n!==null&&(!Number.isInteger(n)||n<24||n>84)))throw new Error("Patrón inválido.");
  if(p.humanize!==undefined&&(!Number.isFinite(p.humanize)||p.humanize<0||p.humanize>100))throw new Error("Humanización inválida.");
+ if(p.arrangement!==undefined&&(!Array.isArray(p.arrangement)||!p.arrangement.length||p.arrangement.length>8||p.arrangement.some(a=>!a||!SECTION_ROLES.includes(a.role)||![1,2,4,8,16].includes(a.bars))||p.arrangement.reduce((n,a)=>n+a.bars,0)>32))throw new Error("Arreglo inválido: máximo 32 compases y 8 secciones.");
  const m=p.melody;
  if(m!==undefined&&(!m||!["keys","pluck","soft"].includes(m.voice)||![1,2,4].includes(m.length)||typeof m.enabled!=="boolean"||!Number.isFinite(m.volume)||m.volume<0||m.volume>100||!Array.isArray(m.steps)||m.steps.length!==16||!m.steps.every(row=>Array.isArray(row)&&row.length<=4&&new Set(row).size===row.length&&row.every(n=>Number.isInteger(n)&&n>=48&&n<=83))))throw new Error("Melodía inválida.");
  if(m&&(m.instrument!==undefined&&!RECORDED_INSTRUMENTS.includes(m.instrument)||m.layer!==undefined&&!RECORDED_INSTRUMENTS.includes(m.layer)||m.layerVolume!==undefined&&(!Number.isFinite(m.layerVolume)||m.layerVolume<0||m.layerVolume>100)))throw new Error("Instrumento inválido.");
  const drums={kick:[...p.drums.kick],snare:[...p.drums.snare],hat:[...p.drums.hat],clap:[...p.drums.clap]};
- return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.instrument?{instrument:m.instrument}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{})}}:{})};
+ return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.instrument?{instrument:m.instrument}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{})}}:{})};
 }
 export function encodePattern(pattern:Pattern):string{return JSON.stringify({format:"zkbeat",version:1,pattern:validatePattern(pattern)},null,2);}
 export function decodePattern(text:string):Pattern{
@@ -32,10 +38,29 @@ export function decodePattern(text:string):Pattern{
  if(file.format!=="zkbeat"||file.version!==1)throw new Error("Versión de patrón incompatible.");
  return validatePattern(file.pattern);
 }
+export function songBars(p:Pattern):number{return p.arrangement?.reduce((n,a)=>n+a.bars,0)??p.bars;}
+/** A shared bar score keeps MIDI and WAV arrangement decisions identical. */
+export function scoreBar(p:Pattern,bar:number):Pattern{
+ if(!p.arrangement)return p;
+ let section=p.arrangement[0],local=bar;
+ for(const candidate of p.arrangement){section=candidate;if(local<candidate.bars)break;local-=candidate.bars;}
+ const role=section.role,last=local===section.bars-1;
+ const drums={kick:[...p.drums.kick],snare:[...p.drums.snare],hat:[...p.drums.hat],clap:[...p.drums.clap]};
+ const mute=(d:Drum)=>{drums[d]=Array(16).fill(false);};
+ let bass=p.bass;
+ let melody=p.melody?{...p.melody,steps:p.melody.steps.map(row=>[...row])}:undefined;
+ if(role==="intro"||role==="outro"){mute("kick");mute("snare");mute("clap");bass=false;drums.hat=drums.hat.map((v,i)=>v&&i%4===0);if(melody){melody.volume*=role==="intro"?.86:.68;melody.layer=undefined;}}
+ else if(role==="verse"){mute("clap");drums.hat=drums.hat.map((v,i)=>v&&i%2===0);if(melody){melody.volume*=.82;melody.layer=undefined;}}
+ else if(role==="bridge"){mute("kick");mute("clap");bass=false;if(melody){melody.volume*=.78;melody.steps=melody.steps.map((row,i)=>i%4===0?row:[]);}}
+ if(last&&(role==="verse"||role==="chorus")){drums.hat[13]=true;drums.hat[15]=true;drums.snare[15]=true;}
+ // Keep the same harmonic material and chosen instruments. Variation is in instrumentation/density.
+ return {...p,drums,bass,melody};
+}
 export function renderPattern(input:Pattern,banks:InstrumentBanks={}):PcmTake{
  const p=validatePattern(input),melody=p.melody;
- const sampleRate=48000,step=60/p.bpm/4,length=Math.round(step*16*p.bars*sampleRate);
+ const sampleRate=48000,step=60/p.bpm/4,length=Math.round(step*16*songBars(p)*sampleRate);
  const left=new Float32Array(length),right=new Float32Array(length);
+ const clipIndex=(i:number)=>p.arrangement?(i<length?i:-1):i%length;
  for(const id of [melody?.instrument,melody?.layer])if(melody?.enabled&&id){const bank=banks[id];if(!bank?.length||bank.length>12||bank.some(a=>!Number.isInteger(a.root)||a.root<24||a.root>96||a.channels.length<1||a.channels.length>2||!a.channels[0]?.length||a.channels.some(c=>!(c instanceof Float32Array)||c.length!==a.channels[0].length||c.length>sampleRate*8)))throw new Error("No están disponibles las muestras de "+INSTRUMENT_NAMES[id]+".");}
  let performanceSeed=41261;
  function expressive(){performanceSeed=(Math.imul(performanceSeed,1664525)+1013904223)>>>0;return performanceSeed/4294967296;}
@@ -54,14 +79,14 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={}):PcmTake{
    else if(kind==="snare"){x=(.25*high+.19*Math.sin(2*Math.PI*180*t))*Math.exp(-t*22);}
    else if(kind==="hat"){x=.13*high*Math.exp(-t*65);}
    else{x=.19*high*(Math.exp(-t*42)+(t>.012?Math.exp(-(t-.012)*60):0)+(t>.024?Math.exp(-(t-.024)*55):0));}
-   const index=(at+i)%length,fade=Math.min(1,i/32);
+   const index=clipIndex(at+i),fade=Math.min(1,i/32);if(index<0)break;
    left[index]+=x*fade*vel*(kind==="hat"?.75:1);right[index]+=x*fade*vel*(kind==="hat"?1:.95);
   }
  }
  function bass(at:number,midi:number,vel=1){
    const f=440*2**((midi-69)/12),n=Math.round(step*.92*sampleRate);
    for(let i=0;i<n;i++){const t=i/sampleRate,env=Math.min(1,i/96,(n-1-i)/384),phase=2*Math.PI*f*t;
-    const x=.25*(Math.sin(phase)+.15*Math.sin(phase*2))*Math.max(0,env)*vel;const index=(at+i)%length;left[index]+=x;right[index]+=x;}
+    const x=.25*(Math.sin(phase)+.15*Math.sin(phase*2))*Math.max(0,env)*vel;const index=clipIndex(at+i);if(index<0)break;left[index]+=x;right[index]+=x;}
  }
  function note(at:number,midi:number,voice:MelodyVoice,gate:number,volume:number){
    const f=440*2**((midi-69)/12),n=Math.round((gate+.06)*sampleRate),gain=.17*volume/100;
@@ -75,7 +100,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={}):PcmTake{
      else if(voice==="pluck")x=(Math.sin(phase)+.32*Math.sin(phase*2)+.18*Math.sin(phase*3))*Math.exp(-t*7);
      else x=(Math.sin(phase)+.16*Math.sin(phase*2))*Math.exp(-t*.4);
      x*=gain*attack*release;
-     const index=(at+i)%length;left[index]+=x*(1-Math.max(0,pan));right[index]+=x*(1+Math.min(0,pan));
+     const index=clipIndex(at+i);if(index<0)break;left[index]+=x*(1-Math.max(0,pan));right[index]+=x*(1+Math.min(0,pan));
    }
  }
  function sampled(at:number,midi:number,id:RecordedInstrument,gate:number,volume:number,vel:number){
@@ -86,23 +111,24 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={}):PcmTake{
    for(let i=0;i<n;i++){
      const pos=i*rate,j=Math.floor(pos),fraction=pos-j,t=i/sampleRate;
      const envelope=Math.min(1,t/.004,Math.max(0,(gate+release-t)/release),Math.max(0,(n-i)/240));
-     const index=(at+i)%length;
+     const index=clipIndex(at+i);if(index<0)break;
      const interp=(c:Float32Array)=>{const value=c[j]+(c[j+1]-c[j])*fraction;return Number.isFinite(value)?value:0;};
      left[index]+=interp(sample.channels[0])*envelope*gain*(1-Math.max(0,pan));
      right[index]+=interp(sample.channels[1]??sample.channels[0])*envelope*gain*(1+Math.min(0,pan));
    }
  }
- for(let bar=0;bar<p.bars;bar++)for(let s=0;s<16;s++){
+ for(let bar=0;bar<songBars(p);bar++){const current=scoreBar(p,bar),melody=current.melody;for(let s=0;s<16;s++){
    const at=Math.round((bar*16+s+(s%2?p.swing/100:0))*step*sampleRate);
-   for(const d of DRUMS)if(p.drums[d][s])hit(d,timing(at),velocity());
-   const bassNote=p.notes[s];if(p.bass&&bassNote!==null)bass(timing(at),bassNote,velocity());
+   for(const d of DRUMS)if(current.drums[d][s])hit(d,timing(at),velocity());
+   const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity());
    if(melody?.enabled&&melody.volume>0)for(const midi of melody.steps[s]){
     const when=timing(at),vel=velocity(),gate=step*melody.length*.9;
     if(melody.instrument)sampled(when,midi,melody.instrument,gate,melody.volume,vel);
     else note(when,midi,melody.voice,gate,melody.volume*vel);
     if(melody.layer)sampled(when,midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel);
    }
- }
+ }}
+ if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}}
  let peak=0;for(const c of [left,right])for(const x of c)peak=Math.max(peak,Math.abs(x));
  const gain=peak>.88?.88/peak:1;
  if(gain<1)for(const c of [left,right])for(let i=0;i<c.length;i++)c[i]*=gain;

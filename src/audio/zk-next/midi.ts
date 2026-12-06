@@ -1,4 +1,4 @@
-import {DRUMS,validatePattern,type Pattern,type Drum} from "./sequencer.js";
+import {DRUMS,validatePattern,songBars,scoreBar,type Pattern,type Drum} from "./sequencer.js";
 const PPQ=480,STEP=PPQ/4;
 type Event={tick:number;order:number;bytes:number[]};
 type Note={tick:number;end:number;pitch:number;velocity:number};
@@ -30,18 +30,18 @@ function noteEvents(notes:Note[],channel:number):Event[]{
  * General MIDI programs are approximate choices, not replicas of the synthesizer.
  */
 export function exportMidi(input:Pattern):Uint8Array{
- const p=validatePattern(input),end=p.bars*16*STEP,tempo=Math.round(60_000_000/p.bpm);
- const drums:Note[]=[],bass:Note[]=[],melody:Note[]=[];
+ const p=validatePattern(input),end=songBars(p)*16*STEP,tempo=Math.round(60_000_000/p.bpm);
+ const drums:Note[]=[],bass:Note[]=[],melody:Note[]=[],layerNotes:Note[]=[];
  const add=(dest:Note[],tick:number,duration:number,pitch:number,velocity:number)=>dest.push({tick,end:Math.min(end,tick+duration),pitch,velocity});
- for(let b=0;b<p.bars;b++)for(let s=0;s<16;s++){
+ for(let b=0;b<songBars(p);b++){const current=scoreBar(p,b);for(let s=0;s<16;s++){
   const tick=Math.round((b*16+s+(s%2?p.swing/100:0))*STEP);
-  for(const d of DRUMS)if(p.drums[d][s])add(drums,tick,Math.round(STEP*.4),drumNotes[d],d==="hat"?75:105);
-  const n=p.notes[s];if(p.bass&&n!==null)add(bass,tick,Math.round(STEP*.92),n,100);
-  if(p.melody?.enabled&&p.melody.volume>0)for(const pitch of p.melody.steps[s])add(melody,tick,Math.round(STEP*p.melody.length*.9),pitch,Math.max(1,Math.round(p.melody.volume*1.27)));
- }
+  for(const d of DRUMS)if(current.drums[d][s])add(drums,tick,Math.round(STEP*.4),drumNotes[d],d==="hat"?75:105);
+  const n=p.notes[s];if(current.bass&&n!==null)add(bass,tick,Math.round(STEP*.92),n,100);
+  const m=current.melody;if(m?.enabled&&m.volume>0)for(const pitch of m.steps[s]){add(melody,tick,Math.round(STEP*m.length*.9),pitch,Math.max(1,Math.round(m.volume*1.27)));if(m.layer&&(m.layerVolume??35)>0)add(layerNotes,tick,Math.round(STEP*m.length*.9),pitch,Math.max(1,Math.round(m.volume*1.27*(m.layerVolume??35)/100)));}
+ }}
  const conductor=track("ZK Music tempo",[{tick:0,order:0,bytes:meta(81,[(tempo>>16)&255,(tempo>>8)&255,tempo&255])},{tick:0,order:1,bytes:meta(88,[4,2,24,8])}],end);
  const parts=[conductor,track("Drums",noteEvents(drums,9),end)];
  if(p.bass)parts.push(track("Bass",[{tick:0,order:-1,bytes:[0xc0,38]},...noteEvents(bass,0)],end));
- if(p.melody?.enabled){const programs={piano:0,guitar:24,flute:73,harp:46};const program=p.melody.instrument?programs[p.melody.instrument]:p.melody.voice==="keys"?0:p.melody.voice==="pluck"?24:89;parts.push(track("Melody",[{tick:0,order:-1,bytes:[0xc1,program]},...noteEvents(melody.map(n=>({...n})),1)],end));if(p.melody.layer&&(p.melody.layerVolume??35)>0){const layer=melody.map(n=>({...n,velocity:Math.max(1,Math.round(n.velocity*(p.melody!.layerVolume??35)/100))}));parts.push(track("Melody layer",[{tick:0,order:-1,bytes:[0xc2,programs[p.melody.layer]]},...noteEvents(layer,2)],end));}}
+ if(p.melody?.enabled){const programs={piano:0,guitar:24,flute:73,harp:46};const program=p.melody.instrument?programs[p.melody.instrument]:p.melody.voice==="keys"?0:p.melody.voice==="pluck"?24:89;parts.push(track("Melody",[{tick:0,order:-1,bytes:[0xc1,program]},...noteEvents(melody.map(n=>({...n})),1)],end));if(p.melody.layer&&(p.melody.layerVolume??35)>0){const layer=layerNotes;parts.push(track("Melody layer",[{tick:0,order:-1,bytes:[0xc2,programs[p.melody.layer]]},...noteEvents(layer,2)],end));}}
  return Uint8Array.from([...chunk("MThd",[0,1,0,parts.length,PPQ>>8,PPQ&255]),...parts.flat()]);
 }
