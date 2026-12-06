@@ -43,3 +43,15 @@ test("acoustic kit loads bundled recordings and renders a WAV",async({page})=>{
  await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
  await expect(page.getByText("1. Beat 140 BPM",{exact:true})).toBeVisible();
 });
+
+ test("new styles support song arrangement and tempo override",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Género sugerido"}).selectOption("rnb");
+ await page.getByRole("combobox",{name:"Emoción sugerida"}).selectOption("romantic");
+ await page.getByRole("slider",{name:"Tempo sugerido",exact:true}).fill("90");
+ await page.getByRole("checkbox",{name:"Sugerir arreglo de canción"}).check();
+ await page.getByRole("button",{name:"Sugerir beat editable",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Tempo del beat"})).toHaveValue("90");
+ await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("guitar");
+ await expect(page.getByText(/28\/32 compases/)).toBeVisible();
+ });
