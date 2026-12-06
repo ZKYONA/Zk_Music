@@ -109,3 +109,12 @@ test("track effects support live transport and offline mix preview",async({page}
  await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();
  await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
 });
+
+test("advanced effect presets expose chorus and peak protection",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Abrir Beat Lab",exact:true}).click();
+ await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");await page.getByRole("button",{name:"Añadir beat al mezclador",exact:true}).click();
+ await page.getByText("Efectos de ambiente y color · pista 1",{exact:true}).click();await page.getByRole("checkbox",{name:"Activar efectos pista 1"}).check();
+ await page.getByRole("button",{name:"Coros amplios",exact:true}).click();await expect(page.getByRole("slider",{name:"Chorus pista 1",exact:true})).toHaveValue("0.6");
+ await page.getByRole("button",{name:"Control de picos",exact:true}).click();await expect(page.getByRole("slider",{name:"Protección de picos pista 1"})).toHaveValue("0.4");
+ await page.getByRole("slider",{name:"Chorus pista 1",exact:true}).fill("0.5");await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
+});
