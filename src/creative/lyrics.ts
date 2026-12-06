@@ -1,4 +1,4 @@
-export const LYRIC_STYLES=["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop","R&B","Afrobeat","Dancehall","House"] as const;
+export const LYRIC_STYLES=["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop","R&B","Afrobeat","Dancehall","House","Reggaetón clásico","Dembow","Trap latino","Fusión urbana con guitarra"] as const;
 export const LYRIC_MOODS=["Superación","Romántico","Melancólico","Fiesta","Reflexivo"] as const;
 export type LyricStyle=typeof LYRIC_STYLES[number];export type LyricMood=typeof LYRIC_MOODS[number];
 const phrases:Record<LyricMood,string[][]>={
@@ -13,7 +13,7 @@ export function draftLyrics(topic:string,style:LyricStyle,mood:LyricMood,seed:nu
  if(!theme||!LYRIC_STYLES.includes(style)||!LYRIC_MOODS.includes(mood)||!Number.isInteger(seed))throw new Error("Escribe una idea y elige un estilo.");
  const bank=phrases[mood],hook=bank[(seed>>>0)%bank.length],verse=bank[((seed>>>0)+1)%bank.length];
  const chorus=[theme,hook[0],hook[1],theme].join("\n");
- const intro=style==="Drill"||style==="Trap"?"[Intro · entrada de voz]":"[Intro · melodía]";
+ const intro=style==="Drill"||style==="Trap"||style==="Trap latino"?"[Intro · entrada de voz]":"[Intro · melodía]";
  return [`${intro}\n${theme}`,"[Verso 1]\n"+verse.join("\n"),"[Pre-coro]\n"+hook.slice(2).join("\n"),"[Coro]\n"+chorus,"[Verso 2]\n"+verse.slice().reverse().join("\n"),"[Coro final]\n"+chorus].join("\n\n");
 }
 export function rhymeIdeas(word:string):string[]{

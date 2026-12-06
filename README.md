@@ -178,3 +178,6 @@ Opt-in PRO split mode renders the generated drums, bass, and melodic instruments
 
 ## Master quality review
 The master now uses a bounded, stereo-linked 5 ms look-ahead peak envelope only when the requested loudness would otherwise exceed the estimated peak ceiling. Presets permit at most 1/2/4 dB of local reduction (dynamic/balanced/loud), followed by a fresh interpolated peak check and conservative global guard. The review reports target and achieved integrated loudness, estimated true peak and maximum limiter attenuation; short, silent or peak-constrained output is explicitly flagged. It is a technical review, not an artistic score, and the original source tracks are unchanged.
+
+## Latin urban palettes
+Four additional original rule-based styles are available throughout the dashboard, voice producer, sequencer, songwriting assistant and optional Ollama producer: classic reggaeton (92 BPM), dembow (112), Latin trap (142), and urban guitar fusion (102). Each uses distinct percussion and accompaniment patterns and a signature recorded-instrument palette retained across moods. Urban guitar fusion is a 4/4 hybrid, not a faithful corrido or regional Mexican genre emulator. These are starting points for original songs, not artist cloning or validated regional production standards.

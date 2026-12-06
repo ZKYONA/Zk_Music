@@ -61,6 +61,10 @@ export function accompanimentSteps(chord:number[],genre:BeatGenre,mood:BeatMood,
  const full=(i:number)=>{steps[i]=[a,b,c];},single=(i:number,n:number)=>{steps[i]=[n];},pair=(i:number)=>{steps[i]=[b,c];};
  // Distinct rhythmic voicings, all notes from the selected chord.
  if(mood==="relaxed"||mood==="cinematic"){full(0);pair(8);if(bar%4===3)single(14,c);}
+ else if(genre==="latin-guitar"){single(0,a);single(3,b);single(5,c);single(8,a);pair(11);single(14,b);}
+ else if(genre==="dembow"){full(0);pair(3);single(7,c);full(8);pair(11);single(15,c);}
+ else if(genre==="reggaeton-classic"){full(0);pair(3);pair(6);full(8);pair(11);pair(14);}
+ else if(genre==="latin-trap"){full(0);single(6,c);pair(10);if(bar%4===3)single(15,b);}
  else if(genre==="trap"||genre==="drill"){full(0);single(4,c);pair(8);single(12,b);if(bar%4===3)single(15,c);}
  else if(genre==="reggaeton"||genre==="dancehall"||genre==="afrobeat"){full(0);pair(6);full(8);pair(12);if(bar%4===3)single(15,c);}
  else if(genre==="house"){full(0);pair(4);full(8);pair(12);}

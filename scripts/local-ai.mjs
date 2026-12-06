@@ -1,5 +1,5 @@
 const MODELS=new Set(["qwen2.5:3b","qwen2.5:7b","llama3.2:3b"]);
-const STYLES=new Set(["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop","R&B","Afrobeat","Dancehall","House"]);
+const STYLES=new Set(["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop","R&B","Afrobeat","Dancehall","House","Reggaetón clásico","Dembow","Trap latino","Fusión urbana con guitarra"]);
 const MOODS=new Set(["Superación","Romántico","Melancólico","Fiesta","Reflexivo"]);
 export function validateLyricRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!MODELS.has(value.model)||!STYLES.has(value.style)||!MOODS.has(value.mood)||!["generate","rewrite"].includes(value.task)||typeof value.topic!=="string"||value.topic.length>1200||typeof value.draft!=="string"||value.draft.length>6000||(value.task==="generate"&&!value.topic.trim())||(value.task==="rewrite"&&!value.draft.trim())||Object.keys(value).some(k=>!["model","style","mood","task","topic","draft"].includes(k)))throw new Error("Solicitud de letra inválida.");
@@ -12,7 +12,7 @@ export async function generateLocalLyrics(input){
  if(typeof result.response!=="string"||!result.response.trim())throw new Error("El modelo no devolvió una letra.");
  return result.response.trim().slice(0,12000);
 }
-const GENRES=["trap","reggaeton","drill","lofi","boom-bap","rnb","afrobeat","dancehall","house","pop"];
+const GENRES=["trap","reggaeton","drill","lofi","boom-bap","rnb","afrobeat","dancehall","house","pop","reggaeton-classic","dembow","latin-trap","latin-guitar"];
 const BEAT_MOODS=["auto","dark","romantic","energetic","relaxed","cinematic"];
 const INSTRUMENTS=["piano","guitar","flute","harp","guitar-electric","violin","saxophone","trumpet"];
 const KITS=["synth","808","acoustic"];
