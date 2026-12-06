@@ -145,3 +145,5 @@ The automatic producer optionally attenuates high-band sibilance using linked en
 
 ## Longer automatic productions
 Automatic production accepts up to 180 seconds on the timeline, 64 MiB per source, 96 MiB total source files, and a 128 MiB decoded track budget (including stereo backing and optional stereo double). A full three-minute mono lead plus stereo instrumental fits the budget. Multiple long vocals/doubles may exceed it and are rejected before rendering. Worker timeouts are extended for long projects; pitch analysis retains its existing note-region cap. The limits are for track PCM, not total browser heap usage. Hardware performance still varies.
+
+Long instrumental arrangements now revisit verse and chorus, include a reduced-density bridge and longer intro/outro sections. The automatic producer can also use stored vocal takes directly (select a dry or vocal-only recording) without downloading a file. The original library take is retained; users can remove a source before production.

@@ -21,7 +21,7 @@ export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenr
   const chord=chords[chosen].map(n=>48+n),p=suggestBeat(genre,key.root,seed+bar,bpm,mood);
   const steps=Array.from({length:16},(_,i)=>i%8===0?chord:i%8===4?[chord[1],chord[2]]:[]);
   p.bars=1;p.humanize=palette.humanize;p.drumKit=palette.drumKit;p.notes=p.notes.map(n=>n===null?null:36+pc(chord[0]));p.melody={...p.melody!,instrument:palette.instrument,layer:palette.layer,layerVolume:16,volume:45,steps,length:4};
-  if(arranged&&!notes.length){const section=automaticSection(bar,count);if(section==="intro"||section==="outro"){p.drums.kick.fill(false);p.drums.snare.fill(false);p.drums.clap.fill(false);p.bass=false;p.melody.layer=undefined;p.melody.volume=section==="intro"?38:30;}else if(section==="verse"){p.drums.clap.fill(false);p.melody.layer=undefined;p.melody.volume=40;}else{p.melody.volume=52;p.melody.layerVolume=24;if(bar+1<count&&automaticSection(bar+1,count)!=="chorus")p.drums.hat[15]=true;}}
+  if(arranged&&!notes.length){const section=automaticSection(bar,count);if(section==="intro"||section==="outro"){p.drums.kick.fill(false);p.drums.snare.fill(false);p.drums.clap.fill(false);p.bass=false;p.melody.layer=undefined;p.melody.volume=section==="intro"?38:30;}else if(section==="verse"){p.drums.clap.fill(false);p.melody.layer=undefined;p.melody.volume=40;}else if(section==="bridge"){p.drums.kick.fill(false);p.drums.clap.fill(false);p.notes=p.notes.map((n,i)=>i%8===0?n:null);p.melody.steps=p.melody.steps.map((n,i)=>i%8===0?n:[]);p.melody.volume=36;p.melody.layerVolume=12;}else{p.melody.volume=52;p.melody.layerVolume=24;if(bar+1<count&&automaticSection(bar+1,count)!=="chorus")p.drums.hat[15]=true;}}
   return p;
  });
 }
@@ -33,4 +33,11 @@ export function productionDuration(voices:{duration:number;offset:number}[],inst
  const duration=Math.max(instrumentalDuration??0,...voices.map(v=>v.duration+v.offset));if(duration<.25||duration>MAX_PRODUCTION_SECONDS+.000001)throw Error("La producción completa debe durar como máximo 180 segundos.");return duration;
 }
 
-export function automaticSection(bar:number,count:number):"intro"|"verse"|"chorus"|"outro"{if(count<4)return "chorus";if(bar===0)return "intro";if(bar===count-1)return "outro";return bar<Math.ceil(count*.48)?"verse":"chorus";}
+export function automaticSection(bar:number,count:number):"intro"|"verse"|"chorus"|"bridge"|"outro"{
+ if(count<4)return "chorus";
+ if(count<24){if(bar===0)return "intro";if(bar===count-1)return "outro";return bar<Math.ceil(count*.48)?"verse":"chorus";}
+ const edge=count>=48?4:2,body=count-2*edge;
+ if(bar<edge)return "intro";if(bar>=count-edge)return "outro";
+ const at=(bar-edge)/body;
+ if(at<.26)return "verse";if(at<.48)return "chorus";if(at<.70)return "verse";if(at<.79)return "bridge";return "chorus";
+}

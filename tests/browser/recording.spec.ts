@@ -475,3 +475,10 @@ test("instrumental handoff loads audio and tempo in Dual PRO and preserves edita
  await expect(page.getByRole("slider",{name:"Tempo del proyecto",exact:true})).toHaveValue("100");
  await expect(page.getByRole("textbox",{name:"Nombre pista 1",exact:true})).toHaveValue("Beat 100 BPM");
 });
+
+test("a recorded dry take can enter the automatic producer without file export",async({page})=>{
+ test.setTimeout(120000);
+ await page.goto("/");await page.getByRole("combobox",{name:"Modo de captura",exact:true}).selectOption("dry");await page.getByRole("button",{name:"Grabar",exact:true}).click();await expect(page.getByRole("button",{name:"Detener",exact:true})).toBeEnabled();await page.waitForTimeout(1200);await page.getByRole("button",{name:"Detener",exact:true}).click();await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
+ await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Toma guardada para producción",exact:true}).selectOption({index:1});await page.getByRole("button",{name:"Añadir toma al productor",exact:true}).click();await expect(page.getByRole("button",{name:"Quitar voz 1",exact:true})).toBeVisible();await page.getByRole("combobox",{name:"Tipo de interpretación vocal"}).selectOption("rap");
+ await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*1 voces/,{timeout:90000});
+});

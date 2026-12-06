@@ -6,7 +6,7 @@ import {loadInstruments} from "./instrumentLoader";
 import {loadDrums} from "./drumLoader";
 import {beatPalette,type BeatGenre,type BeatMood} from "./beatAssistant";
 import {productionDuration,type VocalKey,type ProductionMode,type VocalRole} from "./voiceProducer";
-export interface VoiceSource{file:File;offset:number;role:VocalRole}
+export interface VoiceSource{file:File;offset:number;role:VocalRole;takeId?:string}
 export interface VoiceProductionOptions{mode:ProductionMode;voices:VoiceSource[];backing?:File;seconds:number;genre:BeatGenre;mood:BeatMood;bpm:number;strength:number;key?:VocalKey;lyrics?:string;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;master?:Exclude<MasterTarget,"off">;deess?:boolean;duckDb?:number;doubleVoice?:boolean}
 export interface VoiceProduction{key:VocalKey;estimated:VocalKey|null;regions:number;corrected:number;rhythm:RhythmEstimate;voices:EditedAudio[];beat:EditedAudio;double?:EditedAudio;doubleIndex:number;deessDb:number;duckDb:number}
 async function decodeSource(blob:Blob,count:1|2){

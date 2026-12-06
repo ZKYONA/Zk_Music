@@ -309,3 +309,8 @@ test("chanteo rhythmic input estimates the beat tempo and applies selected urban
  await expect(page.getByRole("combobox",{name:"Preset de masterización"})).toHaveValue("loud");await expect(result.getByRole("button",{name:"Descargar canción WAV"})).toBeEnabled();
  await expect(page.getByRole("textbox",{name:"Nombre pista 3",exact:true})).toHaveValue("Doble vocal · estéreo");await expect(result.getByRole("status")).toHaveText(/espacio vocal .*doble estéreo/);
 });
+
+test("long automatic instrumental renders more than the previous sixty-second ceiling",async({page})=>{
+ test.setTimeout(240000);await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("combobox",{name:"Modo de producción automática"}).selectOption("instrumental");await page.getByRole("combobox",{name:"Duración instrumental automática"}).selectOption("90");await page.getByRole("button",{name:"Generar instrumental automática",exact:true}).click();
+ await expect(page.getByRole("region",{name:"Resultado de producción automática"}).getByRole("status")).toHaveText(/Canción producida y proyecto guardado/,{timeout:210000});const audio=page.locator(".mix-studio .editor-preview audio");await expect.poll(()=>audio.evaluate((el:HTMLAudioElement)=>el.duration),{timeout:30000}).toBeGreaterThanOrEqual(90);
+});
