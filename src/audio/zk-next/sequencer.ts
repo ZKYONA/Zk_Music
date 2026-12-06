@@ -121,13 +121,21 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  function sampled(at:number,midi:number,id:RecordedInstrument,gate:number,volume:number,vel:number){
    const bank=banks[id]!,sample=bank.reduce((best,x)=>Math.abs(x.root-midi)<Math.abs(best.root-midi)?x:best);
    const rate=2**((midi-sample.root)/12),available=sample.channels[0].length;
-   const release=id==="flute"?.12:.30,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
+   // Preserve the different attacks and tails of recorded acoustic instruments.
+   const articulation={piano:{attack:.004,release:.42},guitar:{attack:.002,release:.28},flute:{attack:.026,release:.14},harp:{attack:.003,release:.55}}[id];
+   const {attack,release}=articulation,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
    const gain=.26*volume/100*vel,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009));
    for(let i=0;i<n;i++){
      const pos=i*rate,j=Math.floor(pos),fraction=pos-j,t=i/sampleRate;
-     const envelope=Math.min(1,t/.004,Math.max(0,(gate+release-t)/release),Math.max(0,(n-i)/240));
+     const attackGain=Math.min(1,t/attack),tailGain=Math.max(0,Math.min(1,(gate+release-t)/release));
+     const envelope=attackGain*attackGain*(3-2*attackGain)*tailGain*tailGain*Math.min(1,(n-i-1)/240);
      const index=clipIndex(at+i);if(index<0)break;
-     const interp=(c:Float32Array)=>{const value=c[j]+(c[j+1]-c[j])*fraction;return Number.isFinite(value)?value:0;};
+     // Four-point interpolation reduces roughness when transposing sparse multisamples.
+     const interp=(c:Float32Array)=>{
+       const a=c[Math.max(0,j-1)],b=c[j],d=c[Math.min(c.length-1,j+1)],e=c[Math.min(c.length-1,j+2)],f=fraction;
+       const value=b+.5*f*(d-a+f*(2*a-5*b+4*d-e+f*(3*(b-d)+e-a)));
+       return Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
+     };
      left[index]+=interp(sample.channels[0])*envelope*gain*(1-Math.max(0,pan));
      right[index]+=interp(sample.channels[1]??sample.channels[0])*envelope*gain*(1+Math.min(0,pan));
    }
@@ -138,9 +146,13 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity());
    if(melody?.enabled&&melody.volume>0)for(const midi of melody.steps[s]){
     const when=timing(at),vel=velocity(),gate=step*melody.length*.9;
-    if(melody.instrument)sampled(when,midi,melody.instrument,gate,melody.volume,vel);
+    // A guitarist's chord is normally a sequence of string attacks, not a simultaneous block.
+    // At zero humanization the sequencer retains exact timing.
+    const chordRank=melody.steps[s].filter(n=>n<midi).length;
+    const articulatedTime=(id:RecordedInstrument)=>id==="guitar"?when+Math.round(chordRank*.012*sampleRate*human):when;
+    if(melody.instrument)sampled(articulatedTime(melody.instrument),midi,melody.instrument,gate,melody.volume,vel);
     else note(when,midi,melody.voice,gate,melody.volume*vel);
-    if(melody.layer)sampled(when,midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel);
+    if(melody.layer)sampled(articulatedTime(melody.layer),midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel);
    }
  }}
  if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}left[length-1]=0;right[length-1]=0;}
