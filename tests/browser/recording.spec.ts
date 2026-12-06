@@ -401,3 +401,20 @@ test("vocal parallel compressor preference survives reload and processed microph
  await page.getByRole("button",{name:"Detener",exact:true}).click();
  await expect(page.getByText("Toma WAV de 24 bits guardada localmente.")).toBeVisible();
 });
+
+test("32-track session imports, mixes, saves and reopens without truncation",async({page})=>{
+ await page.goto("/");await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();
+ const frames=4800,b=Buffer.alloc(44+frames*2);
+ b.write("RIFF",0);b.writeUInt32LE(b.length-8,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(48000,24);b.writeUInt32LE(96000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(frames*2,40);
+ for(let i=0;i<frames;i++)b.writeInt16LE(Math.round(300*Math.sin(i*.05)),44+i*2);
+ const files=Array.from({length:32},(_,i)=>({name:"stem_"+(i+1)+".wav",mimeType:"audio/wav",buffer:b}));
+ await page.getByLabel("Importar pistas",{exact:true}).setInputFiles([...files,{name:"overflow.wav",mimeType:"audio/wav",buffer:b}]);
+ await expect(page.getByText(/Selecciona hasta 32 archivos más/)).toBeVisible();await expect(page.getByRole("slider",{name:"Mover pista 1",exact:true})).toHaveCount(0);
+ await page.getByLabel("Importar pistas",{exact:true}).setInputFiles(files);
+ await expect(page.getByRole("slider",{name:"Mover pista 32",exact:true})).toBeVisible();
+ await expect(page.getByLabel("Importar pistas",{exact:true})).toBeDisabled();
+ await page.getByRole("button",{name:"Preescuchar mezcla",exact:true}).click();await expect(page.locator(".mix-studio .editor-preview audio")).toBeVisible();
+ await page.getByRole("button",{name:"Guardar proyecto",exact:true}).click();await expect(page.getByText("Proyecto guardado localmente.",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Cerrar mezclador",exact:true}).click();await page.getByRole("button",{name:"Abrir mezclador multipista",exact:true}).click();await page.getByRole("button",{name:"Cargar proyecto",exact:true}).click();
+ await expect(page.getByRole("slider",{name:"Mover pista 32",exact:true})).toBeVisible();
+});

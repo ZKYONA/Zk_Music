@@ -67,14 +67,18 @@ export class MixTransport {
     }
     const wanted=new Set(tracks.map(t=>t.blob));
     for(const b of this.buffers.keys())if(!wanted.has(b))this.buffers.delete(b);
+    // Repeated and split clips share decoded source buffers, not independent PCM copies.
     let bytes=0;
-    for(const t of tracks){
-      let b=this.buffers.get(t.blob);
-      if(!b){b=await ctx.decodeAudioData(await t.blob.arrayBuffer());if(token!==this.generation)return false;}
-      bytes+=b.length*b.numberOfChannels*4;
-      if(bytes>MAX_PCM_BYTES||clipRange(t,b.duration,b.sampleRate).length+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
-      this.buffers.set(t.blob,b);
-    }
+    const counted=new Set<Blob>();
+    try{
+      for(const t of tracks){
+        let b=this.buffers.get(t.blob);
+        if(!b){b=await ctx.decodeAudioData(await t.blob.arrayBuffer());if(token!==this.generation)return false;}
+        if(!counted.has(t.blob)){bytes+=b.length*b.numberOfChannels*4;counted.add(t.blob);}
+        if(bytes>MAX_PCM_BYTES||clipRange(t,b.duration,b.sampleRate).length+t.offset>300.01)throw new Error("La reproducción supera los límites de 5 minutos o 128 MiB PCM.");
+        this.buffers.set(t.blob,b);
+      }
+    }catch(e){if(token===this.generation)this.buffers.clear();throw e;}
     this.duration=Math.max(...tracks.map(t=>{const b=this.buffers.get(t.blob)!;return t.offset+clipRange(t,b.duration,b.sampleRate).length;}));
     this.position=Math.max(0,Math.min(this.duration,from));
     if(this.position>=this.duration)this.position=0;
