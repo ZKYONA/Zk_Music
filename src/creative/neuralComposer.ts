@@ -1,4 +1,4 @@
-import {validatePattern,type Pattern,type MelodyBar} from "../audio/zk-next/sequencer.ts";
+import {validatePattern,type Pattern,type MelodyBar,type SongSection} from "../audio/zk-next/sequencer.ts";
 export interface ScoreEvent{step:number;degree:number;length:number;velocity:number}
 export interface NeuralScore{scale:"major"|"minor";bars:ScoreEvent[][]}
 /** Validate untrusted model output a second time before mapping degrees to MIDI. */
@@ -29,6 +29,35 @@ export function scorePattern(base:Pattern,root:number,value:unknown):Pattern{
   }
   return {steps:steps.map(s=>s.sort((a,b)=>a-b)),velocities,durations};
  });
- const {arrangement:_,melodyBars:__,...pattern}=base;
+ const {arrangement:_,melodyBars:__,bassBars:___,...pattern}=base;
  return validatePattern({...pattern,bars:4,notes:base.notes.map(n=>n===null?null:36+root),melody:{...base.melody,enabled:true,...bars[0]},melodyBars:{"1":bars[1],"2":bars[2],"3":bars[3]}});
+}
+
+function motifSignature(score:NeuralScore){return JSON.stringify(score.bars.map(bar=>bar.map(n=>[n.step,n.degree,n.length]).sort((a,b)=>a[0]-b[0]||a[1]-b[1])));}
+export interface NeuralSong{chorus:NeuralScore;verseRoots:number[];chorusRoots:number[]}
+export function validateNeuralSong(verse:NeuralScore,value:unknown):NeuralSong{
+ if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Arreglo IA inválido.");
+ const song=value as NeuralSong;
+ if(Object.keys(song).length!==3)throw Error("Arreglo IA inválido.");
+ const chorus=validateNeuralScore(song.chorus);
+ if(chorus.scale!==verse.scale||motifSignature(chorus)===motifSignature(verse))throw Error("El coro necesita una frase distinta en la misma escala.");
+ const roots=(a:number[])=>{if(!Array.isArray(a)||a.length!==4||a.some(n=>!Number.isInteger(n)||n<0||n>6))throw Error("Progresión inválida.");return [...a];};
+ const verseRoots=roots(song.verseRoots),chorusRoots=roots(song.chorusRoots);
+ if(new Set([...verseRoots,...chorusRoots]).size<2)throw Error("La progresión requiere movimiento armónico.");
+ return {chorus,verseRoots,chorusRoots};
+}
+
+export const NEURAL_SONG_SECTIONS:readonly SongSection[]=[{role:"intro",bars:2},{role:"verse",bars:4},{role:"chorus",bars:4},{role:"bridge",bars:2},{role:"chorus",bars:2},{role:"outro",bars:2}];
+export function songScorePattern(base:Pattern,root:number,verseValue:unknown,songValue:unknown):Pattern{
+ const verse=validateNeuralScore(verseValue),song=validateNeuralSong(verse,songValue);
+ const vp=scorePattern(base,root,verse),cp=scorePattern(base,root,song.chorus);
+ const bar=(p:Pattern,i:number):MelodyBar=>i===0?{steps:p.melody!.steps,velocities:p.melody!.velocities,durations:p.melody!.durations}:p.melodyBars![String(i)];
+ const v=Array.from({length:4},(_,i)=>bar(vp,i)),c=Array.from({length:4},(_,i)=>bar(cp,i));
+ const scale=verse.scale==="major"?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10],tonic=48+root;
+ const sparse=(n:number,velocity:number):MelodyBar=>({steps:Array.from({length:16},(_,i)=>i===0?[n]:i===8?[n]:[]),velocities:{["0:"+n]:velocity,["8:"+n]:velocity-8},durations:{["0:"+n]:6,["8:"+n]:6}});
+ // Original verse and chorus notes are preserved; the local engine supplies a short bridge and tonic resolution.
+ const bars=[v[0],v[1],...v,...c,sparse(tonic+7,72),sparse(tonic,68),c[0],c[1],c[2],sparse(tonic,65)];
+ const degrees=[song.verseRoots[0],song.verseRoots[1],...song.verseRoots,...song.chorusRoots,4,0,song.chorusRoots[0],song.chorusRoots[1],song.chorusRoots[2],0];
+ const bass=degrees.map(d=>base.notes.map(n=>n===null?null:36+((root+scale[d])%12)));
+ return validatePattern({...vp,bars:16,arrangement:NEURAL_SONG_SECTIONS.map(s=>({...s})),notes:bass[0],bassBars:Object.fromEntries(bass.slice(1).map((b,i)=>[String(i+1),b])),melody:{...vp.melody!,...bars[0]},melodyBars:Object.fromEntries(bars.slice(1).map((b,i)=>[String(i+1),b]))});
 }
