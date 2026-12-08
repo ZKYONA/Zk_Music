@@ -1,6 +1,6 @@
 import {voicedSpans} from "./voicedProtection.ts";
 import {synchronousPitchRegion} from "./synchronousPitch.ts";
-import {findNearestScaleTarget,type TuningSettings} from "../tuning.ts";
+import {findNearestScaleTarget,getScaleNotes,ROOT_NAMES,type TuningSettings} from "../tuning.ts";
 import {detectPitchYin} from "./pitch.ts";
 import type {PcmTake,PitchEdit} from "./pcm";
 export type {PitchEdit} from "./pcm";
@@ -47,4 +47,37 @@ export function correctVocalNotesWithReport(take:PcmTake,edits:PitchEdit[]):{tak
 export function suggestPitchEdits(regions:PitchRegion[],settings:TuningSettings,strength:number,minConfidence=.82):PitchEdit[]{
  if(!Number.isInteger(settings.root)||settings.root<0||settings.root>11||!["chromatic","major","minor","major-pentatonic","minor-pentatonic"].includes(settings.scale)||!Number.isFinite(strength)||strength<0||strength>100||!Number.isFinite(minConfidence)||minConfidence<0||minConfidence>1)throw Error("Ajustes de afinación inválidos.");
  return regions.filter(n=>n.confidence>=minConfidence).map(n=>{const midi=Math.round(n.midi),target=findNearestScaleTarget({midi,cents:(n.midi-midi)*100,frequency:440*2**((n.midi-69)/12),note:"",octave:Math.floor(midi/12)-1,confidence:n.confidence},settings);return {start:n.start,end:n.end,sourceMidi:n.midi,semitones:Math.max(-3,Math.min(3,((target?.midi??n.midi)-n.midi)*strength/100))};}).filter(e=>Math.abs(e.semitones)>.005);
+}
+
+export interface AdaptivePitchReport{planned:number;shortOrUncertain:number;ambiguous:number;withinTolerance:number;maxShiftCents:number}
+export type AdaptivePitchDelivery="melodic"|"rap";
+/** Production-only conservative tuning. Short/uncertain regions and ambiguous
+ * scale targets are preserved. Constant region shifts retain the contour where
+ * the existing pitch engine can do so; this is not a vibrato detector. */
+export function planAdaptivePitch(regions:PitchRegion[],settings:TuningSettings,strength:number,delivery:AdaptivePitchDelivery):{edits:PitchEdit[];report:AdaptivePitchReport}{
+ if(!["melodic","rap"].includes(delivery)||!Number.isInteger(settings.root)||settings.root<0||settings.root>11||!["chromatic","major","minor","major-pentatonic","minor-pentatonic"].includes(settings.scale)||!Number.isFinite(strength)||strength<0||strength>100||!Array.isArray(regions)||regions.length>MAX_REGIONS)throw Error("Ajustes de afinación adaptativa inválidos.");
+ const rap=delivery==="rap",amount=Math.min(strength,rap?35:100)/100;
+ const allowed=new Set(getScaleNotes(rap?{root:settings.root,scale:"chromatic"}:settings));
+ const report:AdaptivePitchReport={planned:0,shortOrUncertain:0,ambiguous:0,withinTolerance:0,maxShiftCents:0},edits:PitchEdit[]=[];
+ let lastEnd=0;
+ for(const n of regions){
+  if(!n||![n.start,n.end,n.midi,n.confidence].every(Number.isFinite)||n.start<lastEnd-1e-7||n.end<=n.start||n.midi<35||n.midi>86||n.confidence<0||n.confidence>1){report.shortOrUncertain++;continue;}
+  lastEnd=n.end;
+  const duration=n.end-n.start,minDuration=rap?.20:.12,minConfidence=rap?.93:.85;
+  if(duration<minDuration-1e-7||n.confidence<minConfidence){report.shortOrUncertain++;continue;}
+  const center=Math.round(n.midi),candidates=Array.from({length:7},(_,i)=>center+i-3).filter(m=>allowed.has(ROOT_NAMES[(m%12+12)%12])).sort((a,b)=>Math.abs(a-n.midi)-Math.abs(b-n.midi));
+  if(!candidates.length){report.ambiguous++;continue;}
+  const delta=candidates[0]-n.midi,dist=Math.abs(delta);
+  // Adjacent eligible notes may be equally plausible (e.g. a blue note).
+  // Preserve large shifts and uncertain target choices instead of inventing intent.
+  if(dist>(rap?.42:1.15)||candidates.length>1&&Math.abs(candidates[1]-n.midi)-dist<(rap?.14:.16)){report.ambiguous++;continue;}
+  if(dist<(rap?.10:.045)||!amount){report.withinTolerance++;continue;}
+  const durationWeight=rap?Math.min(1,.65+duration*.7):Math.min(1,.55+duration*1.5);
+  const confidenceWeight=.7+.3*Math.min(1,(n.confidence-minConfidence)/(1-minConfidence));
+  const shift=delta*amount*durationWeight*confidenceWeight;
+  if(Math.abs(shift)<=.005){report.withinTolerance++;continue;}
+  edits.push({start:n.start,end:n.end,sourceMidi:n.midi,semitones:shift});
+  report.planned++;report.maxShiftCents=Math.max(report.maxShiftCents,Math.abs(shift)*100);
+ }
+ return {edits,report};
 }
