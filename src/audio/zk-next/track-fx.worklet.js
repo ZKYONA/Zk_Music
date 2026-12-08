@@ -1,7 +1,7 @@
 // Shared clip-bounded effects for live and offline audio. No external DSP dependencies.
-export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0,chorus:0,chorusRate:.8,chorusDepth:3,limiter:0};
+export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0,chorus:0,chorusRate:.8,chorusDepth:3,limiter:0,wetDuck:0};
 export function validFx(f){
- return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1&&[["chorus",0,1],["chorusRate",.1,4],["chorusDepth",1,8],["limiter",0,1]].every(([key,min,max])=>f[key]===undefined||(Number.isFinite(f[key])&&f[key]>=min&&f[key]<=max));
+ return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1&&[["chorus",0,1],["chorusRate",.1,4],["chorusDepth",1,8],["limiter",0,1],["wetDuck",0,1]].every(([key,min,max])=>f[key]===undefined||(Number.isFinite(f[key])&&f[key]>=min&&f[key]<=max));
 }
 export function fxEnabled(f){return !!f&&!!(f.reverb||f.echo||f.saturation||f.chorus||f.limiter);}
 export function createFx(f,sr,count){
@@ -12,9 +12,31 @@ export function createFx(f,sr,count){
   const taps=[.19,.31,.43,.61,.79,.97].map((x,i)=>Math.max(1,Math.round(sr*f.roomMs/1000*x*(c===1&&i%2?1.045:1))));
   return {echo:new Float32Array(delay),room:new Float32Array(Math.max(...taps)+1),taps,ep:0,rp:0,damp:0,mod:new Float32Array(Math.ceil(sr*.035)+2),mp:0,phase:c*Math.PI*.5};
  });
- return {f:{...f},lanes,sr,limiterGain:1};
+ return {f:{...f},lanes,sr,limiterGain:1,wetEnvelope:0,wetBuffer:new Float32Array(1024),wetAttack:Math.exp(-1/(sr*.008)),wetRelease:Math.exp(-1/(sr*.12))};
 }
+/** One stereo-linked detector, evaluated before any in-place writes.
+ * Chunk large offline renders to avoid allocating a song-length envelope.
+ * Only wet returns are ducked; dry gain and feedback remain bounded. */
 export function processFx(input,output,state){
+ const n=output[0]?.length??0;
+ if(!state.f.wetDuck||!(state.f.echo||state.f.reverb)){processFxCore(input,output,state);return;}
+ const {wetBuffer,wetAttack,wetRelease}=state;
+ for(let at=0;at<n;at+=wetBuffer.length){
+  const count=Math.min(wetBuffer.length,n-at);
+  let envelope=state.wetEnvelope;
+  for(let i=0;i<count;i++){
+   let peak=0;for(const channel of input){const x=channel[at+i]??0;if(Number.isFinite(x))peak=Math.max(peak,Math.abs(x));}
+   const coef=peak>envelope?wetAttack:wetRelease;
+   envelope=coef*envelope+(1-coef)*peak;
+   const activity=Math.max(0,Math.min(1,(envelope-.012)/.088));
+   wetBuffer[i]=1-state.f.wetDuck*activity;
+  }
+  state.wetEnvelope=envelope;
+  if(at===0&&count===n)processFxCore(input,output,state,wetBuffer);
+  else processFxCore(input.map(c=>c.subarray(at,at+count)),output.map(c=>c.subarray(at,at+count)),state,wetBuffer);
+ }
+}
+function processFxCore(input,output,state,wet){
  const {f,lanes,sr}=state,n=output[0]?.length??0;
  for(let c=0;c<output.length;c++){
   const lane=lanes[c],src=input[c],dest=output[c];if(!lane){dest.fill(0);continue;}
@@ -34,9 +56,10 @@ export function processFx(input,output,state){
    }
    let e=0,r=0;
    if(f.echo){e=echo[ep];echo[ep]=Math.max(-8,Math.min(8,signal+e*f.feedback));if(++ep===echo.length)ep=0;}
-   const dry=signal*(1-f.echo*.5)+e*f.echo*.65;
+   const wetGain=wet?.[i]??1;
+   const dry=signal*(1-f.echo*.5)+e*f.echo*.65*wetGain;
    if(f.reverb){for(const tap of taps)r+=room[(rp+room.length-tap)%room.length];r/=taps.length;damp+=.2*(r-damp);room[rp]=Math.max(-8,Math.min(8,dry+damp*.62));if(++rp===room.length)rp=0;}
-   dest[i]=dry*(1-f.reverb*.5)+r*f.reverb*.85;
+   dest[i]=dry*(1-f.reverb*.5)+r*f.reverb*.85*wetGain;
   }
   Object.assign(lane,{ep,rp,damp,mp,phase});
  }

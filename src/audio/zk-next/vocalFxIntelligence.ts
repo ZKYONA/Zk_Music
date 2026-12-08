@@ -31,6 +31,7 @@ export function planVocalFx(take:PcmTake,genre:BeatGenre,mood:BeatMood,bpm:numbe
  const profile=delivery==="rap"&&(fast||dense)?"dry":ambient&&delivery==="melodic"?"ambient":["trap","latin-trap","reggaeton","reggaeton-classic","drill","dembow"].includes(genre)?"urban":"balanced";
  const fx:TrackFx={...DEFAULT_FX,reverb:profile==="dry"?.035:profile==="ambient"?.13:profile==="urban"?.075:.085,roomMs:profile==="dry"?120:profile==="ambient"?340:210,echo:profile==="dry"?.018:profile==="ambient"?.07:.04,delayMs:Math.round(clamp(60000/bpm*(profile==="ambient"?.75:.5),40,800)),feedback:profile==="ambient"?.27:.18,saturation:delivery==="rap"&&profile==="urban"?.035:0};
  if(dense){fx.reverb*=.7;fx.echo*=.65;}if(!lead){fx.reverb=Math.min(.18,fx.reverb*1.25);fx.echo*=.65;}
+ fx.wetDuck=measured&&lead?(delivery==="rap"?.8:.6):0;
  if(!measured){fx.reverb=0;fx.echo=0;fx.saturation=0;}
  // The existing vocal enhancer already compresses: only add a gentle
  // peak compressor when the cleaned voice still has high crest and peaks.
