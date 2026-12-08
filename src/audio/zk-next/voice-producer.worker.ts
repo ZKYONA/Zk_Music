@@ -1,3 +1,4 @@
+import {guardVocalFinish,type VocalQualityReport} from "./vocalQuality";
 import {planVocalFx,type VocalFxPlan} from "./vocalFxIntelligence";
 import {Rnnoise} from "@shiguredo/rnnoise-wasm";
 import {guardedNeuralClean,type NeuralGuardReport} from "./neuralGuard";
@@ -47,7 +48,17 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
   }
  }
  let corrected=0,deessDb=0,duckDb=0;
- const processed=voices.map((_,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);const tuning=correctVocalNotesWithReport(cleanedSources[i],edits);corrected+=tuning.applied;const enhanced=enhanceVoice(tuning.take,delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
+ const vocalQualityReports:VocalQualityReport[]=[];
+ const processed=voices.map((_,i)=>{
+  const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);
+  const tuning=correctVocalNotesWithReport(cleanedSources[i],edits);corrected+=tuning.applied;
+  const enhanced=enhanceVoice(tuning.take,delivery==="rap"?"punch":"clean").take;
+  const cleaned=e.data.deess===false?{take:enhanced,reductionDb:0}:deessVoice(enhanced);
+  const checked=guardVocalFinish(tuning.take,cleaned.take);
+  vocalQualityReports.push(checked.report);
+  if(checked.report.status==="accepted")deessDb=Math.max(deessDb,cleaned.reductionDb);
+  return checked.take;
+ });
  const vocalFxPlans: (VocalFxPlan|null)[]=e.data.vocalFx!==false?processed.map((take,i)=>{try{return planVocalFx(take,genre,mood,rhythm.bpm,delivery,voices[i].role!=="backing");}catch{return null;}}):[];
  let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;let harmonicReport:VocalHarmonyReport|undefined;
  if(!backing){
@@ -66,6 +77,6 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
  const harmonyPlan=harmonyIndex>=0?planDiatonicHarmony(sets[harmonyIndex],key,harmonyMode):[];
  const harmonyTake=harmonyPlan.length?deessVoice(enhanceVoice(renderDiatonicHarmony(voices[harmonyIndex].take,harmonyPlan),"clean").take).take:undefined;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=beat?pack(beat):undefined,parts=stems?BEAT_STEMS.map(role=>({role,...pack(stems![role])})):[],double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined,harmony=harmonyTake?pack(harmonyTake):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,neuralReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,neuralReports,vocalQualityReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };
