@@ -3,7 +3,7 @@ import {applyPhraseTiming,type PhraseTimingReport} from "./phraseTiming";
 import {MAX_PRODUCTION_SECONDS,chooseBeatTracks} from "./productionLimits";
 import {deessVoice,duckBacking,stereoDouble} from "./vocalFinish";
 import {vocalOnsets,estimateVocalRhythm,type VocalDelivery,type RhythmEstimate} from "./vocalTiming";
-import {analyzeVocalNotes,suggestPitchEdits,correctVocalNotes} from "./vocalPitch";
+import {analyzeVocalNotes,suggestPitchEdits,correctVocalNotesWithReport} from "./vocalPitch";
 import {inferVocalKey,vocalBarPatterns,productionDuration,type VocalKey,type ProductionMode,type CompositionStyle} from "./voiceProducer";
 import {renderPattern,renderPatternStems,BEAT_STEMS,type BeatStemAudio,type InstrumentBanks,type DrumBanks} from "./sequencer";
 import {enhanceVoice} from "./vocalAssistant";
@@ -32,7 +32,7 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  if(!key)throw Error("No se detectaron notas claras. Para rap o voz hablada, elige la tonalidad manualmente.");
  if(!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Tonalidad inválida.");
  let corrected=0,deessDb=0,duckDb=0;
- const processed=voices.map((v,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);corrected+=edits.length;const enhanced=enhanceVoice(correctVocalNotes(v.take,edits),delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
+ const processed=voices.map((v,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);const tuning=correctVocalNotesWithReport(v.take,edits);corrected+=tuning.applied;const enhanced=enhanceVoice(tuning.take,delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
  let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;
  if(!backing){
   const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start),patterns=vocalBarPatterns(delivery==="rap"?[]:shifted,key,genre,mood,rhythm.bpm,duration-rhythm.phase,seed,!!e.data.arranged,e.data.composition),frames=Math.round(duration*48000);

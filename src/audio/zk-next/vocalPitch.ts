@@ -1,3 +1,4 @@
+import {voicedSpans} from "./voicedProtection.ts";
 import {synchronousPitchRegion} from "./synchronousPitch.ts";
 import {findNearestScaleTarget,type TuningSettings} from "../tuning.ts";
 import {detectPitchYin} from "./pitch.ts";
@@ -24,10 +25,12 @@ export function analyzeVocalNotes(take:PcmTake):PitchRegion[]{
 }
 export function validatePitchEdits(edits:PitchEdit[],duration:number){if(!Array.isArray(edits)||edits.length>MAX_REGIONS)throw Error("Correcciones inválidas.");let end=0;for(const e of edits){if(!e||![e.start,e.end,e.semitones,e.sourceMidi].every(Number.isFinite)||e.start<end-1e-7||e.end<=e.start||e.end>duration+.0001||Math.abs(e.semitones)>3||e.sourceMidi<35||e.sourceMidi>86)throw Error("Corrección de nota inválida.");end=e.end;}}
 /** Pitch-synchronous correction with a conservative granular fallback; same duration and linked stereo timing. */
-export function correctVocalNotes(take:PcmTake,edits:PitchEdit[]):PcmTake{
+export function correctVocalNotes(take:PcmTake,edits:PitchEdit[]):PcmTake{return correctVocalNotesWithReport(take,edits).take;}
+export function correctVocalNotesWithReport(take:PcmTake,edits:PitchEdit[]):{take:PcmTake;applied:number;protectedSeconds:number}{
  const n=check(take),sr=take.sampleRate;validatePitchEdits(edits,n/sr);
- const channels=take.channels.map(c=>c.slice());
- for(const e of edits){if(Math.abs(e.semitones)<.005)continue;const first=Math.round(e.start*sr),last=Math.min(n,Math.round(e.end*sr)),len=last-first;if(len<2)continue;
+ const channels=take.channels.map(c=>c.slice());let applied=0,protectedFrames=0;
+ for(const e of edits){if(Math.abs(e.semitones)<.005)continue;const start=Math.round(e.start*sr),end=Math.min(n,Math.round(e.end*sr));const spans=voicedSpans(take,start,end,e.sourceMidi);protectedFrames+=end-start-spans.reduce((sum,s)=>sum+s.last-s.first,0);if(spans.length)applied++;
+  for(const {first,last} of spans){const len=last-first;if(len<2)continue;
   if(synchronousPitchRegion(take,channels,first,last,e.sourceMidi,e.semitones))continue;
   const f=440*2**((e.sourceMidi-69)/12),span=Math.max(2,2*Math.round(.018*f)*sr/f),ratio=2**(e.semitones/12),increment=(1-ratio)/span,fade=Math.max(1,Math.min(Math.round(sr*.012),Math.floor(len/2)));
   let phase=.25;
@@ -35,8 +38,9 @@ export function correctVocalNotes(take:PcmTake,edits:PitchEdit[]):PcmTake{
    for(let c=0;c<channels.length;c++){const input=take.channels[c],read=(at:number)=>{const pos=Math.max(first,Math.min(last-1,at)),j=Math.floor(pos),f=pos-j;return (input[j]??0)*(1-f)+(input[Math.min(last-1,j+1)]??0)*f;};const raw=input[i],shifted=read(a)*w+read(b)*(1-w);channels[c][i]=raw+(shifted-raw)*edge;}
    phase+=increment;phase-=Math.floor(phase);
   }
+  }
  }
- return {sampleRate:sr,channels};
+ return {take:{sampleRate:sr,channels},applied,protectedSeconds:protectedFrames/sr};
 }
 
 /** Apply scale-constrained correction with adjustable strength; keep the vibrato contour within each region. */
