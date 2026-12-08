@@ -1,8 +1,8 @@
 import type {PcmTake} from "./pcm";
 import type {Pattern} from "./sequencer";
-import {validatePattern} from "./sequencer.ts";
+import {validatePattern,noteDurationSteps} from "./sequencer.ts";
 export const FLOW_HOP=.02;
-export interface FlowReport{activeSeconds:number;softenedNotes:number;removedHats:number;responseHats:number}
+export interface FlowReport{activeSeconds:number;softenedNotes:number;removedHats:number;responseHats:number;responseNotes:number}
 export interface FlowSource{take:PcmTake;offset:number}
 /** Activity envelope, not speech recognition. Use pre-cleanup PCM and union
  * activity across voices, including their timeline offsets. */
@@ -30,16 +30,18 @@ function coverage(mask:Uint8Array,start:number,end:number):number{
 }
 /** Retain primary drums, bass, pitches, and timing. Reduce only secondary
  * melody note velocities during occupied steps and selected offbeat hats.
- * Add at most one response hat per bar in a clear pause after activity. */
+ * Add at most one response hat and one quiet chord-tone reply per bar,
+ * only in a measured pause after activity. Never invent new chord pitches. */
 export function adaptFlow(patterns:Pattern[],mask:Uint8Array,phase:number,duration:number):{patterns:Pattern[];report:FlowReport}{
- if(!Number.isFinite(phase)||phase<0||!Number.isFinite(duration)||duration<=0||duration>180.001||mask.length!==Math.ceil(duration/FLOW_HOP)||patterns.length>151)throw Error("Mapa de fraseo inválido.");
- const report:FlowReport={activeSeconds:Math.min(duration,mask.reduce((n,x)=>n+Number(!!x),0)*FLOW_HOP),softenedNotes:0,removedHats:0,responseHats:0};
+ if(!Number.isFinite(phase)||phase<0||!Number.isFinite(duration)||duration<=0||duration>180.001||mask.length!==Math.ceil(duration/FLOW_HOP)||mask.some(v=>v!==0&&v!==1)||patterns.length>151)throw Error("Mapa de fraseo inválido.");
+ const report:FlowReport={activeSeconds:Math.min(duration,mask.reduce((n,x)=>n+Number(!!x),0)*FLOW_HOP),softenedNotes:0,removedHats:0,responseHats:0,responseNotes:0};
  if(report.activeSeconds<.12)return {patterns,report};
  const next=patterns.map((input,bar)=>{
   const p=validatePattern(input),step=60/p.bpm/4,base=phase+bar*16*step;
   if(p.bars!==1||p.arrangement||p.melodyBars)throw Error("Flow requiere compases independientes.");
   const start=(s:number)=>base+(s+(s%2?p.swing/100:0))*step;
   const occupied=Array.from({length:16},(_,s)=>coverage(mask,start(s),Math.min(duration,start(s+1))));
+  const recentPhrase=(s:number)=>coverage(mask,Math.max(0,start(s)-3*step),start(s))>=.20;
   let response=false;
   for(let s=0;s<16;s++){
    const dense=occupied[s]>=.65;
@@ -50,8 +52,26 @@ export function adaptFlow(patterns:Pattern[],mask:Uint8Array,phase:number,durati
    }
    if(dense&&s%4===1&&p.drums.hat[s]){p.drums.hat[s]=false;report.removedHats++;}
    // A response needs an actual preceding phrase and two clear steps.
-   if(!response&&s>=2&&s<=14&&s%2===1&&!p.drums.hat[s]&&start(s+2)<=duration&&occupied[s]<.1&&occupied[s+1]<.1&&occupied.slice(Math.max(0,s-3),s).some(v=>v>=.65)){
+   if(!response&&s>=2&&s<=14&&s%2===1&&!p.drums.hat[s]&&start(s+2)<=duration&&occupied[s]<.1&&occupied[s+1]<.1&&(occupied.slice(Math.max(0,s-3),s).some(v=>v>=.65)||s===1&&recentPhrase(s))){
     p.drums.hat[s]=true;report.responseHats++;response=true;
+   }
+  }
+  // A melodic reply uses only notes already present in this bar's chord.
+  // Require three distinct pitches, real preceding activity and a fully
+  // available two-step pause. Leave sustained notes and the next attack alone.
+  const m=p.melody;
+  if(m?.enabled&&m.volume>0){
+   const palette=[...new Set(m.steps.flat())].sort((a,b)=>a-b);
+   if(palette.length>=3){
+    for(let s=1;s<=13;s+=2){
+     if(start(s+2)>duration||occupied[s]!==0||occupied[s+1]!==0||!recentPhrase(s)||m.steps[s].length||m.steps[s+1].length)continue;
+     const overlaps=m.steps.slice(0,s).some((notes,j)=>notes.some(n=>start(j)+noteDurationSteps(m,j,n)*step>start(s)-.12*step));
+     if(overlaps)continue;
+     const note=palette[bar%2===0?palette.length-1:Math.max(0,palette.length-2)];
+     const key=s+":"+note;
+     m.steps[s]=[note];m.velocities={...m.velocities,[key]:64};m.durations={...m.durations,[key]:.65};
+     report.responseNotes++;break;
+    }
    }
   }
   return validatePattern(p);
