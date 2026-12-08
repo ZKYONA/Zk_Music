@@ -1,3 +1,4 @@
+import {findSustainLoop,sustainedInstrument,sustainSample,cubicSample} from "./instrumentSustain.ts";
 import {BASS_STYLES,bassGateSteps,bassVelocity,bassSample,type BassStyle} from "./bassExpression.ts";
 import {instrumentExpression,expressionFilter} from "./instrumentExpression.ts";
 import type {PcmTake} from "./pcm";
@@ -159,20 +160,17 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  function sampled(at:number,midi:number,id:RecordedInstrument,gate:number,volume:number,vel:number){
    const bank=banks[id]!,sample=bank.reduce((best,x)=>Math.abs(x.root-midi)<Math.abs(best.root-midi)?x:best);
    const rate=2**((midi-sample.root)/12),available=sample.channels[0].length;
-   const expression=instrumentExpression(id,vel),{attack,release,blend}=expression,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
+   const expression=instrumentExpression(id,vel),{attack,release,blend}=expression,wanted=Math.round((gate+release)*sampleRate),natural=Math.floor((available-1)/rate);
+   const loop=wanted>natural&&sustainedInstrument(id)?findSustainLoop(sample):null,n=loop?wanted:Math.min(natural,wanted);
    const gain=.26*volume/100*expression.gain,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009)),alpha=expressionFilter(expression.cutoff,sampleRate);
    let filteredL=0,filteredR=0;
    for(let i=0;i<n;i++){
-     const pos=i*rate,j=Math.floor(pos),fraction=pos-j,t=i/sampleRate;
+     const pos=i*rate,t=i/sampleRate;
      const attackGain=Math.min(1,t/attack),tailGain=Math.max(0,Math.min(1,(gate+release-t)/release));
      const envelope=attackGain*attackGain*(3-2*attackGain)*tailGain*tailGain*Math.min(1,(n-i-1)/240);
      const index=clipIndex(at+i);if(index<0)break;
      // Four-point interpolation reduces roughness when transposing sparse multisamples.
-     const interp=(c:Float32Array)=>{
-       const a=c[Math.max(0,j-1)],b=c[j],d=c[Math.min(c.length-1,j+1)],e=c[Math.min(c.length-1,j+2)],f=fraction;
-       const value=b+.5*f*(d-a+f*(2*a-5*b+4*d-e+f*(3*(b-d)+e-a)));
-       return Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
-     };
+     const interp=(c:Float32Array)=>loop?sustainSample(c,pos,loop):cubicSample(c,pos);
      const rawL=interp(sample.channels[0]),rawR=interp(sample.channels[1]??sample.channels[0]);
      filteredL+=alpha*(rawL-filteredL);filteredR+=alpha*(rawR-filteredR);
      left[index]+=(rawL+(filteredL-rawL)*blend)*envelope*gain*(1-Math.max(0,pan));
