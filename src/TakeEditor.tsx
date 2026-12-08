@@ -1,3 +1,4 @@
+import {NeuralVoicePanel} from "./NeuralVoicePanel";
 import {VocalPitchEditor} from "./VocalPitchEditor";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
@@ -35,6 +36,7 @@ export function TakeEditor({take,onClose,onSave}:Props){
       <label className="control"><span><strong>Ganancia</strong><output>{options.gainDb} dB</output></span><input aria-label="Ganancia de edición" type="range" min={-36} max={18} step={.5} disabled={busy} value={options.gainDb} onChange={e=>set("gainDb",+e.target.value)}/></label>
       <label className="toggle-row"><input type="checkbox" disabled={busy} checked={options.normalize} onChange={e=>set("normalize",e.target.checked)}/><span>Normalizar pico a -1 dBFS</span><small>No es masterización LUFS; aumento limitado a 24 dB.</small></label>
     </div>
+    <NeuralVoicePanel blob={take.blob} duration={duration} disabled={busy} onBusy={setBusy} onSave={onSave}/>
     <VocalPitchEditor blob={take.blob} duration={duration} disabled={busy} edits={options.pitchEdits??[]} onChange={edits=>set("pitchEdits",edits)} onBusy={setBusy}/>
     <section className="creative-assist" aria-label="Asistente vocal adaptativo">
       <p className="eyebrow">ZK CREATIVE / VOZ</p><h3>Mejora vocal automática</h3>

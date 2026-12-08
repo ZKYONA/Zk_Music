@@ -1,3 +1,4 @@
+import {createNeuralHandler} from "./neural-voice.mjs";
 import {createLyricHandler} from "./local-ai.mjs";
 import {createServer} from "node:http";
 import {createReadStream} from "node:fs";
@@ -8,8 +9,9 @@ const ROOT=dirname(fileURLToPath(import.meta.url));
 const MIME={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".webmanifest":"application/manifest+json",".png":"image/png",".svg":"image/svg+xml",".ico":"image/x-icon",".flac":"audio/flac",".mp3":"audio/mpeg",".txt":"text/plain; charset=utf-8",".wav":"audio/wav",".woff2":"font/woff2",".wasm":"application/wasm"};
 const CSP="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 /** Serve only enumerated distribution files; never source files or arbitrary local paths. */
-export async function createStudioServer(directory,{localAi=false,generate,generatePlan}={}){
+export async function createStudioServer(directory,{localAi=false,generate,generatePlan,neuralVoice}={}){
  const lyrics=createLyricHandler({enabled:localAi,generate,generatePlan});
+ const neural=createNeuralHandler(neuralVoice);
  const root=resolve(directory),files=new Map();
  async function walk(dir){
   for(const item of await readdir(dir,{withFileTypes:true})){
@@ -34,6 +36,7 @@ export async function createStudioServer(directory,{localAi=false,generate,gener
   res.setHeader("Cache-Control","no-cache");
   const fail=(status,message)=>{res.writeHead(status,{"Content-Type":"text/plain; charset=utf-8"});res.end(message);};
   if(address===null||req.headers.host!==`127.0.0.1:${address}`)return fail(403,"Acceso local únicamente.");
+  if(req.url==="/api/neural-voice"){void neural(req,res,address);return;}
   if(req.url==="/api/lyrics"||req.url==="/api/producer"){void lyrics(req,res,address);return;}
   if(req.method!=="GET"&&req.method!=="HEAD"){res.setHeader("Allow","GET, HEAD");return fail(405,"Método no permitido.");}
   if(!req.url?.startsWith("/")||req.url.startsWith("//"))return fail(400,"Ruta inválida.");

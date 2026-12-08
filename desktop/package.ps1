@@ -16,6 +16,6 @@ Copy-Item 'desktop/main.cjs' $application
 Copy-Item 'desktop/package.json' $application
 Copy-Item 'dist' $application -Recurse
 New-Item -ItemType Directory -Path (Join-Path $application 'scripts') -Force | Out-Null
-Copy-Item 'scripts/serve-studio.mjs','scripts/local-ai.mjs' (Join-Path $application 'scripts')
+Copy-Item 'scripts/serve-studio.mjs','scripts/local-ai.mjs','scripts/neural-voice.mjs' (Join-Path $application 'scripts')
 Copy-Item 'desktop/LEEME.txt' $root
 Set-Content -Path (Join-Path $root 'VERSION.txt') -Value "ZK Music PRO Desktop Beta 1`nElectron $version`nElectron archive SHA-256: $expected`nBuild: $env:GITHUB_SHA"
