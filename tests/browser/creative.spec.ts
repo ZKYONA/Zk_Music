@@ -85,6 +85,13 @@ test("virtual piano inserts chords into the selected step",async({page})=>{
  await page.getByLabel("Importar muestra personal").setInputFiles({name:"nota-C4.wav",mimeType:"audio/wav",buffer:bytes});
  await expect(page.getByRole("combobox",{name:"Instrumento grabado principal"})).toHaveValue("custom");
  const sample=page.getByRole("combobox",{name:"Muestra personal",exact:true});const selected=await sample.inputValue();expect(selected).toMatch(/^[a-f0-9]{64}$/);
+ await page.getByRole("checkbox",{name:"Añadir muestra al banco",exact:true}).check();
+ await page.getByRole("combobox",{name:"Intensidad grabada",exact:true}).selectOption("40");
+ const softer=Buffer.from(bytes);for(let i=0;i<frames;i++)softer.writeInt16LE(Math.round(4000*Math.sin(i*2*Math.PI*261.626/sr)+1000*Math.sin(i*4*Math.PI*261.626/sr)),44+i*2);
+ await page.getByLabel("Importar muestra personal").setInputFiles({name:"suave-C4.wav",mimeType:"audio/wav",buffer:softer});
+ await expect(page.getByRole("heading",{name:"Banco multisample · 2/12"})).toBeVisible();
+ await expect(sample).toHaveValue(selected);
+ await expect(page.getByRole("checkbox",{name:/Añadir suave-C4.wav/})).toBeChecked();
  await page.getByRole("button",{name:"C4 paso 1",exact:true}).click();
  await page.getByRole("combobox",{name:"Compases del beat"}).selectOption("1");
  await page.getByRole("button",{name:"Generar preview del beat",exact:true}).click();
