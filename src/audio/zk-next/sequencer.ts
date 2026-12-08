@@ -2,7 +2,7 @@ import {chooseSample,validVelocityLayer,validExtraSamples} from "./sampleSelecti
 import {planLegato,legatoEnvelope,type LegatoLink} from "./instrumentLegato.ts";
 import {findSustainLoop,sustainedInstrument,sustainSample,cubicSample} from "./instrumentSustain.ts";
 import {BASS_STYLES,bassGateSteps,bassVelocity,bassSample,type BassStyle} from "./bassExpression.ts";
-import {instrumentExpression,expressionFilter} from "./instrumentExpression.ts";
+import {sampleExpression,expressionFilter} from "./instrumentExpression.ts";
 import type {PcmTake} from "./pcm";
 export const DRUMS=["kick","snare","hat","clap"] as const;
 export type Drum=typeof DRUMS[number];
@@ -12,9 +12,9 @@ export type DrumBanks=Partial<Record<Drum,Float32Array[][]>>;
 export type MelodyVoice="keys"|"pluck"|"soft";
 export const RECORDED_INSTRUMENTS=["piano","guitar","flute","harp","guitar-electric","violin","saxophone","trumpet","custom"] as const;
 export type RecordedInstrument=typeof RECORDED_INSTRUMENTS[number];
-export interface InstrumentSample {root:number;channels:Float32Array[];velocity?:number}
+export interface InstrumentSample {root:number;channels:Float32Array[];velocity?:number;nativeDynamics?:boolean}
 export type InstrumentBanks=Partial<Record<RecordedInstrument,InstrumentSample[]>>;
-export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano de cola",guitar:"Guitarra acústica",flute:"Flauta",harp:"Arpa","guitar-electric":"Guitarra eléctrica",violin:"Violín",saxophone:"Saxofón",trumpet:"Trompeta",custom:"Sampler personal"};
+export const INSTRUMENT_NAMES:Record<RecordedInstrument,string>={piano:"Piano vertical · multicapa",guitar:"Guitarra acústica de acero · multicapa",flute:"Flauta",harp:"Arpa","guitar-electric":"Guitarra eléctrica",violin:"Violín",saxophone:"Saxofón",trumpet:"Trompeta",custom:"Sampler personal"};
 export interface Melody {enabled:boolean;voice:MelodyVoice;length:1|2|4;volume:number;steps:number[][];velocities?:Record<string,number>;durations?:Record<string,number>;instrument?:RecordedInstrument;sampleId?:string;sampleIds?:string[];layer?:RecordedInstrument;layerVolume?:number;legato?:boolean}
 export type MelodyBar=Pick<Melody,"steps"|"velocities"|"durations">;
 export const DEFAULT_MELODY:Melody={enabled:false,voice:"keys",length:2,volume:65,steps:Array.from({length:16},()=>[])};
@@ -109,7 +109,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  if(stems)for(const role of BEAT_STEMS)stems[role]={sampleRate,channels:[new Float32Array(length),new Float32Array(length)]};
  function route(role:BeatStem){if(stems){[left,right]=stems[role].channels;}}
  const clipIndex=(i:number)=>p.arrangement?(i<length?i:-1):i%length;
- for(const id of [melody?.instrument,melody?.layer])if(melody?.enabled&&id){const bank=banks[id];if(!bank?.length||bank.length>12||bank.some(a=>!Number.isInteger(a.root)||a.root<24||a.root>96||a.velocity!==undefined&&!validVelocityLayer(a.velocity)||a.channels.length<1||a.channels.length>2||!a.channels[0]?.length||a.channels.some(c=>!(c instanceof Float32Array)||c.length!==a.channels[0].length||c.length>sampleRate*8)))throw new Error("No están disponibles las muestras de "+INSTRUMENT_NAMES[id]+".");}
+ for(const id of [melody?.instrument,melody?.layer])if(melody?.enabled&&id){const bank=banks[id];if(!bank?.length||bank.length>(id==="custom"?12:24)||bank.some(a=>!Number.isInteger(a.root)||a.root<24||a.root>96||a.velocity!==undefined&&!validVelocityLayer(a.velocity)||a.channels.length<1||a.channels.length>2||!a.channels[0]?.length||a.channels.some(c=>!(c instanceof Float32Array)||c.length!==a.channels[0].length||c.length>sampleRate*8)))throw new Error("No están disponibles las muestras de "+INSTRUMENT_NAMES[id]+".");}
  const kit=p.drumKit??"synth",roundRobin:Record<Drum,number>={kick:0,snare:0,hat:0,clap:0};
  if(kit!=="synth")for(const d of DRUMS){const variants=drumBanks[d];if(!variants?.length||variants.length>8||variants.some(v=>v.length<1||v.length>2||!v[0]?.length||v.some(c=>!(c instanceof Float32Array)||c.length!==v[0].length||c.length>sampleRate*3)))throw new Error("Falta una muestra de batería: "+d);}
  const sampleCounters=new Map<string,number>();
@@ -165,7 +165,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  function sampled(at:number,midi:number,id:RecordedInstrument,gate:number,volume:number,vel:number,link?:LegatoLink){
    const bank=banks[id]!,sample=chooseSample(bank,midi,vel,sampleCounters,id);
    const rate=2**((midi-sample.root)/12),available=sample.channels[0].length;
-   const expression=instrumentExpression(id,vel),{blend}=expression,articulation=legatoEnvelope(gate,expression.attack,expression.release,sustainedInstrument(id)?link:undefined),{attack,release}=articulation;gate=articulation.gate;
+   const expression=sampleExpression(id,vel,sample),{blend}=expression,articulation=legatoEnvelope(gate,expression.attack,expression.release,sustainedInstrument(id)?link:undefined),{attack,release}=articulation;gate=articulation.gate;
    const wanted=Math.round((gate+release)*sampleRate),natural=Math.floor((available-1)/rate);
    const loop=wanted>natural&&sustainedInstrument(id)?findSustainLoop(sample):null,n=loop?wanted:Math.min(natural,wanted);
    const gain=.26*volume/100*expression.gain,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009)),alpha=expressionFilter(expression.cutoff,sampleRate);

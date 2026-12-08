@@ -1,4 +1,4 @@
-import type {RecordedInstrument} from "./sequencer";
+import type {InstrumentSample,RecordedInstrument} from "./sequencer";
 const profiles:Record<RecordedInstrument,{attack:number;release:number;softHz:number;hardHz:number;curve:number}>={
  piano:{attack:.004,release:.42,softHz:1700,hardHz:18000,curve:1.3},
  guitar:{attack:.002,release:.28,softHz:2200,hardHz:18000,curve:1.15},
@@ -20,3 +20,7 @@ export function instrumentExpression(id:RecordedInstrument,velocity:number){
 }
 /** A matched one-pole lowpass in parallel with the original signal. */
 export function expressionFilter(cutoff:number,sampleRate:number){return 1-Math.exp(-2*Math.PI*Math.min(cutoff,sampleRate*.45)/sampleRate);}
+
+/** Genuine recorded dynamics already contain natural level and spectral variation.
+ * Do not apply the synthetic soft-note lowpass or a second strong velocity curve. */
+export function sampleExpression(id:RecordedInstrument,velocity:number,sample?:InstrumentSample){const e=instrumentExpression(id,velocity);return sample?.nativeDynamics?{...e,gain:.8+.2*clamp(velocity,0,1),blend:0}:e;}

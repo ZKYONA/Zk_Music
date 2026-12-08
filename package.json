@@ -12,7 +12,9 @@
     "test:browser": "playwright test",
     "test:compat": "playwright test --config playwright.compat.config.ts",
     "serve:local": "node scripts/serve-studio.mjs",
-    "package:portable": "node scripts/package-portable.mjs"
+    "package:portable": "node scripts/package-portable.mjs",
+    "prebuild": "node scripts/prepare-factory-instruments.mjs",
+    "predev": "node scripts/prepare-factory-instruments.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

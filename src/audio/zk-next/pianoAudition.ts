@@ -1,5 +1,5 @@
 import {chooseSample} from "./sampleSelection";
-import {instrumentExpression} from "./instrumentExpression";
+import {sampleExpression} from "./instrumentExpression";
 import {loadInstruments} from "./instrumentLoader";
 import type {RecordedInstrument,MelodyVoice,InstrumentSample} from "./sequencer";
 export class PianoAudition{
@@ -18,10 +18,10 @@ export class PianoAudition{
   if(generation!==this.generation||ctx.state==="closed")return;
   if(instrument&&!bank?.length)throw new Error("Instrumento no disponible.");
   while(this.voices.size>=12){const oldest=this.voices.values().next().value;if(!oldest)break;this.voices.delete(oldest);try{oldest.stop();}catch{}}
-  const start=ctx.currentTime,amp=ctx.createGain(),v=Math.max(0,Math.min(1,velocity)),expression=instrument?instrumentExpression(instrument,v):null,gain=(expression?.gain??v)*Math.max(0,Math.min(1,level/100));
+  const v=Math.max(0,Math.min(1,velocity)),sample=bank?.length?chooseSample(bank,note,v,this.sampleCounters,instrument+":"+(sampleId??"")+":"+(sampleIds??[]).join(",")):undefined;
+  const start=ctx.currentTime,amp=ctx.createGain(),expression=instrument?sampleExpression(instrument,v,sample):null,gain=(expression?.gain??v)*Math.max(0,Math.min(1,level/100));
   let source:AudioScheduledSourceNode,seconds:number,attack=.006;
-  if(bank?.length){
-   const sample=chooseSample(bank,note,v,this.sampleCounters,instrument+":"+(sampleId??"")+":"+(sampleIds??[]).join(","));
+  if(sample){
    let buffer=this.buffers.get(sample);
    if(!buffer){buffer=ctx.createBuffer(sample.channels.length,sample.channels[0].length,48000);sample.channels.forEach((c,i)=>buffer!.getChannelData(i).set(c));this.buffers.set(sample,buffer);}
    const node=ctx.createBufferSource(),rate=2**((note-sample.root)/12);node.buffer=buffer;node.playbackRate.value=rate;source=node;

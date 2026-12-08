@@ -1,3 +1,4 @@
+import factory from "./factoryBanks.json";
 import {validExtraSamples} from "./sampleSelection";
 import type {InstrumentBanks,RecordedInstrument,InstrumentSample} from "./sequencer";
 import {readCustomSample} from "./customSampler";
@@ -20,8 +21,10 @@ export async function loadInstruments(ids:readonly (RecordedInstrument|undefined
   if(!pending){
    const load=async()=>{
    const context=new OfflineAudioContext(2,1,48000),bank:InstrumentSample[]=[];
-   for(const [name,root] of notes[id]){
-    const response=await fetch(import.meta.env.BASE_URL+"instruments/"+id+"/"+name+".mp3",{signal:AbortSignal.timeout(10000)});
+   const entries=id==="piano"||id==="guitar"?factory.banks[id].map(x=>({path:"factory/"+id+"/"+x.file,root:x.root,velocity:x.velocity})):notes[id].map(([name,root])=>({path:id+"/"+name+".mp3",root,velocity:undefined}));
+   let bankPeak=0;
+   for(const {path,root,velocity} of entries){
+    const response=await fetch(import.meta.env.BASE_URL+"instruments/"+path,{signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw new Error("Falta una muestra de "+id+".");
     const bytes=await response.arrayBuffer();if(bytes.byteLength>2*1024*1024)throw new Error("Muestra demasiado grande.");
     const decoded=await context.decodeAudioData(bytes);
@@ -31,9 +34,10 @@ export async function loadInstruments(ids:readonly (RecordedInstrument|undefined
     let peak=0;for(const ch of channels)for(const x of ch)if(Number.isFinite(x))peak=Math.max(peak,Math.abs(x));
     if(peak<1e-5)throw new Error("Muestra silenciosa.");
     let start=0;while(start<Math.min(limit-1,5760)&&channels.every(ch=>Math.abs(ch[start])<peak*.005))start++;
-    const gain=Math.min(4,.9/peak);
-    bank.push({root,channels:channels.map(ch=>Float32Array.from(ch.subarray(start),x=>Number.isFinite(x)?x*gain:0))});
+    bankPeak=Math.max(bankPeak,peak);const gain=velocity===undefined?Math.min(4,.9/peak):1;
+    bank.push({root,...(velocity===undefined?{}:{velocity,nativeDynamics:true}),channels:channels.map(ch=>Float32Array.from(ch.subarray(start),x=>Number.isFinite(x)?x*gain:0))});
    }
+   if(id==="piano"||id==="guitar"){const gain=Math.min(4,.9/bankPeak);for(const sample of bank)for(const channel of sample.channels)for(let i=0;i<channel.length;i++)channel[i]*=gain;}
    return bank;
    };
    pending=load().catch(e=>{cache.delete(id);throw e;});cache.set(id,pending);
