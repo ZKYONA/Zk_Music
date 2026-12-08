@@ -32,7 +32,7 @@ export async function selectProductionMix(tracks:StudioTrack[],initial:RenderedM
    if(variant.every((t,i)=>t===tracks[i]))continue;
    progress?.(profile);attempts++;
    const candidate=await render(variant),improvement=autoMixImprovement(initial,candidate);
-   if(improvement!==null&&improvement>score){score=improvement;best={tracks:variant,result:candidate,profile,message:"Auto Mix Select: "+(profile==="club"?"impacto urbano":"balance natural")+" aceptado; mismo objetivo de master y voz intacta en las pistas. Revisa la escucha."};}
+   if(improvement!==null&&improvement>score){score=improvement;best={tracks:variant,result:candidate,profile,message:"Auto Mix Select: "+(profile==="club"?"impacto urbano":"balance natural")+" aceptado; penalización técnica reducida "+improvement.toFixed(2)+" puntos. Mismo objetivo de master y voz intacta en las pistas. Revisa la escucha."};}
   }
  }catch{return keep("una prueba falló; mezcla inicial conservada.");}
  return attempts?best:keep("sin pistas instrumentales ajustables.");
