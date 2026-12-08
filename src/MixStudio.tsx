@@ -1,3 +1,4 @@
+import {selectProductionMix} from "./audio/zk-next/autoMixSelect";
 import {reviewCompositions} from "./audio/zk-next/compositionReview";
 import {planEqMatch,acceptEqMatch,spectralDistance,EQ_MATCH_MAX_SECONDS,type EqMatchCandidate,type EqMatchTrial} from "./audio/zk-next/eqMatch";
 import {measureReference} from "./audio/zk-next/referenceClient";
@@ -347,6 +348,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
       const target=options.master??"balanced";
       let result=await renderStudioMix(next,target,{}),finalTracks=next,improveMessage="";
       if(options.autoImprove!==false&&!options.compareCompositions){const improved=await improveProduction(next,result,t=>renderStudioMix(t,target,{}));result=improved.result;finalTracks=improved.tracks;improveMessage=" "+improved.message;}
+      if(options.autoMixSelect&&!options.compareCompositions){const selection=await selectProductionMix(finalTracks,result,t=>renderStudioMix(t,target,{}),profile=>setAutoReport("Probando balance "+(profile==="club"?"urbano":"natural")+"…"));result=selection.result;finalTracks=selection.tracks;improveMessage+=" "+selection.message;}
       const title=(options.voices[0]?.file.name??options.backing?.name??options.genre).replace(/\.[^.]+$/,"").slice(0,90);
       const p:MixProject={version:1,id:crypto.randomUUID(),name:(title+" · "+(options.compareCompositions?COMPOSITION_NAMES[options.composition??"classic"]:"Producción ZK")).slice(0,120),updatedAt:Date.now(),tracks:finalTracks,master:target,tempo:r.rhythm.bpm,grid:"beat",groups:{},lyrics:options.lyrics??""};
 
