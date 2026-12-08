@@ -45,6 +45,16 @@ export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenr
   if(composition==="melodic"){p.melody.length=2;p.humanize=Math.min(70,palette.humanize+8);}
   if(composition==="rhythmic"){p.melody.length=1;p.drums.hat[7]=true;p.drums.hat[15]=true;p.humanize=Math.max(10,palette.humanize-8);}
   if(arranged&&!notes.length){const section=automaticSection(bar,count);if(section==="intro"||section==="outro"){p.drums.kick.fill(false);p.drums.snare.fill(false);p.drums.clap.fill(false);p.bass=false;p.melody.layer=undefined;p.melody.volume=section==="intro"?38:30;}else if(section==="verse"){p.drums.clap.fill(false);p.melody.layer=undefined;p.melody.volume=40;}else if(section==="bridge"){p.drums.kick.fill(false);p.drums.clap.fill(false);p.notes=p.notes.map((n,i)=>i%8===0?n:null);p.melody.steps=p.melody.steps.map((n,i)=>i%8===0?n:[]);p.melody.volume=36;p.melody.layerVolume=12;}else{p.melody.volume=52;p.melody.layerVolume=24;if(bar+1<count&&automaticSection(bar+1,count)!=="chorus")p.drums.hat[15]=true;}}
+  // Assign meaningful velocities to actual generated notes, after section pruning.
+  // Strong beats and top notes carry the phrase; secondary attacks are softer.
+  const velocities:Record<string,number>={},durations:Record<string,number>={};
+  for(let s=0;s<16;s++){const row=p.melody.steps[s],top=Math.max(...row);for(const n of row){const accent=s%8===0?110:s%4===0?94:77,variation=((Math.imul(seed+bar*31+s*11+n,1664525)>>>18)%13)-6;
+   const strength=accent+(n===top?5:-7)+variation+(mood==="energetic"?6:mood==="relaxed"?-8:0);
+   velocities[s+":"+n]=Math.max(45,Math.min(127,strength));
+   const short=composition==="rhythmic"||genre==="dembow",nextAttack=p.melody.steps.findIndex((notes,i)=>i>s&&notes.length>0),space=nextAttack<0?16-s:nextAttack-s;
+   durations[s+":"+n]=Math.max(.25,Math.min(space*.95,p.melody.length*(short?.65:.93)));
+  }}
+  p.melody.velocities=velocities;p.melody.durations=durations;
   return p;
  });
 }

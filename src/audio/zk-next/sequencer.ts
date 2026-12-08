@@ -1,3 +1,4 @@
+import {instrumentExpression,expressionFilter} from "./instrumentExpression.ts";
 import type {PcmTake} from "./pcm";
 export const DRUMS=["kick","snare","hat","clap"] as const;
 export type Drum=typeof DRUMS[number];
@@ -156,10 +157,9 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  function sampled(at:number,midi:number,id:RecordedInstrument,gate:number,volume:number,vel:number){
    const bank=banks[id]!,sample=bank.reduce((best,x)=>Math.abs(x.root-midi)<Math.abs(best.root-midi)?x:best);
    const rate=2**((midi-sample.root)/12),available=sample.channels[0].length;
-   // Preserve the different attacks and tails of recorded acoustic instruments.
-   const articulation={piano:{attack:.004,release:.42},guitar:{attack:.002,release:.28},flute:{attack:.026,release:.14},harp:{attack:.003,release:.55},"guitar-electric":{attack:.003,release:.32},violin:{attack:.045,release:.20},saxophone:{attack:.025,release:.16},trumpet:{attack:.018,release:.12},custom:{attack:.005,release:.30}}[id];
-   const {attack,release}=articulation,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
-   const gain=.26*volume/100*vel,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009));
+   const expression=instrumentExpression(id,vel),{attack,release,blend}=expression,n=Math.min(Math.floor((available-1)/rate),Math.round((gate+release)*sampleRate));
+   const gain=.26*volume/100*expression.gain,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009)),alpha=expressionFilter(expression.cutoff,sampleRate);
+   let filteredL=0,filteredR=0;
    for(let i=0;i<n;i++){
      const pos=i*rate,j=Math.floor(pos),fraction=pos-j,t=i/sampleRate;
      const attackGain=Math.min(1,t/attack),tailGain=Math.max(0,Math.min(1,(gate+release-t)/release));
@@ -171,8 +171,10 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
        const value=b+.5*f*(d-a+f*(2*a-5*b+4*d-e+f*(3*(b-d)+e-a)));
        return Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
      };
-     left[index]+=interp(sample.channels[0])*envelope*gain*(1-Math.max(0,pan));
-     right[index]+=interp(sample.channels[1]??sample.channels[0])*envelope*gain*(1+Math.min(0,pan));
+     const rawL=interp(sample.channels[0]),rawR=interp(sample.channels[1]??sample.channels[0]);
+     filteredL+=alpha*(rawL-filteredL);filteredR+=alpha*(rawR-filteredR);
+     left[index]+=(rawL+(filteredL-rawL)*blend)*envelope*gain*(1-Math.max(0,pan));
+     right[index]+=(rawR+(filteredR-rawR)*blend)*envelope*gain*(1+Math.min(0,pan));
    }
  }
  for(let bar=0;bar<songBars(p);bar++){const current=scoreBar(p,bar),melody=current.melody;for(let s=0;s<16;s++){

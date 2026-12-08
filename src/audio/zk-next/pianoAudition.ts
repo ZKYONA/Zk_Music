@@ -1,3 +1,4 @@
+import {instrumentExpression} from "./instrumentExpression";
 import {loadInstruments} from "./instrumentLoader";
 import type {RecordedInstrument,MelodyVoice,InstrumentSample} from "./sequencer";
 export class PianoAudition{
@@ -15,21 +16,23 @@ export class PianoAudition{
   if(generation!==this.generation||ctx.state==="closed")return;
   if(instrument&&!bank?.length)throw new Error("Instrumento no disponible.");
   while(this.voices.size>=12){const oldest=this.voices.values().next().value;if(!oldest)break;this.voices.delete(oldest);try{oldest.stop();}catch{}}
-  const start=ctx.currentTime,amp=ctx.createGain(),gain=Math.max(0,Math.min(1,velocity))*Math.max(0,Math.min(1,level/100));
+  const start=ctx.currentTime,amp=ctx.createGain(),v=Math.max(0,Math.min(1,velocity)),expression=instrument?instrumentExpression(instrument,v):null,gain=(expression?.gain??v)*Math.max(0,Math.min(1,level/100));
   let source:AudioScheduledSourceNode,seconds:number,attack=.006;
   if(bank?.length){
    const sample=bank.reduce((a,b)=>Math.abs(b.root-note)<Math.abs(a.root-note)?b:a);
    let buffer=this.buffers.get(sample);
    if(!buffer){buffer=ctx.createBuffer(sample.channels.length,sample.channels[0].length,48000);sample.channels.forEach((c,i)=>buffer!.getChannelData(i).set(c));this.buffers.set(sample,buffer);}
    const node=ctx.createBufferSource(),rate=2**((note-sample.root)/12);node.buffer=buffer;node.playbackRate.value=rate;source=node;
-   seconds=Math.min(1.5,buffer.duration/rate);attack=instrument==="violin"?.045:instrument==="flute"||instrument==="saxophone"?.026:instrument==="trumpet"?.018:.005;
+   seconds=Math.min(1.5,buffer.duration/rate);attack=expression?.attack??.005;
   }else{
    const node=ctx.createOscillator();node.type=voice==="soft"?"sine":voice==="pluck"?"triangle":"triangle";node.frequency.value=440*2**((note-69)/12);source=node;seconds=voice==="pluck"?.45:.8;attack=voice==="soft"?.025:.005;
   }
   const a=Math.min(attack,seconds*.2),end=start+seconds;
   amp.gain.setValueAtTime(0,start);amp.gain.linearRampToValueAtTime(gain,start+a);amp.gain.setValueAtTime(gain,start+Math.max(a,seconds*.55));amp.gain.linearRampToValueAtTime(0,end);
-  source.connect(amp).connect(output);this.voices.add(source);
-  source.onended=()=>{this.voices.delete(source);source.disconnect();amp.disconnect();};
+  const extra:AudioNode[]=[];
+  if(expression&&expression.blend>0){const filter=ctx.createBiquadFilter(),dry=ctx.createGain(),wet=ctx.createGain();filter.type="lowpass";filter.frequency.value=Math.min(expression.cutoff,ctx.sampleRate*.45);filter.Q.value=.1;dry.gain.value=1-expression.blend;wet.gain.value=expression.blend;source.connect(dry).connect(amp);source.connect(filter).connect(wet).connect(amp);extra.push(filter,dry,wet);}else source.connect(amp);
+  amp.connect(output);this.voices.add(source);
+  source.onended=()=>{this.voices.delete(source);source.disconnect();amp.disconnect();for(const node of extra)node.disconnect();};
   source.start(start);source.stop(end);
  }
  stop(){this.generation++;for(const source of this.voices)try{source.stop();}catch{}this.voices.clear();}
