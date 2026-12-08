@@ -305,7 +305,7 @@ test("chanteo rhythmic input estimates the beat tempo and applies selected urban
  await page.getByRole("checkbox",{name:"Crear doble estéreo de la primera voz principal"}).check();await page.getByRole("slider",{name:"Reducción instrumental durante la voz"}).fill("4");
  await expect(page.getByRole("checkbox",{name:"Ajustar ritmo a la voz"})).toBeChecked();
  await page.getByRole("button",{name:"Producir canción desde mi voz",exact:true}).click();
- const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*96 BPM estimados.*master /,{timeout:90000});
+ const result=page.getByRole("region",{name:"Resultado de producción automática",exact:true});await expect(result.getByRole("status")).toHaveText(/Canción producida y proyecto guardado.*96 BPM estimados.*Flow:.*master /,{timeout:90000});
  await expect(page.getByRole("combobox",{name:"Preset de masterización"})).toHaveValue("loud");await expect(result.getByRole("button",{name:"Descargar canción WAV"})).toBeEnabled();
  await expect(page.getByRole("textbox",{name:"Nombre pista 3",exact:true})).toHaveValue("Doble vocal · estéreo");await expect(result.getByRole("status")).toHaveText(/espacio vocal .*doble estéreo/);
 });
