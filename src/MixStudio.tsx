@@ -1,3 +1,4 @@
+import {reviewCompositions} from "./audio/zk-next/compositionReview";
 import {planEqMatch,acceptEqMatch,spectralDistance,EQ_MATCH_MAX_SECONDS,type EqMatchCandidate,type EqMatchTrial} from "./audio/zk-next/eqMatch";
 import {measureReference} from "./audio/zk-next/referenceClient";
 import type {ReferenceMetrics} from "./audio/zk-next/referenceMatch";
@@ -350,7 +351,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
       const p:MixProject={version:1,id:crypto.randomUUID(),name:(title+" · "+(options.compareCompositions?COMPOSITION_NAMES[options.composition??"classic"]:"Producción ZK")).slice(0,120),updatedAt:Date.now(),tracks:finalTracks,master:target,tempo:r.rhythm.bpm,grid:"beat",groups:{},lyrics:options.lyrics??""};
 
       const report="Canción producida y proyecto guardado · "+["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][r.key.root]+" "+(r.key.scale==="major"?"mayor":"menor")+" · "+r.voices.length+" voces · "+r.regions+" regiones detectadas · "+r.corrected+" correcciones · "+r.rhythm.bpm+" BPM"+(r.rhythm.automatic?" estimados · entrada "+r.rhythm.phase.toFixed(3)+" s · ajuste de rejilla "+Math.round(r.rhythm.confidence*100)+"%":" elegidos (sin ajuste automático de entrada)")+(r.phraseReport.moved?" · "+r.phraseReport.moved+" frases ajustadas (máx. "+r.phraseReport.maxShiftMs.toFixed(0)+" ms)":"")+(r.flowReport?" · Flow: "+r.flowReport.softenedNotes+" notas suavizadas, "+r.flowReport.removedHats+" hi-hats reducidos, "+r.flowReport.responseHats+" respuestas":"")+(r.harmonicReport?" · Acordes: "+r.harmonicReport.chordChanges+" cambios · "+r.harmonicReport.supportedBars+" compases con evidencia vocal"+(r.harmonicReport.matchedPercent===null?" · progresión de estilo":" · "+r.harmonicReport.matchedPercent+"% coincidencia de notas claras")+" · "+r.harmonicReport.fallbackBars+" compases de respaldo":"")+(r.neuralReports.length?" · Neural Voice: "+r.neuralReports.filter(n=>n.status==="accepted").length+"/"+r.neuralReports.length+" voces aceptadas; "+r.neuralReports.filter(n=>n.status!=="accepted").length+" sin limpieza neuronal"+(r.neuralReports.some(n=>n.status==="too-long")?" (límite 30 s)":"")+(r.neuralReports.some(n=>n.status==="unavailable")?" (motor no disponible en alguna toma)":""):"")+(r.vocalFxPlans.some(Boolean)?" · Vocal FX: "+r.vocalFxPlans.filter(Boolean).length+" perfiles editables · "+r.vocalFxPlans.filter(p=>p?.measured).length+" analizados":"")+(r.deessDb>.1?" · de-esser "+r.deessDb.toFixed(1)+" dB":"")+(r.duckDb>.1?" · espacio vocal "+r.duckDb.toFixed(1)+" dB":"")+(r.parts.length?" · 3 pistas de instrumental":options.splitBeat&&options.mode!=="existing"?" · instrumental estéreo por límite de memoria":"")+(r.double?" · doble estéreo":"")+(r.harmony?" · armonía "+r.harmonyNotes+" notas":options.harmony&&options.harmony!=="off"?" · sin notas claras para armonía":"")+(result.master?.outputLufs!=null?" · master "+result.master.outputLufs.toFixed(1)+" LUFS estimados":"")+". Revisa la preescucha."+improveMessage;
-      return {style:options.composition??"classic",project:p,result,report};
+      return {style:options.composition??"classic",project:p,result,report,harmonicReport:r.harmonicReport};
   }
   async function saveProduction(candidate:CompositionCandidate){
     const {project:p,result,report}=candidate;
@@ -370,7 +371,9 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
       if(options.compareCompositions){
         const versions:CompositionCandidate[]=[];
         for(const style of COMPOSITION_STYLES){setAutoReport("Composición "+(versions.length+1)+"/3 · "+COMPOSITION_NAMES[style]+"…");versions.push(await buildProduction({...options,composition:style},seed));}
-        setCompositions(versions);setAutoReport("3 composiciones listas. Elige cuál guardar.");
+        const review=reviewCompositions(versions),recommended=versions.find(v=>v.style===review.recommended);
+        if(options.autoSelectComposition&&recommended){await saveProduction({...recommended,report:recommended.report+" Selección técnica automática: "+COMPOSITION_NAMES[recommended.style]+". "+review.reason});}
+        else{setCompositions(versions);setAutoReport("3 composiciones listas. Elige cuál guardar.");}
       }else await saveProduction(await buildProduction(options,seed));
     }catch(e){setAutoReport("");setError(e instanceof Error?e.message:"No se pudo producir la canción.");}finally{lock.current=false;setBusy(false);}
   }

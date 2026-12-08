@@ -143,7 +143,7 @@ export default function App() {
   const signatureRecommendation=recommendSignature(signature);
   function changeSignature(p:Signature){setSignature(p);if(!p.enabled||(!recommendSignature(p).composition&&!recommendSignature(p).mix))setApplySignature(false);if(!saveSignature(p))setError("No se pudieron guardar las preferencias musicales.");}
   function learnSignature(choice:Parameters<typeof recordSignature>[1]){if(!signature.enabled)return;changeSignature(recordSignature(signature,choice));}
-  const [quickSplit,setQuickSplit]=useState(false),[quickCompare,setQuickCompare]=useState(false),[quickImprove,setQuickImprove]=useState(true),[quickFlow,setQuickFlow]=useState(true),[quickHarmonyPlan,setQuickHarmonyPlan]=useState(true),[quickNeural,setQuickNeural]=useState(false),[quickVocalFx,setQuickVocalFx]=useState(true);
+  const [quickSplit,setQuickSplit]=useState(false),[quickCompare,setQuickCompare]=useState(false),[quickAutoSelect,setQuickAutoSelect]=useState(false),[quickImprove,setQuickImprove]=useState(true),[quickFlow,setQuickFlow]=useState(true),[quickHarmonyPlan,setQuickHarmonyPlan]=useState(true),[quickNeural,setQuickNeural]=useState(false),[quickVocalFx,setQuickVocalFx]=useState(true);
   const [beatSeconds,setBeatSeconds]=useState(30),[quickBeatBpm,setQuickBeatBpm]=useState(94),[beatRoot,setBeatRoot]=useState("9:minor");
   const [pendingProduction,setPendingProduction]=useState<{id:string;options:VoiceProductionOptions}|null>(null);
   const [activePage,setActivePage]=useState<StudioPage>("record");
@@ -382,7 +382,7 @@ export default function App() {
     if(recordingLock.current||recording||busy||mixOpen||editingTake||calibrating)return;
     const [root,scale]=beatRoot.split(":");
     engineRef.current?.stopBeat();engineRef.current?.setMonitor(false);setMonitor(false);
-    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,harmonicPlanning:quickHarmonyPlan,splitBeat:quickSplit,compareCompositions:quickCompare,autoImprove:quickImprove,composition:applySignature?signatureRecommendation.composition:undefined,master:applySignature&&signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
+    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,harmonicPlanning:quickHarmonyPlan,splitBeat:quickSplit,compareCompositions:quickCompare,autoSelectComposition:quickCompare&&quickAutoSelect,autoImprove:quickImprove,composition:applySignature?signatureRecommendation.composition:undefined,master:applySignature&&signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
     setPendingProduction({id:crypto.randomUUID(),options});setStatus("Generando instrumental…");setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);
   }
   async function enableMic() {
@@ -440,7 +440,7 @@ export default function App() {
   async function startRecording(automatic=false) {
     if (recordingLock.current || calibrating || busy || mixOpen || editingTake) return;
     const mode:CaptureMode=automatic?"dry":captureMode;
-    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery,flow:quickFlow,harmonicPlanning:quickHarmonyPlan,neuralClean:quickNeural,vocalFx:quickVocalFx,splitBeat:quickSplit,compareCompositions:quickCompare,autoImprove:quickImprove,composition:applySignature?signatureRecommendation.composition:undefined,master:applySignature&&signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].master:"balanced" as const};
+    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery,flow:quickFlow,harmonicPlanning:quickHarmonyPlan,neuralClean:quickNeural,vocalFx:quickVocalFx,splitBeat:quickSplit,compareCompositions:quickCompare,autoSelectComposition:quickCompare&&quickAutoSelect,autoImprove:quickImprove,composition:applySignature?signatureRecommendation.composition:undefined,master:applySignature&&signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].master:"balanced" as const};
     setQuickRecording(automatic);
     recordingLock.current = true;
     setBusy(true);
@@ -476,7 +476,7 @@ export default function App() {
         else if(take.duration<.5){setStatus("Toma guardada, pero demasiado corta para producción automática. Graba al menos medio segundo.");}
         else{
           engineRef.current!.stopBeat();engineRef.current!.setMonitor(false);setMonitor(false);
-          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,flow:quick.flow,harmonicPlanning:quick.harmonicPlanning,neuralClean:quick.neuralClean,vocalFx:quick.vocalFx,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:quick.master,doubleVoice:false,splitBeat:quick.splitBeat,compareCompositions:quick.compareCompositions,autoImprove:quick.autoImprove,composition:quick.composition};
+          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,flow:quick.flow,harmonicPlanning:quick.harmonicPlanning,neuralClean:quick.neuralClean,vocalFx:quick.vocalFx,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:quick.master,doubleVoice:false,splitBeat:quick.splitBeat,compareCompositions:quick.compareCompositions,autoSelectComposition:quick.autoSelectComposition,autoImprove:quick.autoImprove,composition:quick.composition};
           setPendingProduction({id:crypto.randomUUID(),options});setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);setStatus("Voz capturada. Creando beat, afinación, mezcla y master automáticamente…");
         }
       }
@@ -695,6 +695,7 @@ export default function App() {
             </div>
             <label className="toggle-row"><input type="checkbox" aria-label="Pistas independientes PRO" checked={quickSplit} disabled={recording||busy||mixOpen} onChange={e=>setQuickSplit(e.target.checked)}/><span>Pistas independientes PRO</span></label>
             <label className="toggle-row"><input type="checkbox" aria-label="Comparar composiciones rápidas" checked={quickCompare} disabled={recording||busy||mixOpen} onChange={e=>{setQuickCompare(e.target.checked);if(e.target.checked&&beatSeconds>30)setBeatSeconds(30);}}/><span>Composition Lab · 3 arreglos (máx. 30 s)</span></label>
+            {quickCompare&&<label className="toggle-row"><input type="checkbox" aria-label="Guardar recomendación rápida automática" checked={quickAutoSelect} disabled={recording||busy||mixOpen} onChange={e=>setQuickAutoSelect(e.target.checked)}/><span>Guardar recomendación técnica si hay ventaja clara</span></label>}
             {signature.enabled&&<label className="toggle-row"><input type="checkbox" aria-label="Aplicar mi sonido Signature" checked={applySignature} disabled={recording||busy||mixOpen||(!signatureRecommendation.composition&&!signatureRecommendation.mix)} onChange={e=>setApplySignature(e.target.checked)}/><span>Aplicar mi sonido Signature{applySignature?" · "+(signatureRecommendation.composition?COMPOSITION_NAMES[signatureRecommendation.composition]:"Clásica")+" / "+(signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].name:"Equilibrado"):""}</span></label>}
             <label className="toggle-row"><input type="checkbox" aria-label="Adaptar beat rápido al fraseo" checked={quickFlow} disabled={recording||busy||mixOpen} onChange={e=>setQuickFlow(e.target.checked)}/><span>Flow Intelligence · adaptar beat a tu grabación</span></label>
             <label className="toggle-row"><input type="checkbox" aria-label="Plan armónico automático rápido" checked={quickHarmonyPlan} disabled={recording||busy||mixOpen} onChange={e=>setQuickHarmonyPlan(e.target.checked)}/><span>Harmonic Intelligence · planificar progresión completa</span></label>
