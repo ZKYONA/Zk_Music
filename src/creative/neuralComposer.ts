@@ -1,3 +1,4 @@
+import {harmonize} from "../audio/zk-next/harmonyEngine.ts";
 import {validatePattern,type Pattern,type MelodyBar,type SongSection} from "../audio/zk-next/sequencer.ts";
 export interface ScoreEvent{step:number;degree:number;length:number;velocity:number}
 export interface NeuralScore{scale:"major"|"minor";bars:ScoreEvent[][]}
@@ -29,7 +30,7 @@ export function scorePattern(base:Pattern,root:number,value:unknown):Pattern{
   }
   return {steps:steps.map(s=>s.sort((a,b)=>a-b)),velocities,durations};
  });
- const {arrangement:_,melodyBars:__,bassBars:___,...pattern}=base;
+ const {arrangement:_,melodyBars:__,bassBars:___,harmony:____,...pattern}=base;
  return validatePattern({...pattern,bars:4,notes:base.notes.map(n=>n===null?null:36+root),melody:{...base.melody,enabled:true,...bars[0]},melodyBars:{"1":bars[1],"2":bars[2],"3":bars[3]}});
 }
 
@@ -59,5 +60,5 @@ export function songScorePattern(base:Pattern,root:number,verseValue:unknown,son
  const bars=[v[0],v[1],...v,...c,sparse(tonic+7,72),sparse(tonic,68),c[0],c[1],c[2],sparse(tonic,65)];
  const degrees=[song.verseRoots[0],song.verseRoots[1],...song.verseRoots,...song.chorusRoots,4,0,song.chorusRoots[0],song.chorusRoots[1],song.chorusRoots[2],0];
  const bass=degrees.map(d=>base.notes.map(n=>n===null?null:36+((root+scale[d])%12)));
- return validatePattern({...vp,bars:16,arrangement:NEURAL_SONG_SECTIONS.map(s=>({...s})),notes:bass[0],bassBars:Object.fromEntries(bass.slice(1).map((b,i)=>[String(i+1),b])),melody:{...vp.melody!,...bars[0]},melodyBars:Object.fromEntries(bars.slice(1).map((b,i)=>[String(i+1),b]))});
+ return validatePattern({...vp,harmony:{enabled:true,instrument:"soft",volume:24,bars:harmonize(root,verse.scale,degrees,bars)},bars:16,arrangement:NEURAL_SONG_SECTIONS.map(s=>({...s})),notes:bass[0],bassBars:Object.fromEntries(bass.slice(1).map((b,i)=>[String(i+1),b])),melody:{...vp.melody!,...bars[0]},melodyBars:Object.fromEntries(bars.slice(1).map((b,i)=>[String(i+1),b]))});
 }

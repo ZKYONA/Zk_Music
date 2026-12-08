@@ -1,3 +1,4 @@
+import {harmonyEvents} from "./harmonyEngine.ts";
 import {bassGateSteps,bassVelocity} from "./bassExpression.ts";
 import {DRUMS,validatePattern,songBars,scoreBar,noteDurationSteps,type Pattern,type Drum} from "./sequencer.js";
 const PPQ=480,STEP=PPQ/4;
@@ -32,7 +33,7 @@ function noteEvents(notes:Note[],channel:number):Event[]{
  */
 export function exportMidi(input:Pattern):Uint8Array{
  const p=validatePattern(input),end=songBars(p)*16*STEP,tempo=Math.round(60_000_000/p.bpm);
- const drums:Note[]=[],bass:Note[]=[],melody:Note[]=[],layerNotes:Note[]=[];
+ const drums:Note[]=[],bass:Note[]=[],melody:Note[]=[],layerNotes:Note[]=[],harmony:Note[]=[];
  const add=(dest:Note[],tick:number,duration:number,pitch:number,velocity:number)=>dest.push({tick,end:Math.min(end,tick+duration),pitch,velocity});
  for(let b=0;b<songBars(p);b++){const current=scoreBar(p,b);for(let s=0;s<16;s++){
   const tick=Math.round((b*16+s+(s%2?p.swing/100:0))*STEP);
@@ -40,9 +41,11 @@ export function exportMidi(input:Pattern):Uint8Array{
   const n=current.notes[s];if(current.bass&&n!==null)add(bass,tick,Math.round(STEP*bassGateSteps(current.notes,s,current.swing,current.bassStyle,current.humanize)),n,bassVelocity(s,current.bassStyle));
   const m=current.melody;if(m?.enabled&&m.volume>0)for(const pitch of m.steps[s]){add(melody,tick,Math.round(STEP*noteDurationSteps(m,s,pitch)),pitch,Math.max(1,Math.round(m.volume*(m.velocities?.[s+":"+pitch]??127)/100)));if(m.layer&&(m.layerVolume??35)>0)add(layerNotes,tick,Math.round(STEP*noteDurationSteps(m,s,pitch)),pitch,Math.max(1,Math.round(m.volume*(m.velocities?.[s+":"+pitch]??127)/100*(m.layerVolume??35)/100)));}
  }}
+ if(p.harmony?.enabled)for(let b=0;b<songBars(p);b++)for(const n of harmonyEvents(p,b))add(harmony,(b*16+n.step)*STEP,Math.round(n.length*STEP),n.pitch,Math.max(1,Math.round(n.velocity*p.harmony.volume/100)));
  const conductor=track("ZK Music tempo",[{tick:0,order:0,bytes:meta(81,[(tempo>>16)&255,(tempo>>8)&255,tempo&255])},{tick:0,order:1,bytes:meta(88,[4,2,24,8])}],end);
  const parts=[conductor,track("Drums",noteEvents(drums,9),end)];
  if(p.bass)parts.push(track("Bass",[{tick:0,order:-1,bytes:[0xc0,38]},...noteEvents(bass,0)],end));
  if(p.melody?.enabled){const programs={piano:0,guitar:24,flute:73,harp:46,"guitar-electric":27,violin:40,saxophone:65,trumpet:56,custom:0};const program=p.melody.instrument?programs[p.melody.instrument]:p.melody.voice==="keys"?0:p.melody.voice==="pluck"?24:89;parts.push(track("Melody",[{tick:0,order:-1,bytes:[0xc1,program]},...noteEvents(melody.map(n=>({...n})),1)],end));if(p.melody.layer&&(p.melody.layerVolume??35)>0){const layer=layerNotes;parts.push(track("Melody layer",[{tick:0,order:-1,bytes:[0xc2,programs[p.melody.layer]]},...noteEvents(layer,2)],end));}}
+ if(p.harmony?.enabled&&p.harmony.volume>0){const program=p.harmony.instrument==="piano"?0:p.harmony.instrument==="guitar"?25:89;parts.push(track("Harmony",[{tick:0,order:-1,bytes:[0xc3,program]},...noteEvents(harmony,3)],end));}
  return Uint8Array.from([...chunk("MThd",[0,1,0,parts.length,PPQ>>8,PPQ&255]),...parts.flat()]);
 }
