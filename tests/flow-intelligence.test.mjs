@@ -25,9 +25,10 @@ test("no melodic reply under continuous vocals, over sustained accompaniment or 
 });
 test("a phrase crossing the bar boundary can receive a reply in the following bar",()=>{
  const p=chordPattern(),mask=new Uint8Array(200);mask.fill(1,80,100);
+ p.melody.durations={"0:60":.65,"0:64":.65,"0:67":.65};p.drums.hat[1]=false;
  const {patterns:out,report}=adaptFlow([p,p],mask,0,4);
  assert.equal(report.responseNotes,1);assert.deepEqual(out[1].melody.steps[1],[64]);
- assert.equal(out[1].drums.hat[1],true);
+ assert.equal(out[1].drums.hat[1],true);assert.ok(report.responseHats>=1);
 });
 test("flow rejects malformed activity masks",()=>{
  const mask=new Uint8Array(100);mask[0]=2;assert.throws(()=>adaptFlow([pattern()],mask,0,2),/inválido/);
