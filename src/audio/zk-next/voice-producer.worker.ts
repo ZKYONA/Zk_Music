@@ -1,3 +1,5 @@
+import {Rnnoise} from "@shiguredo/rnnoise-wasm";
+import {guardedNeuralClean,type NeuralGuardReport} from "./neuralGuard";
 import {vocalActivity,adaptFlow,type FlowReport} from "./flowIntelligence";
 import {planDiatonicHarmony,renderDiatonicHarmony,type HarmonyMode} from "./diatonicHarmony";
 import {applyPhraseTiming,type PhraseTimingReport} from "./phraseTiming";
@@ -11,7 +13,7 @@ import {enhanceVoice} from "./vocalAssistant";
 import {wav24,analyzePcm,pcmStats,type PcmTake} from "./pcm";
 import type {BeatGenre,BeatMood} from "./beatAssistant";
 type Source={take:PcmTake;offset:number;role?:"lead"|"backing"};
-self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number;harmony?:HarmonyMode;splitBeat?:boolean;composition?:CompositionStyle;flow?:boolean;harmonicPlanning?:boolean}>)=>{
+self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number;harmony?:HarmonyMode;splitBeat?:boolean;composition?:CompositionStyle;flow?:boolean;harmonicPlanning?:boolean;neuralClean?:boolean}>)=>{
  try{
  const {mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed}=e.data;
  if(!["voice","instrumental","existing"].includes(mode)||!Array.isArray(voices)||voices.length>3||mode==="instrumental"&&voices.length!==0||mode!=="instrumental"&&voices.length===0||mode==="existing"&&(!backing||!e.data.key)||mode!=="existing"&&backing||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isFinite(strength)||strength<0||strength>100)throw Error("Configuración de producción inválida.");
@@ -32,8 +34,19 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  const key=e.data.key??(delivery==="rap"?null:estimated)??(mode==="instrumental"||delivery==="rap"?{root:9,scale:"minor" as const,coverage:0}:null);
  if(!key)throw Error("No se detectaron notas claras. Para rap o voz hablada, elige la tonalidad manualmente.");
  if(!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Tonalidad inválida.");
+ const neuralReports:NeuralGuardReport[]=[];
+ const cleanedSources=voices.map(v=>v.take);
+ if(e.data.neuralClean&&voices.length){
+  let engine:Awaited<ReturnType<typeof Rnnoise.load>>|undefined;
+  if(voices.some(v=>v.take.channels.length===1&&v.take.channels[0].length<=48000*30)){try{engine=await Rnnoise.load();if(engine.frameSize!==480)engine=undefined;}catch{}}
+  for(let i=0;i<voices.length;i++){const t=voices[i].take;
+   if(t.channels[0].length>48000*30){neuralReports.push({status:"too-long",quietReductionDb:null,activeLossDb:null});continue;}
+   if(!engine||t.channels.length!==1){neuralReports.push({status:"unavailable",quietReductionDb:null,activeLossDb:null});continue;}
+   const result=guardedNeuralClean(t.channels[0],()=>engine!.createDenoiseState(),delivery==="rap"?.45:.25);neuralReports.push(result.report);cleanedSources[i]={sampleRate:48000,channels:[result.output]};
+  }
+ }
  let corrected=0,deessDb=0,duckDb=0;
- const processed=voices.map((v,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);const tuning=correctVocalNotesWithReport(v.take,edits);corrected+=tuning.applied;const enhanced=enhanceVoice(tuning.take,delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
+ const processed=voices.map((_,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);const tuning=correctVocalNotesWithReport(cleanedSources[i],edits);corrected+=tuning.applied;const enhanced=enhanceVoice(tuning.take,delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
  let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;let harmonicReport:VocalHarmonyReport|undefined;
  if(!backing){
   const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start);const vocalNotes=delivery==="rap"?[]:shifted,plan=e.data.harmonicPlanning!==false?planVocalHarmony(vocalNotes,key,rhythm.bpm,Math.ceil((duration-rhythm.phase)/(240/rhythm.bpm)),e.data.composition):undefined;harmonicReport=plan?.report;
@@ -51,6 +64,6 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  const harmonyPlan=harmonyIndex>=0?planDiatonicHarmony(sets[harmonyIndex],key,harmonyMode):[];
  const harmonyTake=harmonyPlan.length?deessVoice(enhanceVoice(renderDiatonicHarmony(voices[harmonyIndex].take,harmonyPlan),"clean").take).take:undefined;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=beat?pack(beat):undefined,parts=stems?BEAT_STEMS.map(role=>({role,...pack(stems![role])})):[],double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined,harmony=harmonyTake?pack(harmonyTake):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,neuralReports,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };
