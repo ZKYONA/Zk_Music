@@ -3,6 +3,17 @@ import type {CompositionStyle,VocalHarmonyReport} from "./voiceProducer";
 export interface RankedCandidateInput{style:CompositionStyle;result:QualityMetrics;harmonicReport?:VocalHarmonyReport}
 export interface CandidateScore{style:CompositionStyle;gap:number;limiting:number;peak:number;coverage:number|null;crest:number;crestLoss:number;score:number}
 export interface CompositionReview{scores:CandidateScore[];excluded:{style:CompositionStyle;reason:string}[];recommended:CompositionStyle|null;reason:string}
+/** Test whether the nominal winner remains preferable under different
+ * reasonable technical priorities. This is not a statistical confidence score. */
+export function stableTechnicalWinner(scores:CandidateScore[]):boolean{
+ if(scores.length<2)return false;
+ const winner=scores[0];
+ for(const limiting of [.35,.85])for(const dynamics of [.2,.6])for(const harmonic of [.02,.06]){
+  const penalty=(s:CandidateScore)=>s.gap+limiting*s.limiting+dynamics*Math.max(0,s.crestLoss-1)+(s.coverage===null?0:(100-s.coverage)*harmonic);
+  if(scores.slice(1).some(s=>penalty(s)-penalty(winner)<.15))return false;
+ }
+ return true;
+}
 const styles=["classic","melodic","rhythmic"] as const;
 const empty=(reason:string):CompositionReview=>({scores:[],excluded:[],recommended:null,reason});
 const validStats=(s:QualityMetrics["stats"])=>[s.peakDb,s.rmsDb,s.duration].every(Number.isFinite)&&s.duration>0&&s.duration<=30.001&&s.rmsDb>=-65&&s.peakDb<=0&&s.peakDb>=s.rmsDb;
@@ -34,5 +45,6 @@ export function reviewCompositions(candidates:RankedCandidateInput[]):Compositio
  // Do not trade a material loss of vocal chord-tone overlap for loudness.
  if(useCoverage&&best.coverage!==null&&Math.max(...scores.map(s=>s.coverage??0))-best.coverage>5)return {scores,excluded,recommended:null,reason:"La ventaja técnica implica menor coincidencia armónica vocal. Escucha y elige manualmente."};
  if(second.score-best.score<.35)return {scores,excluded,recommended:null,reason:"Diferencia técnica pequeña: escucha y elige tu estilo."};
- return {scores,excluded,recommended:best.style,reason:"Menor penalización técnica por sonoridad, limitación y factor de cresta"+(useCoverage?" y coincidencia armónica vocal":"")+". No mide creatividad ni éxito comercial."};
+ if(!stableTechnicalWinner(scores))return {scores,excluded,recommended:null,reason:"La recomendación depende de la importancia asignada a las métricas. Compara las versiones a volumen igualado."};
+ return {scores,excluded,recommended:best.style,reason:"Ventaja estable con diferentes prioridades técnicas. Menor penalización técnica por sonoridad, limitación y factor de cresta"+(useCoverage?" y coincidencia armónica vocal":"")+". No mide creatividad ni éxito comercial."};
 }
