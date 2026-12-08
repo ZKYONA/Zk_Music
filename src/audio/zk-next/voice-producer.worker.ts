@@ -5,13 +5,13 @@ import {MAX_PRODUCTION_SECONDS,chooseBeatTracks} from "./productionLimits";
 import {deessVoice,duckBacking,stereoDouble} from "./vocalFinish";
 import {vocalOnsets,estimateVocalRhythm,type VocalDelivery,type RhythmEstimate} from "./vocalTiming";
 import {analyzeVocalNotes,suggestPitchEdits,correctVocalNotesWithReport} from "./vocalPitch";
-import {inferVocalKey,vocalBarPatterns,productionDuration,type VocalKey,type ProductionMode,type CompositionStyle} from "./voiceProducer";
+import {inferVocalKey,vocalBarPatterns,planVocalHarmony,productionDuration,type VocalHarmonyReport,type VocalKey,type ProductionMode,type CompositionStyle} from "./voiceProducer";
 import {renderPattern,renderPatternStems,BEAT_STEMS,type BeatStemAudio,type InstrumentBanks,type DrumBanks} from "./sequencer";
 import {enhanceVoice} from "./vocalAssistant";
 import {wav24,analyzePcm,pcmStats,type PcmTake} from "./pcm";
 import type {BeatGenre,BeatMood} from "./beatAssistant";
 type Source={take:PcmTake;offset:number;role?:"lead"|"backing"};
-self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number;harmony?:HarmonyMode;splitBeat?:boolean;composition?:CompositionStyle;flow?:boolean}>)=>{
+self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:PcmTake;seconds:number;bpm:number;genre:BeatGenre;mood:BeatMood;strength:number;banks:InstrumentBanks;drums:DrumBanks;seed:number;key?:VocalKey;arranged?:boolean;autoTiming?:boolean;delivery?:VocalDelivery;deess?:boolean;duckDb?:number;doubleVoice?:boolean;phraseTiming?:number;harmony?:HarmonyMode;splitBeat?:boolean;composition?:CompositionStyle;flow?:boolean;harmonicPlanning?:boolean}>)=>{
  try{
  const {mode,voices,backing,seconds,bpm,genre,mood,strength,banks,drums,seed}=e.data;
  if(!["voice","instrumental","existing"].includes(mode)||!Array.isArray(voices)||voices.length>3||mode==="instrumental"&&voices.length!==0||mode!=="instrumental"&&voices.length===0||mode==="existing"&&(!backing||!e.data.key)||mode!=="existing"&&backing||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isFinite(strength)||strength<0||strength>100)throw Error("Configuración de producción inválida.");
@@ -34,9 +34,10 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  if(!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Tonalidad inválida.");
  let corrected=0,deessDb=0,duckDb=0;
  const processed=voices.map((v,i)=>{const edits=delivery==="rap"?suggestPitchEdits(sets[i].filter(n=>n.end-n.start>=.20&&n.confidence>=.93),{root:key.root,scale:"chromatic"},Math.min(strength,35),.93):suggestPitchEdits(sets[i],key,strength,.85);const tuning=correctVocalNotesWithReport(v.take,edits);corrected+=tuning.applied;const enhanced=enhanceVoice(tuning.take,delivery==="rap"?"punch":"clean").take;if(e.data.deess===false)return enhanced;const cleaned=deessVoice(enhanced);deessDb=Math.max(deessDb,cleaned.reductionDb);return cleaned.take;});
- let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;
+ let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;let harmonicReport:VocalHarmonyReport|undefined;
  if(!backing){
-  const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start);let patterns=vocalBarPatterns(delivery==="rap"?[]:shifted,key,genre,mood,rhythm.bpm,duration-rhythm.phase,seed,!!e.data.arranged,e.data.composition);const frames=Math.round(duration*48000);
+  const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start);const vocalNotes=delivery==="rap"?[]:shifted,plan=e.data.harmonicPlanning!==false?planVocalHarmony(vocalNotes,key,rhythm.bpm,Math.ceil((duration-rhythm.phase)/(240/rhythm.bpm)),e.data.composition):undefined;harmonicReport=plan?.report;
+  let patterns=vocalBarPatterns(vocalNotes,key,genre,mood,rhythm.bpm,duration-rhythm.phase,seed,!!e.data.arranged,e.data.composition,plan?.degrees);const frames=Math.round(duration*48000);
   if(mode==="voice"&&e.data.flow!==false){const adapted=adaptFlow(patterns,vocalActivity(voices,duration),rhythm.phase,duration);patterns=adapted.patterns;flowReport=adapted.report;}
   const blank=():PcmTake=>({sampleRate:48000,channels:[new Float32Array(frames),new Float32Array(frames)]});
   if(beatTracks===3)stems={drums:blank(),bass:blank(),instruments:blank()};else beat=blank();
@@ -50,6 +51,6 @@ self.onmessage=(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing?:Pcm
  const harmonyPlan=harmonyIndex>=0?planDiatonicHarmony(sets[harmonyIndex],key,harmonyMode):[];
  const harmonyTake=harmonyPlan.length?deessVoice(enhanceVoice(renderDiatonicHarmony(voices[harmonyIndex].take,harmonyPlan),"clean").take).take:undefined;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=beat?pack(beat):undefined,parts=stems?BEAT_STEMS.map(role=>({role,...pack(stems![role])})):[],double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined,harmony=harmonyTake?pack(harmonyTake):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };

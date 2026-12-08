@@ -30,14 +30,44 @@ export function inferVocalKey(notes:PitchRegion[]):VocalKey{
  let best:VocalKey={root:0,scale:"minor",coverage:0},score=-Infinity;
  for(const scale of ["minor","major"] as const)for(let root=0;root<12;root++){const coverage=scales[scale].reduce((n,i)=>n+h[(root+i)%12],0)/total;const value=coverage+.12*h[root]/total+.05*h[(root+7)%12]/total;if(value>score){score=value;best={root,scale,coverage};}}return best;
 }
-export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenre,mood:BeatMood,bpm:number,duration:number,seed:number,arranged=false,composition:CompositionStyle="classic"):Pattern[]{
+export interface VocalHarmonyReport{supportedBars:number;fallbackBars:number;chordChanges:number;matchedPercent:number|null}
+export interface VocalHarmonyPlan{degrees:number[];report:VocalHarmonyReport}
+/** Plan the entire timeline using confident note-duration evidence and soft
+ * chord-transition costs. No voice rewriting; no claim of semantic understanding. */
+export function planVocalHarmony(notes:PitchRegion[],key:VocalKey,bpm:number,count:number,composition:CompositionStyle="classic"):VocalHarmonyPlan{
+ if(!Number.isInteger(count)||count<1||count>151||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale)||!COMPOSITION_STYLES.includes(composition))throw Error("Plan armónico inválido.");
+ const barSeconds=240/bpm,scale=scales[key.scale],chords=scale.map((_,i)=>[0,2,4].map(j=>(key.root+scale[(i+j)%7])%12));
+ const clean=notes.filter(n=>Number.isFinite(n.start)&&Number.isFinite(n.end)&&n.end-n.start>=.08&&Number.isFinite(n.midi)&&n.midi>=24&&n.midi<=96&&Number.isFinite(n.confidence)&&n.confidence>=.85&&n.confidence<=1);
+ const evidence=Array.from({length:count},(_,bar)=>{const h=weights(clean,bar*barSeconds,(bar+1)*barSeconds),total=h.reduce((a,b)=>a+b,0);return {h,total,supported:total>=.12,preferred:COMPOSITION_PROGRESSIONS[composition][bar%4]};});
+ const coverage=(bar:number,d:number)=>chords[d].reduce((n,p)=>n+evidence[bar].h[p],0);
+ const emission=(bar:number,d:number)=>{const e=evidence[bar];return (e.supported?coverage(bar,d)/e.total:0)+(d===e.preferred?(e.supported?.025:.28):0);};
+ const transition=(a:number,b:number)=>a===b?.018:.018*chords[a].filter(n=>chords[b].includes(n)).length;
+ const scores:number[][]=[],parents:number[][]=[];
+ for(let bar=0;bar<count;bar++){scores[bar]=[];parents[bar]=[];
+  for(let d=0;d<7;d++){let best=0,parent=-1;if(bar){best=-Infinity;for(let a=0;a<7;a++){const score=scores[bar-1][a]+transition(a,d);if(score>best){best=score;parent=a;}}}
+   scores[bar][d]=best+emission(bar,d);parents[bar][d]=parent;
+  }
+ }
+ let last=scores[count-1].reduce((best,v,i,a)=>v>a[best]?i:best,0);const degrees:number[]=[];
+ for(let bar=count-1;bar>=0;bar--){degrees.unshift(last);last=parents[bar][last];}
+ // Avoid trading away more than 1 percentage point of supported-note overlap
+ // for smoothness. If needed, choose best local matches, using preference for ties.
+ const total=evidence.reduce((n,e)=>n+(e.supported?e.total:0),0);
+ const matched=(path:number[])=>path.reduce((n,d,i)=>n+(evidence[i].supported?coverage(i,d):0),0);
+ const bestLocal=evidence.map((e,i)=>e.supported?Array.from({length:7},(_,d)=>d).reduce((a,b)=>coverage(i,b)>coverage(i,a)+1e-9?b:Math.abs(coverage(i,b)-coverage(i,a))<=1e-9&&b===e.preferred?b:a,e.preferred):e.preferred);
+ const accepted=total>0&&matched(bestLocal)-matched(degrees)>total*.01?bestLocal:degrees;
+ const supportedBars=evidence.filter(e=>e.supported).length;
+ return {degrees:accepted,report:{supportedBars,fallbackBars:count-supportedBars,chordChanges:accepted.slice(1).filter((d,i)=>d!==accepted[i]).length,matchedPercent:total?Math.round(100*matched(accepted)/total):null}};
+}
+export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenre,mood:BeatMood,bpm:number,duration:number,seed:number,arranged=false,composition:CompositionStyle="classic",plannedDegrees?:number[]):Pattern[]{
  if(!COMPOSITION_STYLES.includes(composition)||!Number.isFinite(duration)||duration<.25||duration>MAX_PRODUCTION_SECONDS||!Number.isInteger(bpm)||bpm<60||bpm>200||!Number.isInteger(key.root)||key.root<0||key.root>11||!["major","minor"].includes(key.scale))throw Error("Ajustes de producción inválidos (voz de hasta 3 minutos).");
  const palette=beatPalette(genre,mood),barSeconds=240/bpm,count=Math.ceil(duration/barSeconds);
+ if(plannedDegrees!==undefined&&(!Array.isArray(plannedDegrees)||plannedDegrees.length!==count||plannedDegrees.some(d=>!Number.isInteger(d)||d<0||d>6)))throw Error("Progresión planificada inválida.");
  const scale=scales[key.scale],chords=scale.map((_,i)=>[0,2,4].map(j=>{const d=i+j;return key.root+scale[d%7]+12*Math.floor(d/7);}));
  let previous=0,previousVoicing:number[]|undefined;
  return Array.from({length:count},(_,bar)=>{const h=weights(notes,bar*barSeconds,(bar+1)*barSeconds),total=h.reduce((a,b)=>a+b,0);
   const preferred=COMPOSITION_PROGRESSIONS[composition][bar%4];
-  const chosen=total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0)+(composition!=="classic"&&j===preferred?.025*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):notes.length?previous:preferred;previous=chosen;
+  const chosen=plannedDegrees?.[bar]??(total?chords.reduce((best,notes,i)=>{const rank=(c:number[],j:number)=>c.reduce((n,p)=>n+h[pc(p)],0)+.06*h[pc(c[0])]+(j===previous?.03*total:0)+(composition!=="classic"&&j===preferred?.025*total:0);return rank(notes,i)>rank(chords[best],best)?i:best;},previous):notes.length?previous:preferred);previous=chosen;
   const chord=chords[chosen].map(n=>48+n),p=suggestBeat(genre,key.root,seed+bar,bpm,mood);
   const voicing=voiceChord(chord,previousVoicing);previousVoicing=voicing;
   const steps=varyAccompaniment(accompanimentSteps(voicing,genre,mood,bar),voicing,composition,bar);
