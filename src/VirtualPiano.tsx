@@ -19,7 +19,7 @@ export function VirtualPiano({melody,octave,bpm,disabled,onInsert,onDuration}:Pr
   const c=clock.current,recordStep=c?liveStep(performance.now()-c.start,c.bpm):p.record?p.step:null;
   if(recordStep!==null){if(note<48||note>83)setMessage("Para grabar, usa notas entre C3 y B5.");else if(p.melody.steps[recordStep].length>=4&&!p.melody.steps[recordStep].includes(note))setMessage("El paso admite hasta cuatro notas.");else{if(c&&key){release(key);held.current.set(key,{step:recordStep,note,started:performance.now(),bpm:c.bpm});}p.onInsert(recordStep,note,velocity);if(!c)setMessage("");}}
   player.current??=new PianoAudition();
-  void player.current.play(note,velocity,p.melody.instrument,p.melody.voice,p.melody.volume,p.melody.sampleId).catch(e=>{if(mounted.current)setMessage(e instanceof Error?e.message:"No se pudo reproducir.");});
+  void player.current.play(note,velocity,p.melody.instrument,p.melody.voice,p.melody.volume,p.melody.sampleId,p.melody.sampleIds).catch(e=>{if(mounted.current)setMessage(e instanceof Error?e.message:"No se pudo reproducir.");});
  }
  const hitRef=useRef(hit);hitRef.current=hit;
  function detach(){for(const input of inputs.current)input.onmidimessage=null;inputs.current=[];if(midi.current)midi.current.onstatechange=null;midi.current=null;}

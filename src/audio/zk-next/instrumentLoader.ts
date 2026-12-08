@@ -1,3 +1,4 @@
+import {validExtraSamples} from "./sampleSelection";
 import type {InstrumentBanks,RecordedInstrument,InstrumentSample} from "./sequencer";
 import {readCustomSample} from "./customSampler";
 const notes:Record<Exclude<RecordedInstrument,"custom">,[string,number][]>={
@@ -11,10 +12,10 @@ const notes:Record<Exclude<RecordedInstrument,"custom">,[string,number][]>={
  trumpet:[["F3",53],["C4",60],["G4",67],["F5",77]]
 };
 const cache=new Map<Exclude<RecordedInstrument,"custom">,Promise<InstrumentSample[]>>();
-export async function loadInstruments(ids:readonly (RecordedInstrument|undefined)[],sampleId?:string):Promise<InstrumentBanks>{
+export async function loadInstruments(ids:readonly (RecordedInstrument|undefined)[],sampleId?:string,sampleIds?:string[]):Promise<InstrumentBanks>{
  const result:InstrumentBanks={};
  for(const id of new Set(ids.filter((x):x is RecordedInstrument=>!!x))){
-  if(id==="custom"){if(!sampleId)throw new Error("Selecciona una muestra personal.");const sample=await readCustomSample(sampleId);result.custom=[sample];continue;}
+  if(id==="custom"){if(!sampleId)throw new Error("Selecciona una muestra personal.");if(sampleIds!==undefined&&!validExtraSamples(sampleIds,sampleId))throw Error("Banco personal inválido.");result.custom=await Promise.all([sampleId,...(sampleIds??[])].map(readCustomSample));continue;}
   let pending=cache.get(id);
   if(!pending){
    const load=async()=>{
