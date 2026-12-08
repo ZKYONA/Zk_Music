@@ -52,7 +52,7 @@ export function adaptFlow(patterns:Pattern[],mask:Uint8Array,phase:number,durati
    }
    if(dense&&s%4===1&&p.drums.hat[s]){p.drums.hat[s]=false;report.removedHats++;}
    // A response needs an actual preceding phrase and two clear steps.
-   if(!response&&s>=2&&s<=14&&s%2===1&&!p.drums.hat[s]&&start(s+2)<=duration&&occupied[s]<.1&&occupied[s+1]<.1&&(occupied.slice(Math.max(0,s-3),s).some(v=>v>=.65)||s===1&&recentPhrase(s))){
+   if(!response&&s>=1&&s<=14&&s%2===1&&!p.drums.hat[s]&&start(s+2)<=duration&&occupied[s]<.1&&occupied[s+1]<.1&&(occupied.slice(Math.max(0,s-3),s).some(v=>v>=.65)||s===1&&recentPhrase(s))){
     p.drums.hat[s]=true;report.responseHats++;response=true;
    }
   }
