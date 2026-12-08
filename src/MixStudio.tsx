@@ -1,5 +1,6 @@
 import {selectProductionMix} from "./audio/zk-next/autoMixSelect";
 import {reviewCompositions} from "./audio/zk-next/compositionReview";
+import {buildCompositionBatch,type CompositionFailure} from "./audio/zk-next/compositionBatch";
 import {planEqMatch,acceptEqMatch,spectralDistance,EQ_MATCH_MAX_SECONDS,type EqMatchCandidate,type EqMatchTrial} from "./audio/zk-next/eqMatch";
 import {measureReference} from "./audio/zk-next/referenceClient";
 import type {ReferenceMetrics} from "./audio/zk-next/referenceMatch";
@@ -7,7 +8,7 @@ import {ReferenceMatch} from "./ReferenceMatch";
 import {improveProduction} from "./audio/zk-next/autoImprove";
 import type {recordSignature} from "./audio/zk-next/signature";
 import {CompositionLab,type CompositionCandidate} from "./CompositionLab";
-import {COMPOSITION_STYLES,COMPOSITION_NAMES,type CompositionStyle} from "./audio/zk-next/voiceProducer";
+import {COMPOSITION_NAMES,type CompositionStyle} from "./audio/zk-next/voiceProducer";
 import {HitLabPanel} from "./HitLabPanel";
 import {HIT_PROFILES,HIT_DETAILS,HIT_MAX_SECONDS,planHitVersion,type HitVersion,type HitProfile} from "./audio/zk-next/hitLab";
 import {reviewMaster} from "./audio/zk-next/mastering";
@@ -69,8 +70,8 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
   const [mixRoles,setMixRoles]=useState<Record<string,MixRole>>({});
   const [mixReport,setMixReport]=useState("");
   const [autoReport,setAutoReport]=useState("");
-  const [compositions,setCompositions]=useState<CompositionCandidate[]>([]);
-  useEffect(()=>{setCompositions([]);},[tracks]);
+  const [compositions,setCompositions]=useState<CompositionCandidate[]>([]),[compositionFailures,setCompositionFailures]=useState<CompositionFailure[]>([]);
+  useEffect(()=>{setCompositions([]);setCompositionFailures([]);},[tracks]);
   const [hitVersions,setHitVersions]=useState<HitVersion[]>([]),[hitStatus,setHitStatus]=useState("");
   const [applyFx,setApplyFx]=useState(false);
   const [projectName,setProjectName]=useState("Mi proyecto");
@@ -367,15 +368,15 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
   }
   async function autoProduce(options:VoiceProductionOptions){
     if(lock.current||busy||playing||tracks.length)return;
-    lock.current=true;setBusy(true);setError("");setCompositions([]);setAutoReport("Analizando fuentes y preparando producción…");
+    lock.current=true;setBusy(true);setError("");setCompositions([]);setCompositionFailures([]);setAutoReport("Analizando fuentes y preparando producción…");
     try{
       const seed=Date.now()>>>0;
       if(options.compareCompositions){
-        const versions:CompositionCandidate[]=[];
-        for(const style of COMPOSITION_STYLES){setAutoReport("Composición "+(versions.length+1)+"/3 · "+COMPOSITION_NAMES[style]+"…");versions.push(await buildProduction({...options,composition:style},seed));}
+        const {versions,failures}=await buildCompositionBatch(style=>buildProduction({...options,composition:style},seed),(style,i)=>setAutoReport("Composición "+(i+1)+"/3 · "+COMPOSITION_NAMES[style]+"…"));
+        if(!versions.length)throw Error("No se pudo producir ningún arreglo. Comprueba la fuente de audio, duración y recursos disponibles.");
         const review=reviewCompositions(versions),recommended=versions.find(v=>v.style===review.recommended);
-        if(options.autoSelectComposition&&recommended){await saveProduction({...recommended,report:recommended.report+" Selección técnica automática: "+COMPOSITION_NAMES[recommended.style]+". "+review.reason});}
-        else{setCompositions(versions);setAutoReport("3 composiciones listas. Elige cuál guardar.");}
+        if(!failures.length&&options.autoSelectComposition&&recommended){await saveProduction({...recommended,report:recommended.report+" Selección técnica automática: "+COMPOSITION_NAMES[recommended.style]+". "+review.reason});}
+        else{setCompositionFailures(failures);setCompositions(versions);setAutoReport(failures.length?versions.length+" de 3 composiciones listas. Selección manual: hubo variantes que no se completaron.":"3 composiciones listas. Elige cuál guardar.");}
       }else await saveProduction(await buildProduction(options,seed));
     }catch(e){setAutoReport("");setError(e instanceof Error?e.message:"No se pudo producir la canción.");}finally{lock.current=false;setBusy(false);}
   }
@@ -415,7 +416,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
     </div>
     {tracks.length>0&&<HitLabPanel versions={hitVersions} busy={busy||playing} duration={Math.max(...tracks.map(t=>t.offset+clipLength(t)))} canRun={!!projectId&&!projectDirty} canSave={!!projectId&&!projectDirty} status={hitStatus} onRun={()=>void generateHitVersions()} onChoose={p=>void chooseHitVersion(p)} onDiscard={()=>{setHitVersions([]);setHitStatus("");}}/>}
     {guided&&<section className="studio-guide" aria-label="Producción guiada"><p className="eyebrow">ZK / QUICK PRODUCTION</p><h3>Prepara tu mezcla</h3><p className="quality-note">{tracks.length?`${tracks.length} pistas listas. Usa una sola versión de cada toma para evitar duplicar la voz.`:"Añade tomas guardadas o importa audio desde los controles de abajo."} El balance automático solo modifica volumen; conserva tus efectos.</p><div className="editor-actions"><button className="ghost-button" disabled={busy||playing||tracks.length>=MAX_TRACKS} onClick={()=>{setBeatLab(true);requestAnimationFrame(()=>beatRegion.current?.scrollIntoView({block:"start",behavior:"instant"}));}}>Crear base musical</button><button className="primary-button" disabled={busy||playing||!tracks.length} onClick={()=>void applySmartMix(true)}>Balance rápido de pistas</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void render(false,false,"balanced")}>Preescuchar master equilibrado</button><button className="ghost-button" disabled={busy||playing||!tracks.length||dirty||!preview} onClick={()=>void render(false,true)}>Descargar mezcla revisada</button></div>{mixReport&&<p>{mixReport}</p>}<small>Preescucha y revisa el resultado antes de descargar. Los parámetros avanzados siguen disponibles.</small></section>}
-    {!tracks.length&&compositions.length>0&&<CompositionLab versions={compositions} busy={busy||playing} onChoose={s=>void chooseComposition(s)} onDiscard={()=>{setCompositions([]);setAutoReport("");}}/>}
+    {!tracks.length&&compositions.length>0&&<CompositionLab versions={compositions} failures={compositionFailures} busy={busy||playing} onChoose={s=>void chooseComposition(s)} onDiscard={()=>{setCompositions([]);setCompositionFailures([]);setAutoReport("");}}/>}
     {!tracks.length&&<VoiceProducer takes={takes} disabled={busy||playing||compositions.length>0} onProduce={options=>void autoProduce(options)}/>}
 
     {tracks.length>0&&<details className="creative-assist" open={!!projectLyrics||undefined}><summary>Letra y notas de canción</summary><label className="control"><span><strong>Letra guardada con el proyecto</strong></span><textarea aria-label="Letra del proyecto guardado" rows={6} maxLength={12000} value={projectLyrics} disabled={busy} onChange={e=>{setProjectLyrics(e.target.value);setProjectDirty(true);}}/></label></details>}

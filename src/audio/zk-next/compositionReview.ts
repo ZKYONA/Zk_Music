@@ -31,6 +31,8 @@ export function reviewCompositions(candidates:RankedCandidateInput[]):Compositio
  scores.sort((a,b)=>a.score-b.score);
  if(scores.length<2)return {scores,excluded,recommended:null,reason:"No hay suficientes candidatos con mediciones seguras."};
  const best=scores[0],second=scores[1];
+ // Do not trade a material loss of vocal chord-tone overlap for loudness.
+ if(useCoverage&&best.coverage!==null&&Math.max(...scores.map(s=>s.coverage??0))-best.coverage>5)return {scores,excluded,recommended:null,reason:"La ventaja técnica implica menor coincidencia armónica vocal. Escucha y elige manualmente."};
  if(second.score-best.score<.35)return {scores,excluded,recommended:null,reason:"Diferencia técnica pequeña: escucha y elige tu estilo."};
  return {scores,excluded,recommended:best.style,reason:"Menor penalización técnica por sonoridad, limitación y factor de cresta"+(useCoverage?" y coincidencia armónica vocal":"")+". No mide creatividad ni éxito comercial."};
 }
