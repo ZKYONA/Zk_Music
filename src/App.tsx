@@ -1,3 +1,7 @@
+import {SignaturePanel} from "./SignaturePanel";
+import {loadSignature,saveSignature,recommendSignature,recordSignature,type Signature} from "./audio/zk-next/signature";
+import {COMPOSITION_NAMES} from "./audio/zk-next/voiceProducer";
+import {HIT_DETAILS} from "./audio/zk-next/hitLab";
 import {BEAT_GENRES,BEAT_GENRE_NAMES,BEAT_MOODS,BEAT_MOOD_NAMES,BEAT_TEMPOS,type BeatGenre,type BeatMood} from "./audio/zk-next/beatAssistant";
 import type {VocalDelivery} from "./audio/zk-next/vocalTiming";
 import type {VoiceProductionOptions} from "./audio/zk-next/voiceProducerClient";
@@ -135,6 +139,10 @@ export default function App() {
   const [mixOpen,setMixOpen]=useState(false);
   const [quickGenre,setQuickGenre]=useState<BeatGenre>("reggaeton"),[quickMood,setQuickMood]=useState<BeatMood>("dark"),[quickDelivery,setQuickDelivery]=useState<VocalDelivery>("rap");
   const [quickRecording,setQuickRecording]=useState(false);
+  const [signature,setSignature]=useState(loadSignature),[applySignature,setApplySignature]=useState(false);
+  const signatureRecommendation=recommendSignature(signature);
+  function changeSignature(p:Signature){setSignature(p);if(!p.enabled)setApplySignature(false);if(!saveSignature(p))setError("No se pudieron guardar las preferencias musicales.");}
+  function learnSignature(choice:Parameters<typeof recordSignature>[1]){if(!signature.enabled)return;changeSignature(recordSignature(signature,choice));}
   const [quickSplit,setQuickSplit]=useState(false),[quickCompare,setQuickCompare]=useState(false);
   const [beatSeconds,setBeatSeconds]=useState(30),[quickBeatBpm,setQuickBeatBpm]=useState(94),[beatRoot,setBeatRoot]=useState("9:minor");
   const [pendingProduction,setPendingProduction]=useState<{id:string;options:VoiceProductionOptions}|null>(null);
@@ -374,7 +382,7 @@ export default function App() {
     if(recordingLock.current||recording||busy||mixOpen||editingTake||calibrating)return;
     const [root,scale]=beatRoot.split(":");
     engineRef.current?.stopBeat();engineRef.current?.setMonitor(false);setMonitor(false);
-    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,splitBeat:quickSplit,compareCompositions:quickCompare,master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
+    const options:VoiceProductionOptions={mode:"instrumental",voices:[],seconds:beatSeconds,genre:quickGenre,mood:quickMood,bpm:quickBeatBpm,strength:0,arranged:true,splitBeat:quickSplit,compareCompositions:quickCompare,composition:applySignature?signatureRecommendation.composition:undefined,master:applySignature&&signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].master:"balanced",key:{root:+root,scale:scale as "major"|"minor",coverage:0}};
     setPendingProduction({id:crypto.randomUUID(),options});setStatus("Generando instrumental…");setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);
   }
   async function enableMic() {
@@ -432,7 +440,7 @@ export default function App() {
   async function startRecording(automatic=false) {
     if (recordingLock.current || calibrating || busy || mixOpen || editingTake) return;
     const mode:CaptureMode=automatic?"dry":captureMode;
-    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery,splitBeat:quickSplit,compareCompositions:quickCompare};
+    const quick={genre:quickGenre,mood:quickMood,delivery:quickDelivery,splitBeat:quickSplit,compareCompositions:quickCompare,composition:applySignature?signatureRecommendation.composition:undefined,master:applySignature&&signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].master:"balanced" as const};
     setQuickRecording(automatic);
     recordingLock.current = true;
     setBusy(true);
@@ -468,7 +476,7 @@ export default function App() {
         else if(take.duration<.5){setStatus("Toma guardada, pero demasiado corta para producción automática. Graba al menos medio segundo.");}
         else{
           engineRef.current!.stopBeat();engineRef.current!.setMonitor(false);setMonitor(false);
-          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:"balanced",doubleVoice:false,splitBeat:quick.splitBeat,compareCompositions:quick.compareCompositions};
+          const options:VoiceProductionOptions={mode:"voice",voices:[{file:new File([take.blob],take.name+".wav",{type:take.blob.type}),offset:0,role:"lead",takeId:take.id}],seconds:30,genre:quick.genre,mood:quick.mood,bpm:BEAT_TEMPOS[quick.genre],delivery:quick.delivery,strength:quick.delivery==="rap"?35:80,autoTiming:true,phraseTiming:50,deess:true,duckDb:2,master:quick.master,doubleVoice:false,splitBeat:quick.splitBeat,compareCompositions:quick.compareCompositions,composition:quick.composition};
           setPendingProduction({id:crypto.randomUUID(),options});setActivePage("mix");setMixNavigation({page:"mix",request:++navigationSequence.current});setMixOpen(true);setStatus("Voz capturada. Creando beat, afinación, mezcla y master automáticamente…");
         }
       }
@@ -687,6 +695,7 @@ export default function App() {
             </div>
             <label className="toggle-row"><input type="checkbox" aria-label="Pistas independientes PRO" checked={quickSplit} disabled={recording||busy||mixOpen} onChange={e=>setQuickSplit(e.target.checked)}/><span>Pistas independientes PRO</span></label>
             <label className="toggle-row"><input type="checkbox" aria-label="Comparar composiciones rápidas" checked={quickCompare} disabled={recording||busy||mixOpen} onChange={e=>{setQuickCompare(e.target.checked);if(e.target.checked&&beatSeconds>30)setBeatSeconds(30);}}/><span>Composition Lab · 3 arreglos (máx. 30 s)</span></label>
+            {signature.enabled&&<label className="toggle-row"><input type="checkbox" aria-label="Aplicar mi sonido Signature" checked={applySignature} disabled={recording||busy||mixOpen||(!signatureRecommendation.composition&&!signatureRecommendation.mix)} onChange={e=>setApplySignature(e.target.checked)}/><span>Aplicar mi sonido Signature{applySignature?" · "+(signatureRecommendation.composition?COMPOSITION_NAMES[signatureRecommendation.composition]:"Clásica")+" / "+(signatureRecommendation.mix?HIT_DETAILS[signatureRecommendation.mix].name:"Equilibrado"):""}</span></label>}
             <div className="japan-beat-info"><span>{BEAT_GENRE_NAMES[quickGenre]}</span><span>{BEAT_MOOD_NAMES[quickMood]}</span><span>WAV 24 bit</span></div>
             <button className="primary-button japan-generate" disabled={recording||busy||mixOpen||calibrating||!!editingTake} onClick={createQuickBeat}>Generar beat automático</button>
             <button className="ghost-button" disabled={recording||busy||!!editingTake} onClick={()=>navigate("beat")}>Abrir Beat Lab avanzado</button>
@@ -699,7 +708,8 @@ export default function App() {
           </div>
           <span>ZK Music Studio · procesamiento local</span>
         </footer>
-        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} pendingProduction={pendingProduction} onProductionConsumed={()=>setPendingProduction(null)} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+        {mixOpen && <div className="full-studio-region" ref={mixRegion}><MixStudio onSignatureChoice={learnSignature} guided={studioMode==="guided"} takes={takes} navigation={mixNavigation} pendingProduction={pendingProduction} onProductionConsumed={()=>setPendingProduction(null)} onSave={saveMix} onUseBacking={useStudioBacking} onClose={()=>{setMixOpen(false);setActivePage("record");recordRegion.current?.scrollIntoView({block:"start",behavior:"instant"});}}/></div>}
+        <SignaturePanel profile={signature} disabled={recording||busy||mixOpen} onChange={changeSignature}/>
         <StudioGuide mode={studioMode} onMode={changeStudioMode} onNavigate={navigate} onDual={prepareDual} locked={recording||busy||calibrating||!!editingTake} mixOpen={mixOpen} micReady={micReady} beatName={beatName} takes={takes.length}/>
         <div className="studio-shortcuts" aria-label="Accesos rápidos">{([{page:"mix",label:"Mezclador",hint:`${MAX_TRACKS} pistas · EQ y dinámica`,symbol:"≡"},{page:"beat",label:"Beat Lab",hint:"Crea ritmos y melodías",symbol:"▦"},{page:"projects",label:"Proyectos",hint:"Tus sesiones locales",symbol:"◇"},{page:"voice",label:"Voces y efectos",hint:"Define tu sonido",symbol:"∿"}] as const).map(item=><button key={item.page} className={`studio-shortcut shortcut-${item.page}`} disabled={["mix","beat","projects"].includes(item.page)&&(recording||busy||!!editingTake)} onClick={()=>navigate(item.page)}><span aria-hidden="true" className="shortcut-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.hint}</small></span><span aria-hidden="true" className="shortcut-arrow">↗</span></button>)}</div>
         <section className="hero-grid studio-anchor" id="studio-record" ref={recordRegion}>

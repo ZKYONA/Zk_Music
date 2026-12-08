@@ -1,3 +1,4 @@
+import type {recordSignature} from "./audio/zk-next/signature";
 import {CompositionLab,type CompositionCandidate} from "./CompositionLab";
 import {COMPOSITION_STYLES,COMPOSITION_NAMES,type CompositionStyle} from "./audio/zk-next/voiceProducer";
 import {HitLabPanel} from "./HitLabPanel";
@@ -32,8 +33,8 @@ import {encodeProject,decodeProject} from "./storage/projectFile";
 import {useEffect,useRef,useState} from "react";
 import type {RecordedTake} from "./TakeLibrary";
 import {renderStudioMix,type StudioTrack,type RenderedMix} from "./audio/zk-next/mixClient";
-interface Props {pendingProduction?:{id:string;options:VoiceProductionOptions}|null;onProductionConsumed?:()=>void;guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onUseBacking?:(blob:Blob,name:string,tempo:number)=>Promise<void>;onClose:()=>void}
-export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=false,pendingProduction,onProductionConsumed}:Props){
+interface Props {onSignatureChoice?:(choice:Parameters<typeof recordSignature>[1])=>void;pendingProduction?:{id:string;options:VoiceProductionOptions}|null;onProductionConsumed?:()=>void;guided?:boolean;navigation?:{page:"mix"|"beat"|"projects";request:number};takes:RecordedTake[];onSave:(mix:RenderedMix)=>Promise<void>;onUseBacking?:(blob:Blob,name:string,tempo:number)=>Promise<void>;onClose:()=>void}
+export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,navigation,guided=false,pendingProduction,onProductionConsumed}:Props){
   const [history,setHistory]=useState(()=>initialHistory<StudioTrack[]>([]));
   const tracks=history.present;
   function setTracks(change:StudioTrack[]|((old:StudioTrack[])=>StudioTrack[])){setHistory(old=>commitHistory(old,typeof change==="function"?change(old.present):change));}
@@ -300,7 +301,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
     lock.current=true;setBusy(true);setError("");
     try{
       const p:MixProject={...currentProject(),id:crypto.randomUUID(),name:projectName.slice(0,85)+" · "+HIT_DETAILS[profile].name,tracks:v.tracks,master:HIT_DETAILS[profile].master};
-      await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(v.result);setDirty(false);setProjectDirty(false);setProjectMessage("Versión elegida guardada como copia. Original conservado.");setAutoReport("Versión de Hit Lab guardada como copia · "+HIT_DETAILS[profile].name+".");
+      await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(v.result);setDirty(false);setProjectDirty(false);setProjectMessage("Versión elegida guardada como copia. Original conservado.");setAutoReport("Versión de Hit Lab guardada como copia · "+HIT_DETAILS[profile].name+".");onSignatureChoice?.({kind:"mix",value:profile});
       try{setProjectList(await listProjects());}catch{}
       setHitVersions([]);setHitStatus("");
     }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la versión.");}finally{lock.current=false;setBusy(false);}
@@ -332,7 +333,7 @@ export function MixStudio({takes,onSave,onUseBacking,onClose,navigation,guided=f
   async function chooseComposition(style:CompositionStyle){
     const candidate=compositions.find(c=>c.style===style);if(!candidate||lock.current||busy||playing||tracks.length)return;
     lock.current=true;setBusy(true);setError("");
-    try{await saveProduction(candidate);}catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la composición.");}finally{lock.current=false;setBusy(false);}
+    try{await saveProduction(candidate);onSignatureChoice?.({kind:"composition",value:style});}catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la composición.");}finally{lock.current=false;setBusy(false);}
   }
   async function autoProduce(options:VoiceProductionOptions){
     if(lock.current||busy||playing||tracks.length)return;

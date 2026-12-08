@@ -190,3 +190,6 @@ A saved project up to 180 seconds can render three sequential master/mix alterna
 
 ## Composition Lab
 Optional comparison mode generates three different arrangements from the same source idea or isolated vocal, using the same seed, genre, tempo and inferred/manual key: classic, melodic and rhythmic. Their chord progression preferences, note patterns, articulation and percussion differ; strong vocal note evidence still drives chord selection. Up to 30 seconds, generated backing only. Candidate projects stay in memory and only the selected version is saved, with original takes preserved. Previews are loudness-matched when measurable. This is rule-based composition, not commercial-hit prediction or generative neural audio.
+
+## ZK Signature
+Optional device-local preference counting learns only explicit saved choices from Composition Lab and Hit Lab. Recommendations require at least two selections and a unique leader. The dashboard can apply the recommended composition and master preset to new quick productions only with a separate session opt-in; other manual parameters are unchanged. The mix recommendation selects its master preset, not all the Hit Lab track adjustments. No audio or lyrics are stored by Signature, and its counts can be reset. This is transparent preference learning, not model training.
