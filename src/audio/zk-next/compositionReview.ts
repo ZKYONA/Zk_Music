@@ -1,30 +1,36 @@
 import type {QualityMetrics} from "./autoImprove";
 import type {CompositionStyle,VocalHarmonyReport} from "./voiceProducer";
 export interface RankedCandidateInput{style:CompositionStyle;result:QualityMetrics;harmonicReport?:VocalHarmonyReport}
-export interface CandidateScore{style:CompositionStyle;gap:number;limiting:number;peak:number;coverage:number|null;score:number}
-export interface CompositionReview{scores:CandidateScore[];recommended:CompositionStyle|null;reason:string}
-const empty=(reason:string):CompositionReview=>({scores:[],recommended:null,reason});
-/** Technical recommendation only. A small margin avoids pretending to
- * distinguish musical taste from near-identical engineering metrics. */
+export interface CandidateScore{style:CompositionStyle;gap:number;limiting:number;peak:number;coverage:number|null;crest:number;crestLoss:number;score:number}
+export interface CompositionReview{scores:CandidateScore[];excluded:{style:CompositionStyle;reason:string}[];recommended:CompositionStyle|null;reason:string}
+const styles=["classic","melodic","rhythmic"] as const;
+const empty=(reason:string):CompositionReview=>({scores:[],excluded:[],recommended:null,reason});
+const validStats=(s:QualityMetrics["stats"])=>[s.peakDb,s.rmsDb,s.duration].every(Number.isFinite)&&s.duration>0&&s.duration<=30.001&&s.rmsDb>=-65&&s.peakDb<=0&&s.peakDb>=s.rmsDb;
+const validEvidence=(r:VocalHarmonyReport|undefined):r is VocalHarmonyReport=>!!r&&Number.isInteger(r.supportedBars)&&r.supportedBars>0&&Number.isInteger(r.fallbackBars)&&r.fallbackBars>=0&&r.supportedBars+r.fallbackBars<=151&&r.matchedPercent!==null&&Number.isFinite(r.matchedPercent)&&r.matchedPercent>=0&&r.matchedPercent<=100;
+/** Conservative technical comparison, not a score of artistic quality.
+ * A classic baseline supplies the crest-factor reference for all alternatives. */
 export function reviewCompositions(candidates:RankedCandidateInput[]):CompositionReview{
- if(candidates.length!==3||new Set(candidates.map(c=>c.style)).size!==3)return empty("Se necesitan tres composiciones distintas.");
- const first=candidates[0].result,base=first.master;
- if(!base||!Number.isFinite(base.targetLufs)||!Number.isFinite(first.stats.duration)||first.stats.duration<=0)return empty("No hay mediciones comparables.");
- if(candidates.some(c=>Math.abs(c.result.stats.duration-first.stats.duration)>.005||c.result.master?.targetLufs!==base.targetLufs))return empty("Duración u objetivo de master diferentes.");
- const reports=candidates.map(c=>c.harmonicReport),reference=reports[0];
- const useCoverage=!!reference&&reference.supportedBars>0&&reports.every(r=>!!r&&r.supportedBars===reference.supportedBars&&r.fallbackBars===reference.fallbackBars&&r.matchedPercent!==null&&Number.isFinite(r.matchedPercent)&&r.matchedPercent>=0&&r.matchedPercent<=100);
- const scores:CandidateScore[]=[];
+ if(candidates.length!==3||new Set(candidates.map(c=>c.style)).size!==3||candidates.some(c=>!styles.includes(c.style)))return empty("Se necesitan los tres estilos de composición.");
+ const classic=candidates.find(c=>c.style==="classic")!,first=classic.result,base=first.master;
+ if(!base||!Number.isFinite(base.targetLufs)||!validStats(first.stats))return empty("No hay una referencia clásica medible para comparar la dinámica.");
+ if(candidates.some(c=>!Number.isFinite(c.result.stats.duration)||Math.abs(c.result.stats.duration-first.stats.duration)>.005||c.result.master?.targetLufs!==base.targetLufs))return empty("Duración u objetivo de master diferentes.");
+ const baselineCrest=first.stats.peakDb-first.stats.rmsDb;
+ const reports=candidates.map(c=>c.harmonicReport),reference=classic.harmonicReport;
+ const useCoverage=validEvidence(reference)&&reports.every(r=>validEvidence(r)&&r.supportedBars===reference.supportedBars&&r.fallbackBars===reference.fallbackBars);
+ const scores:CandidateScore[]=[],excluded:CompositionReview["excluded"]=[];
  for(const c of candidates){const m=c.result.master,s=c.result.stats;
-  if(!m||m.outputLufs===null||![m.outputLufs,m.estimatedPeakDbtp,m.limiterReductionDb,s.peakDb,s.rmsDb,s.duration].every(Number.isFinite)||m.estimatedPeakDbtp>-.99||m.limiterReductionDb<0||m.limiterReductionDb>4.001||s.rmsDb>0||s.rmsDb<-65||s.peakDb>0||s.peakDb<s.rmsDb)continue;
-  const gap=Math.abs(m.targetLufs-m.outputLufs),coverage=useCoverage?c.harmonicReport!.matchedPercent:null;
-  // Units are a heuristic penalty, not a 0–100 artistic quality rating.
-  // The voice-tone match carries modest weight only with common evidence.
-  const score=gap+.55*m.limiterReductionDb+(coverage===null?0:(100-coverage)*.04);
-  scores.push({style:c.style,gap,limiting:m.limiterReductionDb,peak:m.estimatedPeakDbtp,coverage,score});
+  const reject=(reason:string)=>excluded.push({style:c.style,reason});
+  if(!m||m.outputLufs===null||!validStats(s)||![m.outputLufs,m.estimatedPeakDbtp,m.limiterReductionDb].every(Number.isFinite)){reject("Mediciones inválidas o señal no medible.");continue;}
+  if(m.estimatedPeakDbtp>-.99||m.limiterReductionDb<0||m.limiterReductionDb>4.001){reject("Picos o limitación fuera de los límites.");continue;}
+  const gap=Math.abs(m.targetLufs-m.outputLufs),crest=s.peakDb-s.rmsDb,crestLoss=Math.max(0,baselineCrest-crest),coverage=useCoverage?c.harmonicReport!.matchedPercent:null;
+  if(gap>2){reject("Sonoridad a más de 2 LU del objetivo.");continue;}
+  if(crestLoss>3){reject("Pérdida de factor de cresta superior a 3 dB.");continue;}
+  const score=gap+.55*m.limiterReductionDb+.35*Math.max(0,crestLoss-1)+(coverage===null?0:(100-coverage)*.04);
+  scores.push({style:c.style,gap,limiting:m.limiterReductionDb,peak:m.estimatedPeakDbtp,coverage,crest,crestLoss,score});
  }
  scores.sort((a,b)=>a.score-b.score);
- if(scores.length<2)return {scores,recommended:null,reason:"No hay suficientes candidatos con mediciones seguras."};
+ if(scores.length<2)return {scores,excluded,recommended:null,reason:"No hay suficientes candidatos con mediciones seguras."};
  const best=scores[0],second=scores[1];
- if(second.score-best.score<.35)return {scores,recommended:null,reason:"Diferencia técnica pequeña: escucha y elige tu estilo."};
- return {scores,recommended:best.style,reason:"Menor penalización técnica por sonoridad, limitación"+(useCoverage?" y coincidencia armónica vocal":"")+". No mide creatividad ni éxito comercial."};
+ if(second.score-best.score<.35)return {scores,excluded,recommended:null,reason:"Diferencia técnica pequeña: escucha y elige tu estilo."};
+ return {scores,excluded,recommended:best.style,reason:"Menor penalización técnica por sonoridad, limitación y factor de cresta"+(useCoverage?" y coincidencia armónica vocal":"")+". No mide creatividad ni éxito comercial."};
 }
