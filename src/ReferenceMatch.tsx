@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from "react";
+import {matchedAuditionVolume} from "./audio/zk-next/hitLab";
 import type {EqMatchCandidate,EqMatchTrial} from "./audio/zk-next/eqMatch";
 import {measureReference} from "./audio/zk-next/referenceClient";
 import {REFERENCE_BANDS,referenceNotes,type ReferenceMetrics} from "./audio/zk-next/referenceMatch";
@@ -11,9 +12,10 @@ export function ReferenceMatch({mix,disabled,canTryEq,onTryEq,onSaveEq}:{mix:Blo
  const result=report?.mix===mix&&report.reference===file&&report.ms===mixStart&&report.rs===refStart?report:null;
  const currentTrial=trial&&result&&trial.report===result?trial.value:null,candidate=currentTrial?.candidate??null;
  useEffect(()=>{setCandidateUrl("");setOriginalUrl("");if(!candidate)return;const a=URL.createObjectURL(candidate.source),b=URL.createObjectURL(candidate.render.blob);setOriginalUrl(a);setCandidateUrl(b);return()=>{URL.revokeObjectURL(a);URL.revokeObjectURL(b);};},[candidate]);
- // Whole-song loudness matching is not possible from excerpt measurement alone; use the candidate excerpt and original excerpt only for the reported comparison, not playback gain.
- const volume=1;
- useEffect(()=>{if(audio.current){audio.current.volume=volume;if(disabled||busy)audio.current.pause();}},[candidateUrl,originalUrl,listening,disabled,busy]);
+ const originalLevel=candidate?.originalLufs??null,candidateLevel=candidate?.render.master?.outputLufs??null;
+ const target=originalLevel!==null&&candidateLevel!==null?Math.min(originalLevel,candidateLevel):null;
+ const volume=matchedAuditionVolume(listening==="original"?originalLevel:candidateLevel,target);
+ useEffect(()=>{if(audio.current){audio.current.volume=volume;if(disabled||busy)audio.current.pause();}},[candidateUrl,originalUrl,listening,disabled,busy,volume]);
  async function tryEq(){if(!result||lock.current||disabled||!canTryEq)return;lock.current=true;setBusy(true);setError("");setTrial(null);try{const value=await onTryEq(mix,result.a,result.b,Number(mixStart));setListening("candidate");setTrial({report:result,value});}catch(e){setError(e instanceof Error?e.message:"No se pudo probar EQ.");}finally{lock.current=false;setBusy(false);}}
  async function saveEq(){if(!candidate||lock.current||disabled||!canTryEq)return;audio.current?.pause();lock.current=true;setBusy(true);try{await onSaveEq(candidate);setTrial(null);}catch(e){setError(e instanceof Error?e.message:"No se pudo guardar.");}finally{lock.current=false;setBusy(false);}}
  async function compare(){if(!file||lock.current||disabled)return;lock.current=true;setBusy(true);setError("");setReport(null);
@@ -33,7 +35,8 @@ export function ReferenceMatch({mix,disabled,canTryEq,onTryEq,onSaveEq}:{mix:Blo
  {currentTrial&&<p role="status">{currentTrial.message}</p>}
  {candidate&&<><div className="master-review-grid"><div><small>Distancia espectral inicial</small><strong>{candidate.before.toFixed(1)} pp</strong></div><div><small>Distancia con EQ</small><strong>{candidate.after.toFixed(1)} pp</strong></div><div><small>Graves / medios / agudos</small><strong>{[candidate.eq.low,candidate.eq.mid,candidate.eq.high].map(x=>x.toFixed(1)).join(" / ")} dB</strong></div></div><small>Pistas: {candidate.changed.join(", ")}</small>
  <div className="editor-actions"><button disabled={busy||disabled} className="ghost-button" aria-pressed={listening==="original"} onClick={()=>{audio.current?.pause();setListening("original");}}>Original</button><button disabled={busy||disabled} className="ghost-button" aria-pressed={listening==="candidate"} onClick={()=>{audio.current?.pause();setListening("candidate");}}>Con EQ</button></div>
- {(listening==="original"?originalUrl:candidateUrl)&&<audio ref={audio} controls aria-label="Escuchar comparación EQ" src={listening==="original"?originalUrl:candidateUrl} preload="metadata"/>}
+ {(listening==="original"?originalUrl:candidateUrl)&&<audio ref={audio} controls aria-label="Escuchar comparación EQ" src={listening==="original"?originalUrl:candidateUrl} preload="metadata" onLoadedMetadata={()=>{if(audio.current)audio.current.volume=volume;}}/>}
+ <small>Preescucha igualada por sonoridad integrada de la canción completa. No cambia el WAV.</small>
  <button className="primary-button" disabled={busy||disabled||!canTryEq} onClick={()=>void saveEq()}>Guardar EQ como copia</button><button className="ghost-button" disabled={busy||disabled} onClick={()=>{audio.current?.pause();setTrial(null);}}>Descartar corrección</button></>}
  <small>La distancia mide diferencias de energía relativa, no calidad artística. El ajuste se prueba en toda la canción, pero la similitud se mide en el fragmento seleccionado.</small></div></>}
  <small>Mediciones aproximadas de fragmentos, no de la canción completa. El análisis por sí solo no aplica EQ ni copia contenido musical. Compara secciones equivalentes.</small></section>;

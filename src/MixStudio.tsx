@@ -294,7 +294,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
     try{
       const rendered=await renderStudioMix(plan.tracks,master,groups),measured=await measureReference(rendered.blob,start);
       if(!acceptEqMatch(original,measured,reference,preview,rendered))return unchanged("Prueba descartada: la mejora espectral o las protecciones técnicas no fueron suficientes. Mezcla intacta.");
-      return {candidate:{source,sourceTracks:tracks,projectId,tracks:plan.tracks,render:rendered,before:spectralDistance(original,reference)!,after:spectralDistance(measured,reference)!,changed:plan.changed,eq:plan.eq},message:"Ajuste candidato aceptado técnicamente. Escucha antes de guardar."};
+      return {candidate:{source,originalLufs:preview.master.outputLufs!,sourceTracks:tracks,projectId,tracks:plan.tracks,render:rendered,before:spectralDistance(original,reference)!,after:spectralDistance(measured,reference)!,changed:plan.changed,eq:plan.eq},message:"Ajuste candidato aceptado técnicamente. Escucha antes de guardar."};
     }catch(e){return unchanged("No se pudo completar la prueba; la mezcla original se conserva. "+(e instanceof Error?e.message:""));}finally{lock.current=false;setBusy(false);}
   }
   async function saveReferenceEq(v:EqMatchCandidate){

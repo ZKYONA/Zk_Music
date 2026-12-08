@@ -4,7 +4,7 @@ import type {StudioTrack,RenderedMix} from "./mixClient";
 import type {ReferenceMetrics} from "./referenceMatch";
 export const EQ_MATCH_MAX_SECONDS=120;
 export interface EqMatchPlan{tracks:StudioTrack[];changed:string[];eq:TrackEq}
-export interface EqMatchCandidate{source:Blob;sourceTracks:StudioTrack[];projectId:string;tracks:StudioTrack[];render:RenderedMix;before:number;after:number;changed:string[];eq:TrackEq}
+export interface EqMatchCandidate{source:Blob;originalLufs:number;sourceTracks:StudioTrack[];projectId:string;tracks:StudioTrack[];render:RenderedMix;before:number;after:number;changed:string[];eq:TrackEq}
 export interface EqMatchTrial{candidate:EqMatchCandidate|null;message:string}
 const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,x));
 function validBands(a:number[]|null):a is number[]{return !!a&&a.length===5&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=100)&&Math.abs(a.reduce((n,x)=>n+x,0)-100)<.1;}
@@ -32,5 +32,5 @@ export function acceptEqMatch(original:ReferenceMetrics,candidate:ReferenceMetri
  if(!comparable(original,reference)||!comparable(candidate,reference)||x===null||y===null||x-y<Math.max(1,x*.08)||!a||!b||a.outputLufs===null||b.outputLufs===null||a.targetLufs!==b.targetLufs)return false;
  const numbers=[original.lufs,candidate.lufs,original.crestDb,candidate.crestDb,a.outputLufs,b.outputLufs,a.estimatedPeakDbtp,b.estimatedPeakDbtp,a.limiterReductionDb,b.limiterReductionDb,before.stats.duration,after.stats.duration,before.stats.peakDb,before.stats.rmsDb,after.stats.peakDb,after.stats.rmsDb];
  if(!numbers.every(v=>typeof v==="number"&&Number.isFinite(v)))return false;
- return Math.abs(original.duration-candidate.duration)<.001&&Math.abs(original.lufs!-candidate.lufs!)<=1&&Math.abs(a.outputLufs-b.outputLufs)<=1&&b.estimatedPeakDbtp<=-.99&&b.limiterReductionDb<=a.limiterReductionDb+.5&&candidate.crestDb!>=original.crestDb!-1.5&&(after.stats.peakDb-after.stats.rmsDb)>=(before.stats.peakDb-before.stats.rmsDb)-1.5&&Math.abs(before.stats.duration-after.stats.duration)<.001&&(candidate.correlation===null||original.correlation===null||candidate.correlation>=Math.min(-.1,original.correlation-.05));
+ return Math.abs(original.duration-candidate.duration)<.001&&Math.abs(original.lufs!-candidate.lufs!)<=1&&Math.abs(a.outputLufs-b.outputLufs)<=1&&b.estimatedPeakDbtp<=-.99&&b.limiterReductionDb<=a.limiterReductionDb+.5&&candidate.crestDb!>=original.crestDb!-1.5&&(after.stats.peakDb-after.stats.rmsDb)>=(before.stats.peakDb-before.stats.rmsDb)-1.5&&Math.abs(before.stats.duration-after.stats.duration)<.001&&(candidate.correlation===null||original.correlation===null||candidate.correlation>=Math.max(-.1,original.correlation-.1)||original.correlation<-.1&&candidate.correlation>=original.correlation);
 }
