@@ -1,3 +1,6 @@
+import {planEqMatch,acceptEqMatch,spectralDistance,EQ_MATCH_MAX_SECONDS,type EqMatchCandidate,type EqMatchTrial} from "./audio/zk-next/eqMatch";
+import {measureReference} from "./audio/zk-next/referenceClient";
+import type {ReferenceMetrics} from "./audio/zk-next/referenceMatch";
 import {ReferenceMatch} from "./ReferenceMatch";
 import {improveProduction} from "./audio/zk-next/autoImprove";
 import type {recordSignature} from "./audio/zk-next/signature";
@@ -282,6 +285,27 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
       if(download){const u=URL.createObjectURL(result.blob),a=document.createElement("a");a.href=u;a.download=(projectName.trim().replace(/[\\/:*?"<>|]/g,"_")||"mezcla")+".wav";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}}
     catch(e){setError(e instanceof Error?e.message:"No se pudo mezclar.");}finally{lock.current=false;setBusy(false);}
   }
+  async function tryReferenceEq(source:Blob,original:ReferenceMetrics,reference:ReferenceMetrics,start:number):Promise<EqMatchTrial>{
+    const unchanged=(message:string)=>({candidate:null,message});
+    if(lock.current||busy||playing||dirty||projectDirty||!projectId||!preview?.master||preview.blob!==source||master==="off"||preview.stats.duration>EQ_MATCH_MAX_SECONDS)return unchanged("Guarda una mezcla masterizada de hasta 120 s antes de probar el ajuste.");
+    const plan=planEqMatch(tracks,original,reference,groups);
+    if(!plan)return unchanged("Sin ajuste justificado: compara fragmentos equivalentes de al menos 2 s y usa una pista instrumental sin EQ personalizada.");
+    lock.current=true;setBusy(true);setError("");
+    try{
+      const rendered=await renderStudioMix(plan.tracks,master,groups),measured=await measureReference(rendered.blob,start);
+      if(!acceptEqMatch(original,measured,reference,preview,rendered))return unchanged("Prueba descartada: la mejora espectral o las protecciones técnicas no fueron suficientes. Mezcla intacta.");
+      return {candidate:{source,sourceTracks:tracks,projectId,tracks:plan.tracks,render:rendered,before:spectralDistance(original,reference)!,after:spectralDistance(measured,reference)!,changed:plan.changed,eq:plan.eq},message:"Ajuste candidato aceptado técnicamente. Escucha antes de guardar."};
+    }catch(e){return unchanged("No se pudo completar la prueba; la mezcla original se conserva. "+(e instanceof Error?e.message:""));}finally{lock.current=false;setBusy(false);}
+  }
+  async function saveReferenceEq(v:EqMatchCandidate){
+    if(lock.current||busy||playing||dirty||projectDirty||!projectId||v.projectId!==projectId||v.source!==preview?.blob||v.sourceTracks!==tracks)throw Error("La sesión cambió. Vuelve a generar la prueba.");
+    lock.current=true;setBusy(true);setError("");
+    try{
+      const p:MixProject={...currentProject(),id:crypto.randomUUID(),name:projectName.slice(0,100)+" · EQ Match",tracks:v.tracks};
+      await saveProject(p);applyProject(p);setSelectedProject(p.id!);setPreview(v.render);setDirty(false);setProjectDirty(false);setProjectMessage("EQ Match guardado como copia. Original conservado.");setAutoReport("EQ Match · copia independiente guardada.");
+      try{setProjectList(await listProjects());}catch{}
+    }finally{lock.current=false;setBusy(false);}
+  }
   async function generateHitVersions(){
     if(lock.current||busy||playing||projectDirty||!projectId||!tracks.length)return;
     const duration=Math.max(...tracks.map(t=>t.offset+clipLength(t)));
@@ -477,7 +501,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
     <label className="control"><span><strong>Master local</strong></span><select aria-label="Preset de masterización" disabled={busy} value={master} onChange={e=>{setMaster(e.target.value as MasterTarget);setDirty(true);setProjectDirty(true);}}><option value="off">Desactivado</option><option value="dynamic">Dinámico · objetivo -16 LUFS</option><option value="balanced">Equilibrado · objetivo -14 LUFS</option><option value="loud">Intenso · objetivo -11 LUFS</option></select><small>Compresión estéreo, limitación anticipativa moderada y ajuste de sonoridad con techo interpolado estimado de -1 dBTP (4×). El objetivo puede no alcanzarse sin saturar. No es un medidor certificado ni IA.</small></label>
     <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false,true)}>Descargar WAV final</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void downloadStemPack()}>Exportar todos los stems ZIP</button></div>
     {!autoReport&&preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div>}
-    {preview&&!dirty&&<ReferenceMatch mix={preview.blob} disabled={busy||playing}/>}
+    {preview&&!dirty&&<ReferenceMatch mix={preview.blob} disabled={busy||playing} canTryEq={!!projectId&&!projectDirty&&!!preview.master&&master!=="off"&&preview.stats.duration<=EQ_MATCH_MAX_SECONDS} onTryEq={tryReferenceEq} onSaveEq={saveReferenceEq}/>}
     {preview?.master&&!dirty&&<section className="creative-assist master-review" aria-label="Revisión técnica de master"><p className="eyebrow">ZK / MASTER QUALITY · 音質</p><h3>Revisión técnica del master</h3><div className="master-review-grid"><div><small>Objetivo</small><strong>{preview.master.targetLufs} LUFS</strong></div><div><small>Resultado estimado</small><strong>{preview.master.outputLufs===null?"No medible":preview.master.outputLufs.toFixed(1)+" LUFS"}</strong></div><div><small>Pico estimado</small><strong>{preview.master.estimatedPeakDbtp.toFixed(1)} dBTP</strong></div><div><small>Limitador · reducción máx.</small><strong>{preview.master.limiterReductionDb.toFixed(1)} dB</strong></div></div><p>{reviewMaster(preview.master).message}</p><small>Medición aproximada. No certifica calidad artística ni reemplaza una escucha real.</small></section>}
     {preview?.master&&!dirty&&<p className="quality-note">Master: {preview.master.outputLufs===null?"sonoridad no medible":preview.master.outputLufs.toFixed(1)+" LUFS"} · pico estimado {preview.master.estimatedPeakDbtp.toFixed(1)} dBTP · ajuste {preview.master.gainDb.toFixed(1)} dB{preview.master.peakLimited?" · limitado por pico":""}</p>}
     {error&&<p role="alert">{error}</p>}
