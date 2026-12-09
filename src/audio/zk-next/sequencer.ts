@@ -3,7 +3,7 @@ import {chooseSample,validVelocityLayer,validExtraSamples} from "./sampleSelecti
 import {planLegato,legatoEnvelope,type LegatoLink} from "./instrumentLegato.ts";
 import {findSustainLoop,sustainedInstrument,sustainSample,cubicSample} from "./instrumentSustain.ts";
 import {BASS_STYLES,bassGateSteps,bassVelocity,bassSample,type BassStyle} from "./bassExpression.ts";
-import {sampleExpression,expressionFilter} from "./instrumentExpression.ts";
+import {sampleExpression,expressionFilter,chordGesture} from "./instrumentExpression.ts";
 import type {PcmTake} from "./pcm";
 export const DRUMS=["kick","snare","hat","clap"] as const;
 export type Drum=typeof DRUMS[number];
@@ -114,7 +114,7 @@ export function scoreBar(p:Pattern,bar:number):Pattern{
 export const BEAT_STEMS=["drums","bass","instruments"] as const;
 export type BeatStem=typeof BEAT_STEMS[number];
 export type BeatStemAudio=Record<BeatStem,PcmTake>;
-export interface PatternRenderOptions{linearTail?:boolean}
+export interface PatternRenderOptions{linearTail?:boolean;performanceBar?:number}
 export function renderPatternStems(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},options:PatternRenderOptions={}):BeatStemAudio{
  const stems={} as BeatStemAudio;renderPattern(input,banks,drumBanks,stems,options);return stems;
 }
@@ -132,7 +132,9 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  const kit=p.drumKit??"synth",roundRobin:Record<Drum,number>={kick:0,snare:0,hat:0,clap:0};
  if(kit!=="synth")for(const d of DRUMS){const variants=drumBanks[d];if(!variants?.length||variants.length>8||variants.some(v=>v.length<1||v.length>2||!v[0]?.length||v.some(c=>!(c instanceof Float32Array)||c.length!==v[0].length||c.length>sampleRate*3)))throw new Error("Falta una muestra de batería: "+d);}
  const sampleCounters=new Map<string,number>();
- let performanceSeed=41261;
+ const performanceBar=options.performanceBar??0;
+ if(!Number.isSafeInteger(performanceBar)||performanceBar<0||performanceBar>150)throw Error("Índice de interpretación inválido.");
+ let performanceSeed=(41261+Math.imul(performanceBar,2654435761))>>>0;
  function expressive(){performanceSeed=(Math.imul(performanceSeed,1664525)+1013904223)>>>0;return performanceSeed/4294967296;}
  const human=(p.humanize??0)/100;
  function timing(at:number){return Math.max(0,Math.min(baseLength-1,at+Math.round((expressive()-.5)*.024*sampleRate*human)));}
@@ -206,15 +208,20 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    const at=Math.round((bar*16+s+(s%2?p.swing/100:0))*step*sampleRate);
    route("drums");for(const d of DRUMS)if(current.drums[d][s])hit(d,timing(at),velocity());
    route("bass");const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity()*(current.bassStyle?bassVelocity(s,current.bassStyle)/100:1),bassGateSteps(current.notes,s,current.swing,current.bassStyle,current.humanize),current.bassStyle);
-   route("instruments");if(melody?.enabled&&melody.volume>0)for(const midi of melody.steps[s]){
-    const when=timing(at),vel=velocity()*(melody.velocities?.[s+":"+midi]??127)/127,gate=step*noteDurationSteps(melody,s,midi);
-    // A guitarist's chord is normally a sequence of string attacks, not a simultaneous block.
-    // At zero humanization the sequencer retains exact timing.
-    const chordRank=melody.steps[s].filter(n=>n<midi).length;
-    const articulatedTime=(id:RecordedInstrument)=>(id==="guitar"||id==="guitar-electric")?when+Math.round(chordRank*.012*sampleRate*human):when;
-    if(melody.instrument)sampled(articulatedTime(melody.instrument),midi,melody.instrument,gate,melody.volume,vel,links[s]);
-    else note(when,midi,melody.voice,gate,melody.volume*vel);
-    if(melody.layer)sampled(articulatedTime(melody.layer),midi,melody.layer,gate,melody.volume*(melody.layerVolume??35)/100,vel,links[s]);
+   route("instruments");if(melody?.enabled&&melody.volume>0&&melody.steps[s].length){
+    const notes=melody.steps[s],when=timing(at);
+    // Shared onset jitter for the chord; instrument-specific string spread
+    // must not be reversed by independent timing jitter.
+    for(const midi of notes){
+     const vel=velocity()*(melody.velocities?.[s+":"+midi]??127)/127,gate=step*noteDurationSteps(melody,s,midi);
+     const playSample=(id:RecordedInstrument,volume:number)=>{
+      const g=chordGesture(id,notes,midi,s,bar+performanceBar,step,human);
+      sampled(when+Math.round(g.delaySeconds*sampleRate),midi,id,gate,volume,vel*g.velocityScale,links[s]);
+     };
+     if(melody.instrument)playSample(melody.instrument,melody.volume);
+     else note(when,midi,melody.voice,gate,melody.volume*vel);
+     if(melody.layer)playSample(melody.layer,melody.volume*(melody.layerVolume??35)/100);
+    }
    }
  }}
  if(p.harmony?.enabled&&p.harmony.volume>0){route("instruments");for(let bar=0;bar<songBars(p);bar++)for(const event of harmonyEvents(p,bar)){const at=Math.round((bar*16+event.step)*step*sampleRate),gate=event.length*step,vel=event.velocity/127;if(p.harmony.instrument==="soft")note(at,event.pitch,"soft",gate,p.harmony.volume*vel);else sampled(at,event.pitch,p.harmony.instrument,gate,p.harmony.volume,vel);}}
