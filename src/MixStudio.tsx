@@ -80,7 +80,6 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
   const [projectName,setProjectName]=useState("Mi proyecto");
   const [releaseArtist,setReleaseArtist]=useState(""),[releaseCredits,setReleaseCredits]=useState(""),[releaseIsrc,setReleaseIsrc]=useState(""),[releaseExplicit,setReleaseExplicit]=useState(false);
   const [deliveryReview,setDeliveryReview]=useState<{source:Blob;inspection:DeliveryInspection}|null>(null);
-  useEffect(()=>{setDeliveryReview(null);},[tracks,groups,master,preview]);
 
   const [projectLyrics,setProjectLyrics]=useState("");
   const [projectId,setProjectId]=useState<string|null>(null);
@@ -90,6 +89,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
   const [projectDirty,setProjectDirty]=useState(false);
   const [selected,setSelected]=useState("");
   const [preview,setPreview]=useState<RenderedMix|null>(null);
+  useEffect(()=>{setDeliveryReview(null);},[tracks,groups,master,preview]);
   const [url,setUrl]=useState("");
   const [operationBusy,setBusy]=useState(false);
   const [beatBusy,setBeatBusy]=useState(false);
