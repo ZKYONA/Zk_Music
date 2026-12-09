@@ -1,7 +1,7 @@
 // Shared clip-bounded effects for live and offline audio. No external DSP dependencies.
-export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0,chorus:0,chorusRate:.8,chorusDepth:3,limiter:0,wetDuck:0,phraseEcho:0};
+export const DEFAULT_FX={reverb:.16,roomMs:220,echo:0,delayMs:250,feedback:.32,saturation:0,chorus:0,chorusRate:.8,chorusDepth:3,limiter:0,wetDuck:0,phraseEcho:0,wetTone:0};
 export function validFx(f){
- return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1&&[["chorus",0,1],["chorusRate",.1,4],["chorusDepth",1,8],["limiter",0,1],["wetDuck",0,1],["phraseEcho",0,1]].every(([key,min,max])=>f[key]===undefined||(Number.isFinite(f[key])&&f[key]>=min&&f[key]<=max));
+ return !!f&&typeof f==="object"&&[f.reverb,f.roomMs,f.echo,f.delayMs,f.feedback,f.saturation].every(Number.isFinite)&&f.reverb>=0&&f.reverb<=1&&f.roomMs>=50&&f.roomMs<=500&&f.echo>=0&&f.echo<=1&&f.delayMs>=40&&f.delayMs<=800&&f.feedback>=0&&f.feedback<=.75&&f.saturation>=0&&f.saturation<=1&&[["chorus",0,1],["chorusRate",.1,4],["chorusDepth",1,8],["limiter",0,1],["wetDuck",0,1],["phraseEcho",0,1],["wetTone",0,1]].every(([key,min,max])=>f[key]===undefined||(Number.isFinite(f[key])&&f[key]>=min&&f[key]<=max));
 }
 export function fxEnabled(f){return !!f&&!!(f.reverb||f.echo||f.saturation||f.chorus||f.limiter||f.phraseEcho);}
 export function createFx(f,sr,count){
@@ -10,9 +10,9 @@ export function createFx(f,sr,count){
  const delay=Math.max(1,Math.round(sr*f.delayMs/1000));
  const lanes=Array.from({length:count},(_,c)=>{
   const taps=[.19,.31,.43,.61,.79,.97].map((x,i)=>Math.max(1,Math.round(sr*f.roomMs/1000*x*(c===1&&i%2?1.045:1))));
-  return {echo:new Float32Array(delay),room:new Float32Array(Math.max(...taps)+1),taps,ep:0,rp:0,damp:0,mod:new Float32Array(Math.ceil(sr*.035)+2),mp:0,phase:c*Math.PI*.5,throwRing:f.phraseEcho?new Float32Array(delay):null,tp:0,throwLow:0};
+  return {echo:new Float32Array(delay),room:new Float32Array(Math.max(...taps)+1),taps,ep:0,rp:0,damp:0,mod:new Float32Array(Math.ceil(sr*.035)+2),mp:0,phase:c*Math.PI*.5,throwRing:f.phraseEcho?new Float32Array(delay):null,tp:0,throwLow:0,wetLow:0,wetHigh:0};
  });
- return {f:{...f},lanes,sr,limiterGain:1,wetEnvelope:0,wetBuffer:new Float32Array(1024),wetAttack:Math.exp(-1/(sr*.008)),wetRelease:Math.exp(-1/(sr*.12)),throwBuffer:new Float32Array(1024),throwEnvelope:0,throwActive:0,throwQuiet:0,throwEligible:false,throwGain:0,throwAttack:Math.exp(-1/(sr*.004)),throwRelease:Math.exp(-1/(sr*.022)),throwSmooth:Math.exp(-1/(sr*.008)),throwCut:1-Math.exp(-2*Math.PI*4200/sr),throwDelay:delay};
+ return {f:{...f},lanes,sr,limiterGain:1,wetEnvelope:0,wetBuffer:new Float32Array(1024),wetAttack:Math.exp(-1/(sr*.008)),wetRelease:Math.exp(-1/(sr*.12)),throwBuffer:new Float32Array(1024),throwEnvelope:0,throwActive:0,throwQuiet:0,throwEligible:false,throwGain:0,throwAttack:Math.exp(-1/(sr*.004)),throwRelease:Math.exp(-1/(sr*.022)),throwSmooth:Math.exp(-1/(sr*.008)),throwCut:1-Math.exp(-2*Math.PI*4200/sr),throwDelay:delay,wetLowCoef:1-Math.exp(-2*Math.PI*180/sr),wetHighCoef:1-Math.exp(-2*Math.PI*4800/sr)};
 }
 /** One stereo-linked detector, evaluated before any in-place writes.
  * Chunk large offline renders to avoid allocating a song-length envelope.
@@ -66,7 +66,7 @@ function processFxCore(input,output,state,wet,throws){
  const {f,lanes,sr}=state,n=output[0]?.length??0;
  for(let c=0;c<output.length;c++){
   const lane=lanes[c],src=input[c],dest=output[c];if(!lane){dest.fill(0);continue;}
-  const {echo,room,taps,mod}=lane;let {ep,rp,damp,mp,phase,tp,throwLow}=lane;
+  const {echo,room,taps,mod}=lane;let {ep,rp,damp,mp,phase,tp,throwLow,wetLow,wetHigh}=lane;
   for(let i=0;i<n;i++){
    const raw=src?.[i]??0,x=Number.isFinite(raw)?raw:0;
    // Parallel soft clipping; blend preserves the dry path at zero drive.
@@ -87,9 +87,17 @@ function processFxCore(input,output,state,wet,throws){
    if(f.reverb){for(const tap of taps)r+=room[(rp+room.length-tap)%room.length];r/=taps.length;damp+=.2*(r-damp);room[rp]=Math.max(-8,Math.min(8,dry+damp*.62));if(++rp===room.length)rp=0;}
    let extra=0;
    if(lane.throwRing){const ring=lane.throwRing,delayed=ring[tp];throwLow+=state.throwCut*(x-throwLow);ring[tp]=Math.max(-1,Math.min(1,throwLow));if(++tp===ring.length)tp=0;extra=delayed*f.phraseEcho*.55*(throws?.[i]??0);}
-   dest[i]=dry*(1-f.reverb*.5)+r*f.reverb*.85*wetGain+extra;
+   if(f.wetTone){
+    // Shape only the audible wet contribution. The direct signal and
+    // feedback histories remain identical to the original effect.
+    const direct=signal*(1-f.echo*.5)*(1-f.reverb*.5);
+    const returns=e*f.echo*.65*wetGain*(1-f.reverb*.5)+r*f.reverb*.85*wetGain+extra;
+    wetLow+=state.wetLowCoef*(returns-wetLow);
+    wetHigh+=state.wetHighCoef*((returns-wetLow)-wetHigh);
+    dest[i]=direct+returns*(1-f.wetTone)+wetHigh*f.wetTone;
+   }else dest[i]=dry*(1-f.reverb*.5)+r*f.reverb*.85*wetGain+extra;
   }
-  Object.assign(lane,{ep,rp,damp,mp,phase,tp,throwLow});
+  Object.assign(lane,{ep,rp,damp,mp,phase,tp,throwLow,wetLow,wetHigh});
  }
  if(f.limiter){
   // Stereo-linked instantaneous sample-peak protection, with smooth release.
