@@ -7,3 +7,12 @@ test("ties, unsafe candidates, failures and long productions retain initial resu
 
 test("mix selection rejects an apparent improvement that is sensitive to dynamic and limiter weights",()=>{const a=render(-15.2,{}, {rmsDb:-17}),b=render(-14.3,{limiterReductionDb:1.3},{rmsDb:-15.6});assert.equal(autoMixImprovement(a,b),null);});
 test("two near-equal improved alternatives retain the original rather than arbitrarily choosing",async()=>{const a=render(),t=[track("bass","bass")];let calls=0;const r=await selectProductionMix(t,a,async()=>render(calls++===0?-14.2:-14.1));assert.equal(r.result,a);assert.equal(r.profile,"initial");assert.match(r.message,/muy próximas/);});
+
+test("automatic candidate must preserve mono compatibility when diagnostics are available",()=>{
+ const stereo={monoLossDb:-.2,lowMonoLossDb:-.1,badWindowPercent:0,activeWindows:50};
+ const baseline=render(-17,{stereo});
+ const good=render(-14.5,{stereo});
+ const bad=render(-14.5,{stereo:{...stereo,lowMonoLossDb:-8,badWindowPercent:35}});
+ const absent=render(-14.5);
+ assert.ok(autoMixImprovement(baseline,good)!==null);assert.equal(autoMixImprovement(baseline,bad),null);assert.equal(autoMixImprovement(baseline,absent),null);
+});
