@@ -3,7 +3,7 @@ import {chooseSample,validVelocityLayer,validExtraSamples} from "./sampleSelecti
 import {planLegato,legatoEnvelope,type LegatoLink} from "./instrumentLegato.ts";
 import {findSustainLoop,sustainedInstrument,sustainSample,cubicSample} from "./instrumentSustain.ts";
 import {BASS_STYLES,bassGateSteps,bassVelocity,bassSample,type BassStyle} from "./bassExpression.ts";
-import {sampleExpression,expressionFilter,chordGesture} from "./instrumentExpression.ts";
+import {sampleExpression,expressionFilter,chordGesture,planSustainGesture} from "./instrumentExpression.ts";
 import type {PcmTake} from "./pcm";
 export const DRUMS=["kick","snare","hat","clap"] as const;
 export type Drum=typeof DRUMS[number];
@@ -190,11 +190,12 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    const wanted=Math.round((gate+release)*sampleRate),natural=Math.floor((available-1)/rate);
    const loop=wanted>natural&&sustainedInstrument(id)?findSustainLoop(sample):null,n=loop?wanted:Math.min(natural,wanted);
    const gain=.26*volume/100*expression.gain,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009)),alpha=expressionFilter(expression.cutoff,sampleRate);
+   const gesture=planSustainGesture(id,gate,human,rate,loop?loop.end/rate/sampleRate:null,((at+Math.imul(midi,997))%4096)/4096*2*Math.PI,!!link?.outgoing);
    let filteredL=0,filteredR=0;
    for(let i=0;i<n;i++){
-     const pos=i*rate,t=i/sampleRate;
+     const t=i/sampleRate,motion=gesture(t),pos=i*rate+motion.sourceOffset;
      const attackGain=Math.min(1,t/attack),tailGain=Math.max(0,Math.min(1,(gate+release-t)/release));
-     const envelope=attackGain*attackGain*(3-2*attackGain)*tailGain*tailGain*Math.min(1,(n-i-1)/240);
+     const envelope=attackGain*attackGain*(3-2*attackGain)*tailGain*tailGain*Math.min(1,(n-i-1)/240)*motion.gain;
      const index=clipIndex(at+i);if(index<0)break;
      // Four-point interpolation reduces roughness when transposing sparse multisamples.
      const interp=(c:Float32Array)=>loop?sustainSample(c,pos,loop):cubicSample(c,pos);
