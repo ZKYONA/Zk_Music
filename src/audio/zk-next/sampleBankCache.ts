@@ -5,7 +5,10 @@ export class SampleBankCache<K,V>{
  private ready=new Map<K,{value:V;bytes:number}>();
  private pending=new Map<K,Promise<V>>();
  private used=0;
- constructor(private readonly budget:number,private readonly measure:(value:V)=>number){
+ private readonly budget:number;
+ private readonly measure:(value:V)=>number;
+ constructor(budget:number,measure:(value:V)=>number){
+  this.budget=budget;this.measure=measure;
   if(!Number.isSafeInteger(budget)||budget<0)throw Error("Presupuesto de muestras inválido.");
  }
  get bytes(){return this.used;}
