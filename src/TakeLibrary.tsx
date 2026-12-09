@@ -1,3 +1,4 @@
+import type {TakeQuality} from "./audio/zk-next/takeQuality";
 import {useState} from "react";
 export interface RecordedTake {
   id: string;
@@ -8,6 +9,7 @@ export interface RecordedTake {
   duration: number;
   peaks: number[];
   blob: Blob;
+  quality?:TakeQuality;
 }
 
 interface TakeLibraryProps {
@@ -91,6 +93,7 @@ export function TakeLibrary({
               </div>
             </div>
 
+            {take.quality&&<details className="creative-assist"><summary>Diagnóstico de toma directa · {take.quality.status==="usable"?"Niveles adecuados":take.quality.status==="review"?"Revisar":"Señal insuficiente"}</summary><small>Pico {take.quality.peakDb.toFixed(1)} dBFS · RMS activo {take.quality.activeRmsDb===null?"No medible":take.quality.activeRmsDb.toFixed(1)+" dBFS"} · Actividad energética {take.quality.activePercent.toFixed(0)}%</small><p className="quality-note">Inicio de baja energía: {take.quality.leadingQuietSeconds.toFixed(2)} s · Final de baja energía: {take.quality.trailingQuietSeconds.toFixed(2)} s{take.quality.levelSpreadDb!==null?" · Variación de nivel activo: "+take.quality.levelSpreadDb.toFixed(1)+" dB":""}.</p>{take.quality.nearClipSamples>0&&<p>Posibles picos saturados: {take.quality.nearClipSamples} muestras cercanas al límite. Revisa la entrada.</p>}{take.quality.invalidSamples>0&&<p>Se detectaron muestras inválidas antes de exportar.</p>}<small>Indicadores técnicos, no una nota artística. Se conserva el audio y no se recortan silencios ni respiraciones.</small></details>}
             <div className="take-actions">
               <button className="ghost-button" disabled={editDisabled || take.duration<=0} onClick={()=>onEdit(take.id)}>Editar</button>
               <button
