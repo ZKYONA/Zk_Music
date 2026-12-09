@@ -75,6 +75,12 @@ export function vocalBarPatterns(notes:PitchRegion[],key:VocalKey,genre:BeatGenr
   if(composition==="melodic"){p.melody.length=2;p.humanize=Math.min(70,palette.humanize+8);}
   if(composition==="rhythmic"){p.melody.length=1;p.drums.hat[7]=true;p.drums.hat[15]=true;p.humanize=Math.max(10,palette.humanize-8);}
   if(arranged&&!notes.length){const section=automaticSection(bar,count);if(section==="intro"||section==="outro"){p.drums.kick.fill(false);p.drums.snare.fill(false);p.drums.clap.fill(false);p.bass=false;p.melody.layer=undefined;p.melody.volume=section==="intro"?38:30;}else if(section==="verse"){p.drums.clap.fill(false);p.melody.layer=undefined;p.melody.volume=40;}else if(section==="bridge"){p.drums.kick.fill(false);p.drums.clap.fill(false);p.notes=p.notes.map((n,i)=>i%8===0?n:null);p.melody.steps=p.melody.steps.map((n,i)=>i%8===0?n:[]);p.melody.volume=36;p.melody.layerVolume=12;}else{p.melody.volume=52;p.melody.layerVolume=24;if(bar+1<count&&automaticSection(bar+1,count)!=="chorus")p.drums.hat[15]=true;}}
+  // Occasional octave pickup on an existing late 808 attack: preserve the
+  // pitch class and primary rhythm rather than introducing new harmony.
+  if(p.bass&&p.bassMotion&&bar%4===3&&(!arranged||notes.length||automaticSection(bar,count)==="chorus")){
+   const active=p.notes.flatMap((n,i)=>n===null?[]:[i]),last=active.at(-1),prior=active.at(-2);
+   if(last!==undefined&&prior!==undefined&&last>=12&&last-prior<=2&&p.notes[last]===p.notes[prior])p.notes[last]=p.notes[last]!+12;
+  }
   // Assign meaningful velocities to actual generated notes, after section pruning.
   // Strong beats and top notes carry the phrase; secondary attacks are softer.
   const velocities:Record<string,number>={},durations:Record<string,number>={};
