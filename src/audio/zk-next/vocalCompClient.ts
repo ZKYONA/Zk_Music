@@ -1,3 +1,4 @@
+import {estimateVocalAlignment,type AlignmentReport} from "./vocalAlignment";
 import {compareVocalFragments,type CompCandidate,type CompComparison} from "./compComparison";
 import type {PcmTake} from "./pcm";
 import {readPcmWav} from "./wavReader";
@@ -24,7 +25,7 @@ export async function composeVocalTakes(blobs:Blob[],segments:CompSegment[],fade
 
 /** Small comparison of two selected phrases; decoding is bounded by the
  * same source budget as comping. No new WAV or project is written. */
-export async function compareVocalTakes(blobs:[Blob,Blob],ranges:[CompCandidate,CompCandidate]):Promise<CompComparison>{
+async function decodePair(blobs:[Blob,Blob]):Promise<[PcmTake,PcmTake]>{
  if(blobs[0]===blobs[1])throw Error("Elige dos grabaciones distintas.");
  if(blobs.reduce((n,b)=>n+b.size,0)>COMP_MAX_SOURCE_BYTES*.75)throw Error("Las tomas superan el límite de memoria.");
  const sources:PcmTake[]=[];let bytes=0;
@@ -34,5 +35,12 @@ export async function compareVocalTakes(blobs:[Blob,Blob],ranges:[CompCandidate,
   bytes+=pcm.channels[0].byteLength;if(bytes>COMP_MAX_SOURCE_BYTES)throw Error("Las tomas superan el límite de memoria.");
   sources.push(pcm);
  }
- return compareVocalFragments([sources[0],sources[1]],ranges);
+ return [sources[0],sources[1]];
+}
+
+export async function compareVocalTakes(blobs:[Blob,Blob],ranges:[CompCandidate,CompCandidate]):Promise<CompComparison>{
+ return compareVocalFragments(await decodePair(blobs),ranges);
+}
+export async function alignVocalTakes(blobs:[Blob,Blob],ranges:[CompCandidate,CompCandidate]):Promise<AlignmentReport>{
+ return estimateVocalAlignment(await decodePair(blobs),ranges);
 }
