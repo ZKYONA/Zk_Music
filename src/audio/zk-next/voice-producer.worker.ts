@@ -1,3 +1,4 @@
+import {planVocalRide,type VocalRidePlan} from "./vocalRide";
 import {planMixSpace,type MixSpaceReport} from "./mixSpace";
 import {adaptSongEnergy,type SongEnergyReport} from "./songEnergy";
 import {guardVocalFinish,type VocalQualityReport} from "./vocalQuality";
@@ -62,6 +63,7 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
   if(checked.report.status==="accepted")deessDb=Math.max(deessDb,cleaned.reductionDb);
   return checked.take;
  });
+ const vocalRidePlans:(VocalRidePlan|null)[]=e.data.vocalFx!==false?processed.map((take,i)=>{if(voices[i].role==="backing")return null;try{return planVocalRide(take);}catch{return null;}}):[];
  const vocalFxPlans: (VocalFxPlan|null)[]=e.data.vocalFx!==false?processed.map((take,i)=>{try{return planVocalFx(take,genre,mood,rhythm.bpm,delivery,voices[i].role!=="backing");}catch{return null;}}):[];
  let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;let harmonicReport:VocalHarmonyReport|undefined;let songEnergyReport:SongEnergyReport|undefined;
  if(!backing){
@@ -91,6 +93,6 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
  const harmonyPlan=harmonyIndex>=0?planDiatonicHarmony(sets[harmonyIndex],key,harmonyMode):[];
  const harmonyTake=harmonyPlan.length?deessVoice(enhanceVoice(renderDiatonicHarmony(voices[harmonyIndex].take,harmonyPlan),"clean").take).take:undefined;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=beat?pack(beat):undefined,parts=stems?BEAT_STEMS.map(role=>({role,...pack(stems![role])})):[],double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined,harmony=harmonyTake?pack(harmonyTake):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,songEnergyReport,mixSpaceReport,neuralReports,vocalQualityReports,adaptivePitchReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,songEnergyReport,mixSpaceReport,neuralReports,vocalQualityReports,adaptivePitchReports,vocalRidePlans,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };
