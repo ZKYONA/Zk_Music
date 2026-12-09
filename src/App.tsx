@@ -1,3 +1,4 @@
+import {evaluateMicCheck,type MicCheck,type InputSnapshot} from "./audio/zk-next/micCheck";
 import {SignaturePanel} from "./SignaturePanel";
 import {loadSignature,saveSignature,recommendSignature,recordSignature,type Signature} from "./audio/zk-next/signature";
 import {COMPOSITION_NAMES} from "./audio/zk-next/voiceProducer";
@@ -134,6 +135,11 @@ export default function App() {
   const stopLock = useRef(false);
   const [monitor, setMonitor] = useState(savedPreferences.monitor ?? false);
   const [calibrating, setCalibrating] = useState(false);
+  const micCheckQuiet=useRef<{samples:InputSnapshot[];stream:MediaStream}|null>(null);
+  const micCheckLock=useRef(false);
+  const [micCheckStep,setMicCheckStep]=useState<"quiet"|"voice"|"done">("quiet");
+  const [micCheckReport,setMicCheckReport]=useState<MicCheck|null>(null);
+
   const [takes, setTakes] = useState<RecordedTake[]>([]);
   const [editingId,setEditingId] = useState<string|null>(null);
   const [mixOpen,setMixOpen]=useState(false);
@@ -355,6 +361,8 @@ export default function App() {
   }
 
   async function changeInputDevice(deviceId: string) {
+    if(calibrating||micCheckLock.current)return;
+    micCheckQuiet.current=null;setMicCheckStep("quiet");setMicCheckReport(null);
     setError("");
     try {
       await engineRef.current?.setInputDevice(deviceId);
@@ -389,7 +397,7 @@ export default function App() {
     setError("");
     try {
       if(engineRef.current?.hasLiveMicrophone()){
-        engineRef.current.disableMicrophone();setMicReady(false);setMonitor(false);setStatus("Micrófono desconectado.");return;
+        engineRef.current.disableMicrophone();micCheckQuiet.current=null;setMicCheckStep("quiet");setMicCheckReport(null);setMicReady(false);setMonitor(false);setStatus("Micrófono desconectado.");return;
       }
       await engineRef.current?.enableMicrophone();
       setMicReady(true);
@@ -509,6 +517,27 @@ export default function App() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo cambiar la mejora de voz.");
     }
+  }
+
+  async function runMicCheck(){
+    if(micCheckLock.current||recordingLock.current||busy||mixOpen||calibrating)return;
+    micCheckLock.current=true;setCalibrating(true);setError("");
+    const voice=micCheckStep==="voice"&&!!micCheckQuiet.current;
+    setStatus(voice?"Habla o canta al volumen real de grabación…":"Mantén silencio mientras se mide el ambiente…");
+    try{
+      const engine=engineRef.current;if(!engine)throw Error("Motor no disponible.");
+      const reading=await engine.measureMicStage();setMicReady(true);
+      if(voice){
+        const quiet=micCheckQuiet.current;
+        if(!quiet||quiet.stream!==reading.stream)throw Error("La entrada cambió. Repite ambas mediciones.");
+        setMicCheckReport(evaluateMicCheck(quiet.samples,reading.samples));setMicCheckStep("done");micCheckQuiet.current=null;
+        setStatus("Diagnóstico de micrófono terminado. Revisa los niveles.");
+      }else{
+        micCheckQuiet.current=reading;setMicCheckReport(null);setMicCheckStep("voice");
+        setStatus("Ambiente medido. Pulsa Medir voz y canta a tu volumen habitual.");
+      }
+    }catch(reason){micCheckQuiet.current=null;setMicCheckStep("quiet");setMicCheckReport(null);setError(reason instanceof Error?reason.message:"No se pudo medir la entrada.");}
+    finally{micCheckLock.current=false;setCalibrating(false);}
   }
 
   async function calibrateRoom() {
@@ -676,7 +705,11 @@ export default function App() {
                 <div className="producer-capture-top"><span>{quickRecording&&recording?"● GRABANDO":micReady?"MIC CONECTADO":"NIVEL DEL MICRÓFONO"}</span><strong>{quickRecording&&recording?formatRecordingTime(recordingSeconds):"0:00"}</strong></div>
                 <div className="japan-leds" role="progressbar" aria-label="Nivel para producción rápida" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level*100)}>{Array.from({length:24},(_,k)=><i key={k} className={k<Math.round(level*24)?"on":""} style={{backgroundColor:k<16?"#43df9c":k<21?"#e6c858":"#f17970"}}/>)}</div>
                 <div className="japan-input-meta"><small>{clipping?"CLIP · baja la entrada":formatPeakDb(peak)}</small><button className="ghost-button" disabled={recording||busy||mixOpen||calibrating} onClick={enableMic}>{micReady?"Desconectar micrófono":"Conectar micrófono"}</button></div>
-                <label className="control"><span><strong>Entrada de audio</strong></span><select aria-label="Entrada de producción rápida" value={inputDeviceId} disabled={recording||busy||mixOpen||!inputDevices.length} onChange={e=>void changeInputDevice(e.target.value)}>{inputDevices.length?inputDevices.map((d,k)=><option key={d.deviceId||k} value={d.deviceId}>{d.label||"Micrófono "+(k+1)}</option>):<option value="">Micrófono predeterminado</option>}</select></label>
+                <details className="creative-assist"><summary>Diagnóstico de micrófono PRO</summary><p className="quality-note">Primero mantén silencio y después canta o habla a tu volumen habitual. No modifica la ganancia física.</p>
+                <button className="ghost-button" disabled={recording||busy||mixOpen||calibrating} onClick={()=>void runMicCheck()}>{micCheckStep==="voice"?"Medir voz":micCheckStep==="done"?"Repetir prueba":"Medir ambiente"}</button>
+                {micCheckReport&&<div role="status"><strong>{micCheckReport.message}</strong><div className="master-review-grid"><div><small>Pico</small><strong>{micCheckReport.peakDb.toFixed(1)} dBFS</strong></div><div><small>Voz RMS</small><strong>{micCheckReport.voiceDb.toFixed(1)} dBFS</strong></div><div><small>Ambiente RMS</small><strong>{micCheckReport.noiseDb.toFixed(1)} dBFS</strong></div><div><small>Contraste estimado</small><strong>{micCheckReport.contrastDb===null?"No medible":micCheckReport.contrastDb.toFixed(1)+" dB"}</strong></div></div></div>}
+                </details>
+                <label className="control"><span><strong>Entrada de audio</strong></span><select aria-label="Entrada de producción rápida" value={inputDeviceId} disabled={recording||busy||mixOpen||calibrating||!inputDevices.length} onChange={e=>void changeInputDevice(e.target.value)}>{inputDevices.length?inputDevices.map((d,k)=><option key={d.deviceId||k} value={d.deviceId}>{d.label||"Micrófono "+(k+1)}</option>):<option value="">Micrófono predeterminado</option>}</select></label>
               </div>
             </div>
             <div className="producer-fields">
