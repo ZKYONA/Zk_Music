@@ -45,3 +45,34 @@ export function chordGesture(id:RecordedInstrument,notes:readonly number[],midi:
  }
  return flat;
 }
+
+interface SustainProfile{bloom:number;taper:number;motion:number;hz:number;cents:number}
+const sustainProfiles:Partial<Record<RecordedInstrument,SustainProfile>>={
+ flute:{bloom:.065,taper:.12,motion:.022,hz:5.1,cents:5},
+ violin:{bloom:.11,taper:.075,motion:.025,hz:5.6,cents:8},
+ saxophone:{bloom:.075,taper:.10,motion:.018,hz:4.8,cents:5},
+ trumpet:{bloom:.04,taper:.14,motion:.012,hz:5.2,cents:3}
+};
+const smooth=(x:number)=>{const v=clamp(x,0,1);return v*v*(3-2*v);};
+export interface SustainGesture{gain:number;sourceOffset:number}
+const neutralSustain:SustainGesture={gain:1,sourceOffset:0};
+/** Subtle within-note dynamics for long winds and bowed strings.
+ * Pitch modulation is restricted to synthetic loop continuation, never the
+ * original recorded attack/body or a custom sample. This is not a physical
+ * breath model or a detector of vibrato already present in the recording. */
+export function planSustainGesture(id:RecordedInstrument,gate:number,human:number,rate:number,loopAfter:number|null,phase:number,linked=false):(t:number)=>SustainGesture{
+ const p=sustainProfiles[id];
+ if(!p||!Number.isFinite(gate)||gate<.40||!Number.isFinite(human)||human<=0||!Number.isFinite(rate)||rate<=0||!Number.isFinite(phase))return ()=>neutralSustain;
+ const h=clamp(human,0,1),amount=h*smooth((gate-.4)/.45),omega=2*Math.PI*p.hz;
+ const loopStart=loopAfter!==null&&Number.isFinite(loopAfter)&&loopAfter>=0?Math.max(loopAfter,.24):Infinity;
+ const depth=rate*48000*(2**(p.cents/1200)-1)/omega;
+ return (t:number)=>{
+  if(!Number.isFinite(t)||t<=0)return neutralSustain;
+  const body=smooth((t-.065)/.18),position=clamp(t/gate,0,1),bloom=Math.sin(Math.PI*position);
+  const taper=linked?0:smooth((position-.72)/.28);
+  const gain=1+amount*body*(p.bloom*bloom-p.taper*taper+p.motion*Math.sin(omega*t+phase)*bloom);
+  const elapsed=t-loopStart;
+  const sourceOffset=elapsed>0?amount*depth*smooth(elapsed/.22)*Math.sin(omega*elapsed+phase):0;
+  return {gain,sourceOffset};
+ };
+}
