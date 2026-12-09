@@ -1,3 +1,4 @@
+import {cleanDeliveryMetadata,inspectDeliveryWav,deliveryManifest,type DeliveryInspection} from "./audio/zk-next/distributionCheck";
 import {planDeliveryVersion,type DeliveryVersion} from "./audio/zk-next/deliveryVersions";
 import {balanceVocalLayers} from "./audio/zk-next/vocalLayerBalance";
 import {selectProductionMix} from "./audio/zk-next/autoMixSelect";
@@ -77,6 +78,10 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
   const [hitVersions,setHitVersions]=useState<HitVersion[]>([]),[hitStatus,setHitStatus]=useState("");
   const [applyFx,setApplyFx]=useState(false);
   const [projectName,setProjectName]=useState("Mi proyecto");
+  const [releaseArtist,setReleaseArtist]=useState(""),[releaseCredits,setReleaseCredits]=useState(""),[releaseIsrc,setReleaseIsrc]=useState(""),[releaseExplicit,setReleaseExplicit]=useState(false);
+  const [deliveryReview,setDeliveryReview]=useState<{source:Blob;inspection:DeliveryInspection}|null>(null);
+  useEffect(()=>{setDeliveryReview(null);},[tracks,groups,master,preview]);
+
   const [projectLyrics,setProjectLyrics]=useState("");
   const [projectId,setProjectId]=useState<string|null>(null);
   const [projectList,setProjectList]=useState<ProjectSummary[]>([]);
@@ -240,6 +245,23 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
       setProjectMessage("Pista WAV alineada exportada.");
     }catch(e){setError(e instanceof Error?e.message:"No se pudo exportar la pista.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function exportReleasePack(){
+    if(lock.current||playing||!tracks.length)return;
+    lock.current=true;setBusy(true);setError("");setProjectMessage("");
+    try{
+      const metadata=cleanDeliveryMetadata({title:projectName,artist:releaseArtist,credits:releaseCredits,isrc:releaseIsrc,explicit:releaseExplicit});
+      if(dirty||!preview)throw Error("Primero genera y escucha una preescucha actualizada.");
+      if(tracks.some(t=>t.solo))throw Error("Desactiva solo en todas las pistas antes de preparar la entrega.");
+      const result=preview;
+      const inspection=inspectDeliveryWav(await result.blob.arrayBuffer(),result.master);
+      setDeliveryReview({source:result.blob,inspection});
+      const manifest=deliveryManifest(metadata,inspection,result.master,tempo);
+      const blob=await storeZip([{name:"master.wav",blob:result.blob},{name:"metadata.json",blob:new Blob([JSON.stringify(manifest,null,2)],{type:"application/json"})},{name:"LEEME.txt",blob:new Blob(["ZK Music · entrega de canción\\nEscucha el WAV completo. Los metadatos se entregan por separado, no incrustados. Revisa los avisos del informe y los requisitos de tu distribuidora. No acredita derechos ni registra un ISRC.\\n"],{type:"text/plain"})}]);
+      const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=(metadata.title.replace(/[\\/:*?"<>|]/g,"_")||"proyecto")+"-entrega.zip";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+      setProjectMessage("Paquete de entrega exportado · "+inspection.warnings.length+" avisos técnicos. Revisa el informe antes de distribuir.");
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo preparar la entrega.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function downloadDelivery(version:DeliveryVersion){
@@ -530,6 +552,7 @@ export function MixStudio({onSignatureChoice,takes,onSave,onUseBacking,onClose,n
     <div className="editor-actions"><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false)}>Preescuchar mezcla</button><button className="primary-button" disabled={busy||!tracks.length} onClick={()=>void render(true)}>{busy?"Procesando…":"Guardar mezcla WAV"}</button><button className="ghost-button" disabled={busy||!tracks.length} onClick={()=>void render(false,true)}>Descargar WAV final</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void downloadStemPack()}>Exportar todos los stems ZIP</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void downloadDelivery("instrumental")}>Descargar instrumental WAV</button><button className="ghost-button" disabled={busy||playing||!tracks.length} onClick={()=>void downloadDelivery("acapella")}>Descargar acapella WAV</button></div>
     {!autoReport&&preview&&url&&<div className="editor-preview"><audio controls src={url} preload="metadata"/><small>{dirty?"Mezcla anterior · vuelve a procesar":`Pico ${preview.stats.peakDb.toFixed(1)} dBFS · RMS ${preview.stats.rmsDb.toFixed(1)} dBFS · ajuste de pico ${preview.attenuationDb.toFixed(1)} dB`}</small></div>}
     {preview&&!dirty&&<ReferenceMatch mix={preview.blob} disabled={busy||playing} canTryEq={!!projectId&&!projectDirty&&!!preview.master&&master!=="off"&&preview.stats.duration<=EQ_MATCH_MAX_SECONDS} onTryEq={tryReferenceEq} onSaveEq={saveReferenceEq}/>}
+    <details className="creative-assist" aria-label="Paquete de distribución"><summary>Distribution Ready PRO · paquete de entrega</summary><p className="quality-note">Usa la preescucha actualizada de la mezcla. El ZIP contiene el WAV y un informe JSON con metadatos separados. No publica la canción ni certifica su aceptación.</p><div className="controls-grid"><label className="control"><span>Artista</span><input aria-label="Artista de entrega" maxLength={120} value={releaseArtist} disabled={busy} onChange={e=>setReleaseArtist(e.target.value)}/></label><label className="control"><span>Créditos (opcional)</span><input aria-label="Créditos de entrega" maxLength={500} value={releaseCredits} disabled={busy} onChange={e=>setReleaseCredits(e.target.value)}/></label><label className="control"><span>ISRC asignado (opcional)</span><input aria-label="ISRC de entrega" maxLength={20} value={releaseIsrc} disabled={busy} onChange={e=>setReleaseIsrc(e.target.value)}/></label><label className="toggle-row"><input type="checkbox" checked={releaseExplicit} disabled={busy} onChange={e=>setReleaseExplicit(e.target.checked)}/>Contenido explícito</label></div><button className="ghost-button" disabled={busy||playing||dirty||!preview||!releaseArtist.trim()} onClick={()=>void exportReleasePack()}>Exportar paquete de entrega ZIP</button>{deliveryReview&&deliveryReview.source===preview?.blob&&!dirty&&<div role="status"><p>WAV verificado · {deliveryReview.inspection.duration.toFixed(2)} s · pico {deliveryReview.inspection.peakDb.toFixed(1)} dBFS</p>{deliveryReview.inspection.warnings.length?deliveryReview.inspection.warnings.map((w,i)=><p className="quality-note" key={i}>{w}</p>):<p>Sin avisos en las comprobaciones realizadas. Escucha antes de publicar.</p>}</div>}</details>
     {preview?.master&&!dirty&&<section className="creative-assist master-review" aria-label="Revisión técnica de master"><p className="eyebrow">ZK / MASTER QUALITY · 音質</p><h3>Revisión técnica del master</h3><div className="master-review-grid"><div><small>Objetivo</small><strong>{preview.master.targetLufs} LUFS</strong></div><div><small>Resultado estimado</small><strong>{preview.master.outputLufs===null?"No medible":preview.master.outputLufs.toFixed(1)+" LUFS"}</strong></div><div><small>Pico estimado</small><strong>{preview.master.estimatedPeakDbtp.toFixed(1)} dBTP</strong></div><div><small>Limitador · reducción máx.</small><strong>{preview.master.limiterReductionDb.toFixed(1)} dB</strong></div></div>{preview.master.stereo&&<div className="master-review-grid"><div><small>Pérdida al convertir a mono</small><strong>{preview.master.stereo.monoLossDb===null?"No medible":preview.master.stereo.monoLossDb.toFixed(1)+" dB"}</strong></div><div><small>Graves · pérdida en mono</small><strong>{preview.master.stereo.lowMonoLossDb===null?"No medible":preview.master.stereo.lowMonoLossDb.toFixed(1)+" dB"}</strong></div><div><small>Ventanas activas con cancelación</small><strong>{preview.master.stereo.activeWindows?preview.master.stereo.badWindowPercent.toFixed(0)+"%":"No medible"}</strong></div></div>}<p>{reviewMaster(preview.master).message}</p><small>Medición aproximada. No certifica calidad artística ni reemplaza una escucha real.</small></section>}
     {preview?.master&&!dirty&&<p className="quality-note">Master: {preview.master.outputLufs===null?"sonoridad no medible":preview.master.outputLufs.toFixed(1)+" LUFS"} · pico estimado {preview.master.estimatedPeakDbtp.toFixed(1)} dBTP · ajuste {preview.master.gainDb.toFixed(1)} dB{preview.master.peakLimited?" · limitado por pico":""}</p>}
     {error&&<p role="alert">{error}</p>}
