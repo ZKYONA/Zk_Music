@@ -1,3 +1,4 @@
+import {inputSnapshot,type InputSnapshot} from "./zk-next/micCheck";
 import {splitDualCapture} from "./zk-next/dualCapture";
 import parallelUrl from "./zk-next/parallel-vocal.worklet.js?url&no-inline";
 import deesserUrl from "./zk-next/deesser.worklet.js?url&no-inline";
@@ -660,6 +661,22 @@ export class AudioEngine {
     }
 
     this.applyFx(this.fx);
+  }
+
+  /** Diagnostic only: measure the input tap without changing gate or gain. */
+  async measureMicStage():Promise<{samples:InputSnapshot[];stream:MediaStream}>{
+    if(this.capture||this.startingTake)throw Error("Detén la grabación antes de medir la entrada.");
+    await this.enableMicrophone();
+    const stream=this.micStream,analyser=this.inputAnalyser,context=this.context;
+    if(!stream||!analyser||!context||context.state!=="running")throw Error("Entrada de audio no disponible.");
+    const samples:InputSnapshot[]=[],values=new Float32Array(analyser.fftSize);
+    for(let i=0;i<24;i++){
+      if(this.micStream!==stream||this.context!==context||context.state!=="running"||!this.hasLiveMicrophone()||this.capture||this.startingTake||analyser.fftSize!==values.length)throw Error("La entrada cambió durante la medición. Repite la prueba.");
+      analyser.getFloatTimeDomainData(values);samples.push(inputSnapshot(values));
+      await new Promise<void>(resolve=>setTimeout(resolve,65));
+    }
+    if(this.micStream!==stream||!this.hasLiveMicrophone())throw Error("El micrófono se desconectó.");
+    return {samples,stream};
   }
 
   async calibrateRoom(durationMs = 1200): Promise<number> {
