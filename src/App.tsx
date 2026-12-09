@@ -1,3 +1,5 @@
+import {VocalCompPanel} from "./VocalCompPanel";
+import type {CaptureExport} from "./audio/zk-next/captureExport";
 import {evaluateMicCheck,type MicCheck,type InputSnapshot} from "./audio/zk-next/micCheck";
 import {SignaturePanel} from "./SignaturePanel";
 import {loadSignature,saveSignature,recommendSignature,recordSignature,type Signature} from "./audio/zk-next/signature";
@@ -606,6 +608,15 @@ export default function App() {
     setEditingId(null);
   }
 
+  async function saveCompTake(result:CaptureExport){
+    const url=URL.createObjectURL(result.blob);takeUrlsRef.current.add(url);
+    const take:RecordedTake={id:crypto.randomUUID(),name:"Voz compuesta · "+new Date().toLocaleTimeString("es-CL"),url,type:result.blob.type,createdAt:Date.now(),duration:result.analysis.duration,peaks:result.analysis.peaks,blob:result.blob,quality:result.analysis.quality};
+    setTakes(current=>[take,...current]);
+    const {url:_,...stored}=take;
+    try{await putStoredTake(stored);setStatus("Toma compuesta WAV guardada localmente.");}
+    catch{setStatus("Toma compuesta disponible en esta sesión; descarga antes de cerrar.");}
+  }
+
   async function saveMix(result:RenderedMix) {
     const url=URL.createObjectURL(result.blob);takeUrlsRef.current.add(url);
     const take:RecordedTake={id:crypto.randomUUID(),name:"Mezcla "+new Date().toLocaleTimeString("es-CL"),url,type:result.blob.type,createdAt:Date.now(),duration:result.analysis.duration,peaks:result.analysis.peaks,blob:result.blob};
@@ -882,7 +893,7 @@ export default function App() {
           <div className="record-side">
             <article className="panel recording-library">
             {!takes.length&&<div className="producer-empty"><p className="eyebrow">BIBLIOTECA</p><h3>Tus grabaciones</h3><p>Las tomas originales aparecen aquí. Graba o produce una canción para empezar.</p></div>}
-            <div className="studio-anchor" id="studio-takes"><TakeLibrary
+            <div className="studio-anchor" id="studio-takes"><VocalCompPanel takes={takes} disabled={recording||busy||mixOpen||calibrating||!!editingTake} onSave={saveCompTake}/><TakeLibrary
               takes={takes}
               onRename={renameTake}
               onEdit={id=>setEditingId(id)}
