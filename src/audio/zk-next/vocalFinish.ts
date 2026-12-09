@@ -37,5 +37,14 @@ export function stereoDouble(take:PcmTake):PcmTake{
  const n=frames(take),sr=take.sampleRate,out=[new Float32Array(n),new Float32Array(n)],low=[0,0],alpha=1-Math.exp(-2*Math.PI*5200/sr);
  function read(index:number){if(index<0||index>=n-1)return 0;const i=Math.floor(index),f=index-i;return take.channels.reduce((sum,c)=>sum+finite(c[i])*(1-f)+finite(c[i+1])*f,0)/take.channels.length;}
  for(let i=0;i<n;i++)for(let c=0;c<2;c++){const delay=sr*((c===0?.019:.033)+.0024*Math.sin(2*Math.PI*i/sr*(c===0?.63:.81)+c));const x=read(i-delay);low[c]+=alpha*(x-low[c]);out[c][i]=low[c]*Math.min(1,i/240,(n-1-i)/240);}
+ // Narrow only the generated double if side energy exceeds mid energy.
+ // This preserves the mono fold-down; it cannot repair cancellation
+ // against other tracks, which remains a master-level listening check.
+ let midPower=0,sidePower=0;
+ for(let i=0;i<n;i++){const m=(out[0][i]+out[1][i])*.5,s=(out[0][i]-out[1][i])*.5;midPower+=m*m;sidePower+=s*s;}
+ if(sidePower>midPower&&sidePower>1e-12){
+  const width=Math.sqrt(midPower/sidePower);
+  for(let i=0;i<n;i++){const m=(out[0][i]+out[1][i])*.5,s=(out[0][i]-out[1][i])*.5*width;out[0][i]=m+s;out[1][i]=m-s;}
+ }
  return {sampleRate:sr,channels:out};
 }
