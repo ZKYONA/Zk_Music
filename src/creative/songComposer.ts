@@ -1,3 +1,4 @@
+import {wordProsody} from "./lyricProsody.ts";
 import {draftLyrics,rhymeIdeas,type LyricMood,type LyricStyle} from "./lyrics.ts";
 import type {BeatGenre,BeatMood} from "../audio/zk-next/beatAssistant";
 export const LYRIC_GENRE:Record<BeatGenre,LyricStyle>={trap:"Trap",reggaeton:"Reggaetón",drill:"Drill",lofi:"Lo-fi","boom-bap":"Rap",rnb:"R&B",afrobeat:"Afrobeat",dancehall:"Dancehall",house:"House",pop:"Pop","reggaeton-classic":"Reggaetón clásico",dembow:"Dembow","latin-trap":"Trap latino","latin-guitar":"Fusión urbana con guitarra"};
@@ -8,10 +9,14 @@ export function suggestWriting(text:string,genre:BeatGenre,mood:BeatMood,topic:s
  const draft=draftLyrics(topic.trim()||last||"Mi historia",LYRIC_GENRE[genre],LYRIC_EMOTION[mood],seed);
  const used=new Set(text.split(/\r?\n/).map(x=>x.trim().toLowerCase()));
  const lines=[...new Set(draft.split(/\r?\n/).filter(x=>x.trim()&&!x.startsWith("[")&&!used.has(x.trim().toLowerCase())))];
- const normalized=(x:string)=>x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const suffix=normalized(last).slice(-3);
- lines.sort((a,b)=>Number(!!suffix&&normalized(b).endsWith(suffix))-Number(!!suffix&&normalized(a).endsWith(suffix)));
- const words=line.match(/[\p{L}]+/gu)??[];
- const syllables=words.reduce((n,w)=>n+Math.max(1,(w.toLowerCase().match(/[aeiouáéíóúü]+/g)??[]).length),0);
+ const target=wordProsody(last),words=line.match(/[\p{L}]+/gu)??[];
+ const syllables=words.reduce((n,w)=>n+(wordProsody(w)?.syllables??0),0);
+ const rank=(candidate:string)=>{
+  const terms=candidate.match(/[\p{L}]+/gu)??[],end=wordProsody(terms.at(-1)??"");
+  const count=terms.reduce((n,w)=>n+(wordProsody(w)?.syllables??0),0);
+  const rhyme=target&&end?(target.consonant===end.consonant?4:target.assonant===end.assonant?2:0):0;
+  return rhyme-(syllables?Math.min(2,Math.abs(count-syllables)*.2):0);
+ };
+ lines.sort((a,b)=>rank(b)-rank(a));
  return {last,rhymes,lines:lines.slice(0,4),syllables};
 }
