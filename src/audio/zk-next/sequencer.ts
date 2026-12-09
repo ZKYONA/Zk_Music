@@ -3,7 +3,7 @@ import {validateHarmony,harmonyEvents,type HarmonyPart} from "./harmonyEngine.ts
 import {chooseSample,validVelocityLayer,validExtraSamples} from "./sampleSelection.ts";
 import {planLegato,legatoEnvelope,type LegatoLink} from "./instrumentLegato.ts";
 import {findSustainLoop,sustainedInstrument,sustainSample,cubicSample} from "./instrumentSustain.ts";
-import {BASS_STYLES,bassGateSteps,bassVelocity,bassSample,type BassStyle} from "./bassExpression.ts";
+import {BASS_STYLES,bassGateSteps,bassVelocity,bassSample,planBassGlide,bassGlidePhase,kickClearance,type BassGlide,type BassStyle} from "./bassExpression.ts";
 import {sampleExpression,expressionFilter,chordGesture,planSustainGesture} from "./instrumentExpression.ts";
 import type {PcmTake} from "./pcm";
 export const DRUMS=["kick","snare","hat","clap"] as const;
@@ -25,13 +25,14 @@ export type SectionRole=typeof SECTION_ROLES[number];
 export interface SongSection {role:SectionRole;bars:1|2|4|8|16}
 export const SECTION_NAMES:Record<SectionRole,string>={intro:"Intro",verse:"Verso",chorus:"Coro",bridge:"Puente",outro:"Final"};
 export const DEFAULT_ARRANGEMENT:SongSection[]=[{role:"intro",bars:2},{role:"verse",bars:8},{role:"chorus",bars:8},{role:"bridge",bars:4},{role:"chorus",bars:8},{role:"outro",bars:2}];
-export interface Pattern {bpm:number;bars:number;swing:number;drums:Record<Drum,boolean[]>;notes:(number|null)[];bass:boolean;bassStyle?:BassStyle;melody?:Melody;melodyBars?:Record<string,MelodyBar>;bassBars?:Record<string,(number|null)[]>;harmony?:HarmonyPart;humanize?:number;arrangement?:SongSection[];drumKit?:DrumKit;drumGroove?:DrumGroove;drumLevels?:Record<Drum,number>}
+export interface Pattern {bpm:number;bars:number;swing:number;drums:Record<Drum,boolean[]>;notes:(number|null)[];bass:boolean;bassStyle?:BassStyle;bassMotion?:boolean;melody?:Melody;melodyBars?:Record<string,MelodyBar>;bassBars?:Record<string,(number|null)[]>;harmony?:HarmonyPart;humanize?:number;arrangement?:SongSection[];drumKit?:DrumKit;drumGroove?:DrumGroove;drumLevels?:Record<Drum,number>}
 export const DEFAULT_PATTERN:Pattern={bpm:140,bars:4,swing:0,drums:{kick:[true,false,false,false,false,false,true,false,true,false,false,false,false,false,true,false],snare:[false,false,false,false,true,false,false,false,false,false,false,false,true,false,false,false],hat:Array.from({length:16},(_,i)=>i%2===0),clap:Array(16).fill(false)},notes:[36,null,null,null,36,null,null,39,41,null,null,null,39,null,34,null],bass:false};
 /** Validate and copy an untrusted pattern without retaining arbitrary properties. */
 export function validatePattern(value:unknown):Pattern{
  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Patrón inválido.");
  const p=value as Pattern;
  if(!Number.isFinite(p.bpm)||p.bpm<60||p.bpm>200||![1,2,4,8,16].includes(p.bars)||!Number.isFinite(p.swing)||p.swing<0||p.swing>50||typeof p.bass!=="boolean"||!p.drums||!DRUMS.every(d=>Array.isArray(p.drums[d])&&p.drums[d].length===16&&p.drums[d].every(v=>typeof v==="boolean"))||!Array.isArray(p.notes)||p.notes.length!==16||p.notes.some(n=>n!==null&&(!Number.isInteger(n)||n<24||n>84)))throw new Error("Patrón inválido.");
+ if(p.bassMotion!==undefined&&typeof p.bassMotion!=="boolean")throw Error("Movimiento de bajo inválido.");
  if(p.bassStyle!==undefined&&!BASS_STYLES.includes(p.bassStyle))throw Error("Articulación de bajo inválida.");
  if(p.humanize!==undefined&&(!Number.isFinite(p.humanize)||p.humanize<0||p.humanize>100))throw new Error("Humanización inválida.");
  if(p.arrangement!==undefined&&(!Array.isArray(p.arrangement)||!p.arrangement.length||p.arrangement.length>8||p.arrangement.some(a=>!a||!SECTION_ROLES.includes(a.role)||![1,2,4,8,16].includes(a.bars))||p.arrangement.reduce((n,a)=>n+a.bars,0)>32))throw new Error("Arreglo inválido: máximo 32 compases y 8 secciones.");
@@ -63,7 +64,7 @@ export function validatePattern(value:unknown):Pattern{
   }
  }
  const drums={kick:[...p.drums.kick],snare:[...p.drums.snare],hat:[...p.drums.hat],clap:[...p.drums.clap]};
- return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.bassStyle?{bassStyle:p.bassStyle}:{}),...(p.drumKit?{drumKit:p.drumKit}:{}),...(p.drumGroove?{drumGroove:p.drumGroove}:{}),...(p.drumLevels?{drumLevels:Object.fromEntries(DRUMS.map(d=>[d,p.drumLevels![d]])) as Record<Drum,number>}:{}),...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(melodyBars===undefined?{}:{melodyBars}),...(bassBars===undefined?{}:{bassBars}),...(harmony===undefined?{}:{harmony}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.velocities===undefined?{}:{velocities:{...m.velocities}}),...(m.durations===undefined?{}:{durations:{...m.durations}}),...(m.instrument?{instrument:m.instrument}:{}),...(m.instrument==="custom"?{sampleId:m.sampleId,...(m.sampleIds?.length?{sampleIds:[...m.sampleIds]}:{})}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{}),...(m.legato!==undefined?{legato:m.legato}:{})}}:{})};
+ return {bpm:p.bpm,bars:p.bars,swing:p.swing,bass:p.bass,drums,notes:[...p.notes],...(p.bassStyle?{bassStyle:p.bassStyle}:{}),...(p.bassMotion===undefined?{}:{bassMotion:p.bassMotion}),...(p.drumKit?{drumKit:p.drumKit}:{}),...(p.drumGroove?{drumGroove:p.drumGroove}:{}),...(p.drumLevels?{drumLevels:Object.fromEntries(DRUMS.map(d=>[d,p.drumLevels![d]])) as Record<Drum,number>}:{}),...(p.arrangement?{arrangement:p.arrangement.map(a=>({role:a.role,bars:a.bars}))}:{}),...(p.humanize!==undefined?{humanize:p.humanize}:{}),...(melodyBars===undefined?{}:{melodyBars}),...(bassBars===undefined?{}:{bassBars}),...(harmony===undefined?{}:{harmony}),...(m?{melody:{enabled:m.enabled,voice:m.voice,length:m.length,volume:m.volume,steps:m.steps.map(row=>[...row]),...(m.velocities===undefined?{}:{velocities:{...m.velocities}}),...(m.durations===undefined?{}:{durations:{...m.durations}}),...(m.instrument?{instrument:m.instrument}:{}),...(m.instrument==="custom"?{sampleId:m.sampleId,...(m.sampleIds?.length?{sampleIds:[...m.sampleIds]}:{})}:{}),...(m.layer?{layer:m.layer}:{}),...(m.layerVolume!==undefined?{layerVolume:m.layerVolume}:{}),...(m.legato!==undefined?{legato:m.legato}:{})}}:{})};
 }
 export function encodePattern(pattern:Pattern):string{return JSON.stringify({format:"zkbeat",version:1,pattern:validatePattern(pattern)},null,pattern.melodyBars?0:2);}
 export function decodePattern(text:string):Pattern{
@@ -165,10 +166,10 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    left[index]+=x*fade*vel*(kind==="hat"?.75:1);right[index]+=x*fade*vel*(kind==="hat"?1:.95);
   }
  }
- function bass(at:number,midi:number,vel=1,gate=.92,style?:BassStyle){
+ function bass(at:number,midi:number,vel=1,gate=.92,style?:BassStyle,glide:BassGlide|null=null,kicks:readonly number[]=[]){
    const f=440*2**((midi-69)/12),n=Math.round(step*gate*sampleRate);
-   for(let i=0;i<n;i++){const t=i/sampleRate,env=Math.min(1,i/96,(n-1-i)/384),phase=2*Math.PI*f*t;
-    const x=style?bassSample(style,phase,t,n/sampleRate,vel):.25*(Math.sin(phase)+.15*Math.sin(phase*2))*Math.max(0,env)*vel;const index=clipIndex(at+i);if(index<0)break;left[index]+=x;right[index]+=x;}
+   for(let i=0;i<n;i++){const t=i/sampleRate,env=Math.min(1,i/96,(n-1-i)/384),phase=glide?bassGlidePhase(glide,t):2*Math.PI*f*t;
+    const x=style?bassSample(style,phase,t,n/sampleRate,vel)*(kicks.length?kickClearance(t,kicks):1):.25*(Math.sin(phase)+.15*Math.sin(phase*2))*Math.max(0,env)*vel;const index=clipIndex(at+i);if(index<0)break;left[index]+=x;right[index]+=x;}
  }
  function note(at:number,midi:number,voice:MelodyVoice,gate:number,volume:number){
    const f=440*2**((midi-69)/12),n=Math.round((gate+.06)*sampleRate),gain=.17*volume/100;
@@ -210,7 +211,13 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  for(let bar=0;bar<songBars(p);bar++){const current=scoreBar(p,bar),melody=current.melody,links=planLegato(melody,p.bpm,p.swing);for(let s=0;s<16;s++){
    const at=Math.round((bar*16+s+(s%2?p.swing/100:0))*step*sampleRate);
    route("drums");for(const d of DRUMS)if(current.drums[d][s]){const when=timing(at),vel=velocity();for(const g of drumGestures(current.drumGroove,d,s,bar+performanceBar,human,current.drums.hat[s+1]??false))hit(d,when+Math.round(g.offsetSteps*step*sampleRate),vel*g.gain); }
-   route("bass");const bassNote=current.notes[s];if(current.bass&&bassNote!==null)bass(timing(at),bassNote,velocity()*(current.bassStyle?bassVelocity(s,current.bassStyle)/100:1),bassGateSteps(current.notes,s,current.swing,current.bassStyle,current.humanize),current.bassStyle);
+   route("bass");const bassNote=current.notes[s];if(current.bass&&bassNote!==null){
+    const when=timing(at),vel=velocity()*(current.bassStyle?bassVelocity(s,current.bassStyle)/100:1),gate=bassGateSteps(current.notes,s,current.swing,current.bassStyle,current.humanize);
+    const motion=current.bassMotion===true&&current.bassStyle==="808";
+    const glide=motion?planBassGlide(current.notes,s,current.swing,step,gate*step):null;
+    const kicks=motion&&(current.drumLevels?.kick??100)>0?current.drums.kick.flatMap((on,i)=>on?[(bar*16+i+(i%2?p.swing/100:0))*step-when/sampleRate]:[]).filter(t=>t>=-.115&&t<=gate*step+.012):[];
+    bass(when,bassNote,vel,gate,current.bassStyle,glide,kicks);
+   }
    route("instruments");if(melody?.enabled&&melody.volume>0&&melody.steps[s].length){
     const notes=melody.steps[s],when=timing(at);
     // Shared onset jitter for the chord; instrument-specific string spread
