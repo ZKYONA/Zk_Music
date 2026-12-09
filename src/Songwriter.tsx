@@ -11,17 +11,17 @@ export function Songwriter(){
  const rhymes=rhymeIdeas(word);
  const [meterBpm,setMeterBpm]=useState(100),[bars,setBars]=useState<1|2>(1),[delivery,setDelivery]=useState<"melodic"|"rap">("melodic");
  const meter=useMemo(()=>analyzeLyricMeter(lyrics,meterBpm,bars,delivery),[lyrics,meterBpm,bars,delivery]);
- function draft(){if(lyrics.trim()&&!window.confirm("¿Reemplazar el borrador actual? Puedes guardarlo antes."))return;try{setLyrics(draftLyrics(topic,style,mood,seed));setSeed(x=>x+1);setStatus("Borrador local preparado con frases predefinidas.");setError("");}catch(e){setError(e instanceof Error?e.message:"No se pudo crear.");}}
+ function draft(){if(lyrics.trim()&&!window.confirm("¿Reemplazar el borrador actual? Puedes guardarlo antes."))return;try{setLyrics(draftLyrics(topic,style,mood,seed));setSeed(x=>x+1);setStatus("Borrador local preparado con estructura de género y versos distintos (plantillas).");setError("");}catch(e){setError(e instanceof Error?e.message:"No se pudo crear.");}}
  async function generate(rewrite:boolean){
   if(busy||!allow)return;
   if(!rewrite&&lyrics.trim()&&!window.confirm("¿Reemplazar el borrador actual?"))return;
   if(rewrite&&!lyrics.trim()){setError("Escribe primero un borrador.");return;}
   setBusy(true);setError("");setStatus("Generando con el modelo local…");
   try{
-   const response=await fetch("/api/lyrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({topic:topic.trim(),style,mood,model,task:rewrite?"rewrite":"generate",draft:rewrite?lyrics.slice(0,6000):""}),signal:AbortSignal.timeout(125000)});
+   const response=await fetch("/api/lyrics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({topic:topic.trim(),style,mood,model,task:rewrite?"rewrite":"generate",draft:rewrite?lyrics.slice(0,6000):"",bpm:meterBpm,barsPerLine:bars,delivery}),signal:AbortSignal.timeout(125000)});
    const data=await response.json();
    if(!response.ok||typeof data.lyrics!=="string"||!data.lyrics.trim())throw new Error(typeof data.error==="string"?data.error:"No hay respuesta válida del modelo local.");
-   setLyrics(data.lyrics.slice(0,12000));setStatus("Texto generado por el modelo local. Revísalo y edítalo.");
+   setLyrics(data.lyrics.slice(0,12000));setStatus("Texto generado por el modelo local con indicaciones de tempo y métrica. Revísalo y edítalo.");
   }catch(e){setError(e instanceof Error?e.message:"No se pudo conectar al modelo local.");setStatus("");}
   finally{setBusy(false);}
  }
