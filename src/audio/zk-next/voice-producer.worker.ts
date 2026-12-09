@@ -69,7 +69,7 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
   const blank=():PcmTake=>({sampleRate:48000,channels:[new Float32Array(frames),new Float32Array(frames)]});
   if(beatTracks===3)stems={drums:blank(),bass:blank(),instruments:blank()};else beat=blank();
   function place(target:PcmTake,rendered:PcmTake,at:number){const n=Math.min(rendered.channels[0].length,frames-at);for(let c=0;c<2;c++)for(let i=0;i<n;i++)target.channels[c][at+i]+=rendered.channels[c][i];}
-  for(let bar=0;bar<patterns.length;bar++){const at=Math.round((rhythm.phase+bar*240/rhythm.bpm)*48000);if(at>=frames)break;if(stems){const parts=renderPatternStems(patterns[bar],banks,drums,{linearTail:true});for(const role of BEAT_STEMS)place(stems[role],parts[role],at);}else place(beat!,renderPattern(patterns[bar],banks,drums,undefined,{linearTail:true}),at);}
+  for(let bar=0;bar<patterns.length;bar++){const at=Math.round((rhythm.phase+bar*240/rhythm.bpm)*48000);if(at>=frames)break;if(stems){const parts=renderPatternStems(patterns[bar],banks,drums,{linearTail:true,performanceBar:bar});for(const role of BEAT_STEMS)place(stems[role],parts[role],at);}else place(beat!,renderPattern(patterns[bar],banks,drums,undefined,{linearTail:true,performanceBar:bar}),at);}
   // Apply one ending fade and a shared safety gain after overlapping tails.
   // Never normalize stems independently: that would alter their balance.
   const targets=stems?BEAT_STEMS.map(role=>stems![role]):[beat!];
