@@ -35,3 +35,12 @@ test("invalid clip end cannot trigger an improvement render",async()=>{
  const result=await improveProduction([{...track("bass","bass"),offset:NaN}],baseline,async()=>assert.fail("Invalid clip must not render"));
  assert.equal(result.result,baseline);
 });
+
+test("automatic candidate must preserve mono compatibility when diagnostics are available",()=>{
+ const stereo={monoLossDb:-.2,lowMonoLossDb:-.1,badWindowPercent:0,activeWindows:50};
+ const baseline=render(-17,{stereo});
+ const good=render(-14.5,{stereo});
+ const bad=render(-14.5,{stereo:{...stereo,lowMonoLossDb:-8,badWindowPercent:35}});
+ const absent=render(-14.5);
+ assert.equal(acceptImprovement(baseline,good),true);assert.equal(acceptImprovement(baseline,bad),false);assert.equal(acceptImprovement(baseline,absent),false);
+});
