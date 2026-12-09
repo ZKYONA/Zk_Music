@@ -1,3 +1,4 @@
+import type {TakeQuality} from "./zk-next/takeQuality";
 import {inputSnapshot,type InputSnapshot} from "./zk-next/micCheck";
 import {splitDualCapture} from "./zk-next/dualCapture";
 import parallelUrl from "./zk-next/parallel-vocal.worklet.js?url&no-inline";
@@ -43,6 +44,7 @@ export type CaptureMode = "mix" | "vocal" | "dry" | "dual";
 export interface TakeAnalysis {
   duration: number;
   peaks: number[];
+  quality?:TakeQuality;
 }
 
 export interface InputMetrics {
