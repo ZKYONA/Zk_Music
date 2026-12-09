@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {DEFAULT_PATTERN,renderPattern} from "../src/audio/zk-next/sequencer.ts";
+import {DEFAULT_PATTERN,renderPattern,renderPatternStems,BEAT_STEMS} from "../src/audio/zk-next/sequencer.ts";
 const wave=Float32Array.from({length:48000},(_,i)=>.6*Math.sin(2*Math.PI*261.625*i/48000));
 const bank=[{root:60,channels:[wave]}];
 const banks={piano:bank,guitar:bank,flute:bank,harp:bank};
@@ -24,3 +24,19 @@ test("transposed guitar chord remains deterministic with humanization",()=>{
 });
 
 test("expanded recorded instruments validate and render with distinct articulation",()=>{const ids=["guitar-electric","violin","saxophone","trumpet"];for(const instrument of ids){const p={...base,melody:{...base.melody,instrument}};const result=renderPattern(p,{[instrument]:bank});assert.ok(energy(result.channels[0],0,10000)>0);assert.ok(result.channels[0].every(Number.isFinite));}const a=renderPattern({...base,melody:{...base.melody,instrument:"guitar-electric"}},{"guitar-electric":bank}).channels[0],b=renderPattern({...base,melody:{...base.melody,instrument:"violin"}},{violin:bank}).channels[0];assert.ok(energy(a,0,500)>energy(b,0,500));});
+
+test("linear bar rendering retains late instrument tails without wrapping into the beginning",()=>{
+ const steps=Array.from({length:16},(_,i)=>i===15?[60]:[]);
+ const p={...base,melody:{...base.melody,instrument:"harp",steps}};
+ const linear=renderPattern(p,banks,{},undefined,{linearTail:true}).channels[0],loop=renderPattern(p,banks).channels[0];
+ assert.equal(loop.length,96000);assert.equal(linear.length,168000);
+ assert.equal(energy(linear,0,12000),0);assert.ok(energy(loop,0,12000)>0);
+ assert.ok(energy(linear,96000,108000)>0);
+ assert.ok(linear.every(Number.isFinite));
+});
+test("linear bar stems reconstruct combined output, while multi-bar use is rejected",()=>{
+ const p={...base,melody:{...base.melody,instrument:"piano",steps:Array.from({length:16},(_,i)=>i===15?[60]:[])}};
+ const combined=renderPattern(p,banks,{},undefined,{linearTail:true}),stems=renderPatternStems(p,banks,{},{linearTail:true});
+ for(let c=0;c<2;c++)for(let i=0;i<combined.channels[c].length;i++)assert.ok(Math.abs(combined.channels[c][i]-BEAT_STEMS.reduce((n,r)=>n+stems[r].channels[c][i],0))<1e-5);
+ assert.throws(()=>renderPattern({...p,bars:2},banks,{},undefined,{linearTail:true}),/compás independiente/);
+});
