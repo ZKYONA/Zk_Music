@@ -33,6 +33,7 @@ export function planVocalFx(take:PcmTake,genre:BeatGenre,mood:BeatMood,bpm:numbe
  if(dense){fx.reverb*=.7;fx.echo*=.65;}if(!lead){fx.reverb=Math.min(.18,fx.reverb*1.25);fx.echo*=.65;}
  fx.wetDuck=measured&&lead?(delivery==="rap"?.8:.6):0;
  fx.phraseEcho=measured&&lead&&activePercent>=10&&activePercent<72&&profile!=="dry"?(profile==="ambient"?.24:profile==="urban"?.18:.12):0;
+ fx.wetTone=measured?(lead?(profile==="ambient"?.45:profile==="dry"?.75:.6):.55):0;
  if(!measured){fx.reverb=0;fx.echo=0;fx.saturation=0;}
  // The existing vocal enhancer already compresses: only add a gentle
  // peak compressor when the cleaned voice still has high crest and peaks.
