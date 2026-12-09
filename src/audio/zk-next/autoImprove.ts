@@ -1,3 +1,4 @@
+import {stereoSafetyAccepts} from "./mastering.ts";
 import type {StudioTrack,RenderedMix} from "./mixClient";
 import type {MasterReport} from "./mastering";
 import {clipLength} from "./clips.ts";
@@ -44,7 +45,7 @@ export function acceptImprovement(before:QualityMetrics,after:QualityMetrics):bo
  const numbers=[a.estimatedPeakDbtp,b.estimatedPeakDbtp,a.limiterReductionDb,b.limiterReductionDb,before.stats.peakDb,before.stats.rmsDb,before.stats.duration,after.stats.peakDb,after.stats.rmsDb,after.stats.duration];
  if(!numbers.every(Number.isFinite)||Math.abs(before.stats.duration-after.stats.duration)>.001)return false;
  const crest1=before.stats.peakDb-before.stats.rmsDb,crest2=after.stats.peakDb-after.stats.rmsDb;
- return g1-g2>=.5&&b.estimatedPeakDbtp<=-.99&&b.limiterReductionDb<=4.001&&b.limiterReductionDb<=a.limiterReductionDb+.75&&crest2>=crest1-2;
+ return stereoSafetyAccepts(a.stereo,b.stereo)&&g1-g2>=.5&&b.estimatedPeakDbtp<=-.99&&b.limiterReductionDb<=4.001&&b.limiterReductionDb<=a.limiterReductionDb+.75&&crest2>=crest1-2;
 }
 export interface ImproveResult{tracks:StudioTrack[];result:RenderedMix;message:string}
 export async function improveProduction(tracks:StudioTrack[],baseline:RenderedMix,render:(tracks:StudioTrack[])=>Promise<RenderedMix>,groups:GroupMixer={}):Promise<ImproveResult>{
