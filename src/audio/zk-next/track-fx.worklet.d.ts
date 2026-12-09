@@ -1,4 +1,4 @@
-export interface TrackFx {reverb:number;roomMs:number;echo:number;delayMs:number;feedback:number;saturation:number;chorus?:number;chorusRate?:number;chorusDepth?:number;limiter?:number;wetDuck?:number;phraseEcho?:number}
+export interface TrackFx {reverb:number;roomMs:number;echo:number;delayMs:number;feedback:number;saturation:number;chorus?:number;chorusRate?:number;chorusDepth?:number;limiter?:number;wetDuck?:number;phraseEcho?:number;wetTone?:number}
 export const DEFAULT_FX:TrackFx;
 export function fxEnabled(value:TrackFx|undefined):boolean;
 export function validFx(value:unknown):value is TrackFx;
