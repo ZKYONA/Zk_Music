@@ -24,3 +24,24 @@ export function expressionFilter(cutoff:number,sampleRate:number){return 1-Math.
 /** Genuine recorded dynamics already contain natural level and spectral variation.
  * Do not apply the synthetic soft-note lowpass or a second strong velocity curve. */
 export function sampleExpression(id:RecordedInstrument,velocity:number,sample?:InstrumentSample){const e=instrumentExpression(id,velocity);return sample?.nativeDynamics?{...e,gain:.8+.2*clamp(velocity,0,1),blend:0}:e;}
+
+export interface ChordGesture{delaySeconds:number;velocityScale:number}
+/** Bounded performance approximation using existing samples, not a physical
+ * string/fret model. Zero humanization leaves the written score unchanged. */
+export function chordGesture(id:RecordedInstrument,notes:readonly number[],midi:number,step:number,bar:number,stepSeconds:number,human:number):ChordGesture{
+ const flat={delaySeconds:0,velocityScale:1};
+ if(!Number.isFinite(human)||human<=0||!Number.isFinite(stepSeconds)||stepSeconds<=0||!Number.isInteger(step)||step<0||step>15||!Number.isSafeInteger(bar)||bar<0||notes.length<2||notes.length>4||!notes.includes(midi))return flat;
+ const h=clamp(human,0,1),ordered=[...notes].sort((a,b)=>a-b),rank=ordered.indexOf(midi),last=ordered.length-1;
+ if(id==="guitar"||id==="guitar-electric"||id==="harp"){
+  // Upstrokes on offbeats, with a smaller spread than downstrokes.
+  const up=id!=="harp"&&(step%4!==0||bar%2===1&&step%8===4),position=up?last-rank:rank;
+  const spread=Math.min(stepSeconds*.32,id==="harp"?.045:id==="guitar-electric"?(up?.019:.027):(up?.024:.036))*h;
+  return {delaySeconds:spread*position/last,velocityScale:1-h*(position/last)*(id==="harp"?.10:.16)};
+ }
+ if(id==="piano"){
+  // Retain a simultaneous chord; bring out the top voice without boosting
+  // an already strong MIDI velocity beyond its valid range.
+  return {delaySeconds:0,velocityScale:1-h*(rank===last?0:rank===0?.045:.12)};
+ }
+ return flat;
+}
