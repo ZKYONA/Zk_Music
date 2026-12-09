@@ -1,3 +1,4 @@
+import {adaptSongEnergy,type SongEnergyReport} from "./songEnergy";
 import {guardVocalFinish,type VocalQualityReport} from "./vocalQuality";
 import {planVocalFx,type VocalFxPlan} from "./vocalFxIntelligence";
 import {Rnnoise} from "@shiguredo/rnnoise-wasm";
@@ -61,11 +62,11 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
   return checked.take;
  });
  const vocalFxPlans: (VocalFxPlan|null)[]=e.data.vocalFx!==false?processed.map((take,i)=>{try{return planVocalFx(take,genre,mood,rhythm.bpm,delivery,voices[i].role!=="backing");}catch{return null;}}):[];
- let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;let harmonicReport:VocalHarmonyReport|undefined;
+ let beat:PcmTake|undefined=backing,stems:BeatStemAudio|undefined;let flowReport:FlowReport|undefined;let harmonicReport:VocalHarmonyReport|undefined;let songEnergyReport:SongEnergyReport|undefined;
  if(!backing){
   const shifted=regions.map(n=>({...n,start:Math.max(0,n.start-rhythm.phase),end:n.end-rhythm.phase})).filter(n=>n.end>n.start);const vocalNotes=delivery==="rap"?[]:shifted,plan=e.data.harmonicPlanning!==false?planVocalHarmony(vocalNotes,key,rhythm.bpm,Math.ceil((duration-rhythm.phase)/(240/rhythm.bpm)),e.data.composition):undefined;harmonicReport=plan?.report;
   let patterns=vocalBarPatterns(vocalNotes,key,genre,mood,rhythm.bpm,duration-rhythm.phase,seed,!!e.data.arranged,e.data.composition,plan?.degrees);const frames=Math.round(duration*48000);
-  if(mode==="voice"&&e.data.flow!==false){const adapted=adaptFlow(patterns,vocalActivity(voices,duration),rhythm.phase,duration);patterns=adapted.patterns;flowReport=adapted.report;}
+  if(mode==="voice"&&e.data.flow!==false){const mask=vocalActivity(voices,duration),energy=adaptSongEnergy(patterns,mask,rhythm.phase,duration);patterns=energy.patterns;songEnergyReport=energy.report;const adapted=adaptFlow(patterns,mask,rhythm.phase,duration);patterns=adapted.patterns;flowReport=adapted.report;}
   const blank=():PcmTake=>({sampleRate:48000,channels:[new Float32Array(frames),new Float32Array(frames)]});
   if(beatTracks===3)stems={drums:blank(),bass:blank(),instruments:blank()};else beat=blank();
   function place(target:PcmTake,rendered:PcmTake,at:number){const n=Math.min(rendered.channels[0].length,frames-at);for(let c=0;c<2;c++)for(let i=0;i<n;i++)target.channels[c][at+i]+=rendered.channels[c][i];}
@@ -85,6 +86,6 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
  const harmonyPlan=harmonyIndex>=0?planDiatonicHarmony(sets[harmonyIndex],key,harmonyMode):[];
  const harmonyTake=harmonyPlan.length?deessVoice(enhanceVoice(renderDiatonicHarmony(voices[harmonyIndex].take,harmonyPlan),"clean").take).take:undefined;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=beat?pack(beat):undefined,parts=stems?BEAT_STEMS.map(role=>({role,...pack(stems![role])})):[],double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined,harmony=harmonyTake?pack(harmonyTake):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,neuralReports,vocalQualityReports,adaptivePitchReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,songEnergyReport,neuralReports,vocalQualityReports,adaptivePitchReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };
