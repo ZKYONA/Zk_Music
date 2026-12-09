@@ -31,6 +31,8 @@ export function renderVocalComp(sources:PcmTake[],segments:CompSegment[],fadeMs=
  }
  const edge=Math.min(Math.round(sr*.004),Math.floor(frames/2));
  for(let i=0;i<edge;i++){const g=i/Math.max(1,edge-1);output[i]*=g;output[frames-1-i]*=g;}
+ // Canonical positive zero at both fade endpoints (also for negative PCM).
+ if(edge){output[0]=0;output[frames-1]=0;}
  let peak=0;for(const x of output)peak=Math.max(peak,Math.abs(x));
  const ceiling=10**(-1/20),gain=peak>ceiling?ceiling/peak:1;
  if(gain<1)for(let i=0;i<frames;i++)output[i]*=gain;
