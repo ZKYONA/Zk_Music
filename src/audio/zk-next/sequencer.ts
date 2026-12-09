@@ -114,16 +114,20 @@ export function scoreBar(p:Pattern,bar:number):Pattern{
 export const BEAT_STEMS=["drums","bass","instruments"] as const;
 export type BeatStem=typeof BEAT_STEMS[number];
 export type BeatStemAudio=Record<BeatStem,PcmTake>;
-export function renderPatternStems(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={}):BeatStemAudio{
- const stems={} as BeatStemAudio;renderPattern(input,banks,drumBanks,stems);return stems;
+export interface PatternRenderOptions{linearTail?:boolean}
+export function renderPatternStems(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},options:PatternRenderOptions={}):BeatStemAudio{
+ const stems={} as BeatStemAudio;renderPattern(input,banks,drumBanks,stems,options);return stems;
 }
-export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},stems?:BeatStemAudio):PcmTake{
+export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},stems?:BeatStemAudio,options:PatternRenderOptions={}):PcmTake{
  const p=validatePattern(input),melody=p.melody;
- const sampleRate=48000,step=60/p.bpm/4,length=Math.round(step*16*songBars(p)*sampleRate);
+ const sampleRate=48000,step=60/p.bpm/4,baseLength=Math.round(step*16*songBars(p)*sampleRate);
+ const linearTail=options.linearTail===true;
+ if(linearTail&&(p.bars!==1||p.arrangement))throw Error("Cola lineal requiere un compás independiente.");
+ const length=baseLength+(linearTail?Math.round(sampleRate*1.5):0);
  const mixLeft=new Float32Array(length),mixRight=new Float32Array(length);let left:Float32Array=mixLeft,right:Float32Array=mixRight;
  if(stems)for(const role of BEAT_STEMS)stems[role]={sampleRate,channels:[new Float32Array(length),new Float32Array(length)]};
  function route(role:BeatStem){if(stems){[left,right]=stems[role].channels;}}
- const clipIndex=(i:number)=>p.arrangement?(i<length?i:-1):i%length;
+ const clipIndex=(i:number)=>p.arrangement||linearTail?(i<length?i:-1):i%length;
  for(const id of [...(melody?.enabled?[melody.instrument,melody.layer]:[]),...(p.harmony?.enabled&&p.harmony.volume>0&&p.harmony.instrument!=="soft"?[p.harmony.instrument]:[])])if(id){const bank=banks[id];if(!bank?.length||bank.length>(id==="custom"?12:24)||bank.some(a=>!Number.isInteger(a.root)||a.root<24||a.root>96||a.velocity!==undefined&&!validVelocityLayer(a.velocity)||a.channels.length<1||a.channels.length>2||!a.channels[0]?.length||a.channels.some(c=>!(c instanceof Float32Array)||c.length!==a.channels[0].length||c.length>sampleRate*8)))throw new Error("No están disponibles las muestras de "+INSTRUMENT_NAMES[id]+".");}
  const kit=p.drumKit??"synth",roundRobin:Record<Drum,number>={kick:0,snare:0,hat:0,clap:0};
  if(kit!=="synth")for(const d of DRUMS){const variants=drumBanks[d];if(!variants?.length||variants.length>8||variants.some(v=>v.length<1||v.length>2||!v[0]?.length||v.some(c=>!(c instanceof Float32Array)||c.length!==v[0].length||c.length>sampleRate*3)))throw new Error("Falta una muestra de batería: "+d);}
@@ -131,7 +135,7 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
  let performanceSeed=41261;
  function expressive(){performanceSeed=(Math.imul(performanceSeed,1664525)+1013904223)>>>0;return performanceSeed/4294967296;}
  const human=(p.humanize??0)/100;
- function timing(at:number){return Math.max(0,Math.min(length-1,at+Math.round((expressive()-.5)*.024*sampleRate*human)));}
+ function timing(at:number){return Math.max(0,Math.min(baseLength-1,at+Math.round((expressive()-.5)*.024*sampleRate*human)));}
  function velocity(){return 1-(.04+expressive()*.25)*human;}
  let seed=23123;
  function noise(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1;}
