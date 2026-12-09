@@ -468,10 +468,10 @@ export default function App() {
       const take: RecordedTake = {
         id: crypto.randomUUID(), name: `Toma ${takes.length + 1} · ${mode === "mix" ? "Mezcla" : mode === "vocal" ? "Voz" : mode==="dual"&&dryBackup?"Voz procesada · Dual":"Directa"}${interrupted?" · Parcial":""}`, url,
         type: blob.type, createdAt: Date.now(), duration: analysis.duration,
-        peaks: analysis.peaks, blob,
+        peaks: analysis.peaks, blob, quality:analysis.quality,
       };
       const batch=[take];
-      if(dryBackup){const dryUrl=URL.createObjectURL(dryBackup.blob);takeUrlsRef.current.add(dryUrl);batch.push({...take,id:crypto.randomUUID(),name:`Toma ${takes.length+1} · Directa · Dual${interrupted?" · Parcial":""}`,url:dryUrl,blob:dryBackup.blob,type:dryBackup.blob.type,duration:dryBackup.analysis.duration,peaks:dryBackup.analysis.peaks});}
+      if(dryBackup){const dryUrl=URL.createObjectURL(dryBackup.blob);takeUrlsRef.current.add(dryUrl);batch.push({...take,id:crypto.randomUUID(),name:`Toma ${takes.length+1} · Directa · Dual${interrupted?" · Parcial":""}`,url:dryUrl,blob:dryBackup.blob,type:dryBackup.blob.type,duration:dryBackup.analysis.duration,peaks:dryBackup.analysis.peaks,quality:dryBackup.analysis.quality});}
       setTakes(current => [...batch, ...current]);
       try {
         await putStoredTakes(batch.map(({url:_,...stored})=>stored));
