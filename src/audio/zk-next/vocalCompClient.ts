@@ -1,9 +1,10 @@
+import type {PcmTake} from "./pcm";
 import {readPcmWav} from "./wavReader";
 import {COMP_MAX_SOURCE_BYTES,COMP_MAX_SEGMENTS,type CompSegment} from "./vocalComp";
 import type {CaptureExport} from "./captureExport";
 export async function composeVocalTakes(blobs:Blob[],segments:CompSegment[],fadeMs:number):Promise<CaptureExport>{
  if(blobs.length<2||blobs.length>8||segments.length<2||segments.length>COMP_MAX_SEGMENTS||blobs.reduce((n,b)=>n+b.size,0)>COMP_MAX_SOURCE_BYTES*.75)throw Error("Selecciona entre 2 y 8 tomas WAV dentro del límite de memoria.");
- const sources=[];let bytes=0;
+ const sources:PcmTake[]=[];let bytes=0;
  for(const b of blobs){
   const pcm=readPcmWav(await b.arrayBuffer());
   if(!pcm||pcm.channels.length!==1)throw Error("Comping requiere grabaciones directas WAV mono.");
