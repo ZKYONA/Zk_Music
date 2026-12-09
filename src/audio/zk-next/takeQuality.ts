@@ -15,7 +15,7 @@ export function analyzeTakeQuality(take:PcmTake):TakeQuality{
  }
  const sorted=blocks.map(b=>b.rms).sort((a,b)=>a-b),high=sorted[Math.floor((sorted.length-1)*.9)],threshold=Math.max(.001,high*.12,sorted.at(-1)!*.035);
  const active=blocks.filter(b=>b.rms>=threshold),activeFrames=active.reduce((s,b)=>s+b.n,0);
- const first=blocks.findIndex(b=>b.rms>=threshold),last=blocks.findLastIndex(b=>b.rms>=threshold);
+ const first=blocks.findIndex(b=>b.rms>=threshold);let last=blocks.length-1;while(last>=0&&blocks[last].rms<threshold)last--;
  const values=active.map(b=>db(b.rms)).sort((a,b)=>a-b),spread=values.length>=6?values[Math.floor((values.length-1)*.9)]-values[Math.floor((values.length-1)*.1)]:null;
  const duration=c.length/sr,leading=first<0?duration:first*hop/sr,trailing=last<0?duration:Math.max(0,(c.length-(last+1)*hop)/sr);
  const activeRmsDb=activeFrames?db(Math.sqrt(active.reduce((s,b)=>s+b.rms*b.rms*b.n,0)/activeFrames)):null;
