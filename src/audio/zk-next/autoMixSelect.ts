@@ -1,3 +1,4 @@
+import {stereoSafetyAccepts} from "./mastering.ts";
 import {planHitVersion,hitRole} from "./hitLab.ts";
 import type {QualityMetrics} from "./autoImprove";
 import type {RenderedMix,StudioTrack} from "./mixClient";
@@ -13,6 +14,7 @@ function metrics(r:QualityMetrics):Metrics|null{
 const penalty=(m:Metrics)=>m.gap+.55*m.limiting;
 export function autoMixImprovement(baseline:QualityMetrics,candidate:QualityMetrics):number|null{
  const a=metrics(baseline),b=metrics(candidate);
+ if(!stereoSafetyAccepts(baseline.master?.stereo,candidate.master?.stereo))return null;
  if(!a||!b||a.target!==b.target||Math.abs(a.duration-b.duration)>.005||b.peak>-.99||b.limiting>4.001||b.limiting>a.limiting+.3||b.gap>2||b.gap>a.gap+.15||b.crest<a.crest-1.5)return null;
  const loss=Math.max(0,a.crest-b.crest),improvement=penalty(a)-penalty(b)-.2*loss;
  if(improvement<.35)return null;
