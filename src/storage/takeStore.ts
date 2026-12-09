@@ -1,3 +1,4 @@
+import {validTakeQuality,type TakeQuality} from "../audio/zk-next/takeQuality.ts";
 export interface StoredTake {
   id: string;
   name: string;
@@ -6,6 +7,7 @@ export interface StoredTake {
   duration: number;
   peaks: number[];
   blob: Blob;
+  quality?:TakeQuality;
 }
 
 const DB_NAME = "zk-music";
@@ -16,7 +18,7 @@ function queueWrite<T>(work:()=>Promise<T>):Promise<T>{const result=writes.then(
 export function validStoredTake(value:unknown):value is StoredTake{
  if(!value||typeof value!=="object")return false;
  const t=value as StoredTake;
- return typeof t.id==="string"&&t.id.length>0&&t.id.length<=128&&typeof t.name==="string"&&typeof t.type==="string"&&Number.isFinite(t.createdAt)&&Number.isFinite(t.duration)&&t.duration>=0&&Array.isArray(t.peaks)&&t.peaks.length<=240&&t.peaks.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&t.blob instanceof Blob;
+ return typeof t.id==="string"&&t.id.length>0&&t.id.length<=128&&typeof t.name==="string"&&typeof t.type==="string"&&Number.isFinite(t.createdAt)&&Number.isFinite(t.duration)&&t.duration>=0&&Array.isArray(t.peaks)&&t.peaks.length<=240&&t.peaks.every(p=>Number.isFinite(p)&&p>=0&&p<=1)&&t.blob instanceof Blob&&(t.quality===undefined||validTakeQuality(t.quality));
 }
 
 export async function packTake(take:StoredTake){
