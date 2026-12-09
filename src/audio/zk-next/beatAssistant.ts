@@ -53,5 +53,5 @@ export function suggestBeat(genre:BeatGenre,root:number,seed:number,bpm=BEAT_TEM
   if(random()<(mood==="relaxed"?.18:mood==="energetic"?.60:.38))return [note(degree+Math.floor(random()*3)*2+2)];
   return [];
  });
- return {bpm:Math.round(bpm),bars:4,swing:mood==="relaxed"?Math.max(24,style.swing):mood==="energetic"?Math.min(8,style.swing):style.swing,drums,notes:bass,bass:true,bassStyle:["trap","latin-trap","drill"].includes(genre)?"808":["latin-guitar","pop","boom-bap","lofi"].includes(genre)?"pluck":"sub",melody:{enabled:true,voice:style.voice,length:mood==="energetic"?1:mood==="relaxed"||mood==="cinematic"||genre==="lofi"||genre==="rnb"?4:2,volume:55,steps}};
+ return {bpm:Math.round(bpm),bars:4,drumGroove:mood==="relaxed"?"organic":["trap","latin-trap","drill"].includes(genre)?"urban":["reggaeton","reggaeton-classic","dembow","dancehall","house"].includes(genre)?"club":"organic",swing:mood==="relaxed"?Math.max(24,style.swing):mood==="energetic"?Math.min(8,style.swing):style.swing,drums,notes:bass,bass:true,bassStyle:["trap","latin-trap","drill"].includes(genre)?"808":["latin-guitar","pop","boom-bap","lofi"].includes(genre)?"pluck":"sub",melody:{enabled:true,voice:style.voice,length:mood==="energetic"?1:mood==="relaxed"||mood==="cinematic"||genre==="lofi"||genre==="rnb"?4:2,volume:55,steps}};
 }
