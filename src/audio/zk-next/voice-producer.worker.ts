@@ -1,3 +1,4 @@
+import {planMixSpace,type MixSpaceReport} from "./mixSpace";
 import {adaptSongEnergy,type SongEnergyReport} from "./songEnergy";
 import {guardVocalFinish,type VocalQualityReport} from "./vocalQuality";
 import {planVocalFx,type VocalFxPlan} from "./vocalFxIntelligence";
@@ -81,11 +82,15 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
  }
  const amount=e.data.duckDb??2;
  if(processed.length&&amount>0){const sources=processed.map((take,i)=>({take,offset:voices[i].offset}));if(stems){for(const role of BEAT_STEMS){const d=duckBacking(stems[role],sources,amount);stems[role]=d.take;duckDb=Math.max(duckDb,d.reductionDb);}}else{const d=duckBacking(beat!,sources,amount);beat=d.take;duckDb=d.reductionDb;}}
+ let mixSpaceReport:MixSpaceReport|undefined;
+ const leadIndex=voices.findIndex(v=>v.role!=="backing");
+ // Use melody stem when available, never apply a vocal-space EQ to bass/drums separately.
+ if(leadIndex>=0&&e.data.vocalFx!==false){try{mixSpaceReport=planMixSpace(processed[leadIndex],stems?stems.instruments:beat!,voices[leadIndex].offset);}catch{/* Optional analysis never blocks production. */}}
  let beatRmsDb:number;
  if(stems){let sum=0;const n=stems.drums.channels[0].length;for(let c=0;c<2;c++)for(let i=0;i<n;i++){const x=stems.drums.channels[c][i]+stems.bass.channels[c][i]+stems.instruments.channels[c][i];sum+=x*x;}beatRmsDb=20*Math.log10(Math.max(1e-9,Math.sqrt(sum/(2*n))));}else beatRmsDb=pcmStats(beat!).rmsDb;
  const harmonyPlan=harmonyIndex>=0?planDiatonicHarmony(sets[harmonyIndex],key,harmonyMode):[];
  const harmonyTake=harmonyPlan.length?deessVoice(enhanceVoice(renderDiatonicHarmony(voices[harmonyIndex].take,harmonyPlan),"clean").take).take:undefined;
  const pack=(take:PcmTake)=>({wav:wav24(take),analysis:analyzePcm(take),stats:pcmStats(take)}),v=processed.map(pack),b=beat?pack(beat):undefined,parts=stems?BEAT_STEMS.map(role=>({role,...pack(stems![role])})):[],double=doubleIndex>=0?pack(stereoDouble(processed[doubleIndex])):undefined,harmony=harmonyTake?pack(harmonyTake):undefined;
- self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,songEnergyReport,neuralReports,vocalQualityReports,adaptivePitchReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
+ self.postMessage({ok:true,key,estimated,regions:regions.length,corrected,rhythm,phraseReport,flowReport,harmonicReport,songEnergyReport,mixSpaceReport,neuralReports,vocalQualityReports,adaptivePitchReports,vocalFxPlans,voices:v,beat:b,parts,beatRmsDb,double,doubleIndex,harmony,harmonyIndex,harmonyNotes:harmonyPlan.length,deessDb,duckDb},{transfer:[...v.map(a=>a.wav),...(b?[b.wav]:[]),...parts.map(p=>p.wav),...(double?[double.wav]:[]),...(harmony?[harmony.wav]:[])]});
  }catch(error){self.postMessage({ok:false,error:error instanceof Error?error.message:String(error)});}
 };
