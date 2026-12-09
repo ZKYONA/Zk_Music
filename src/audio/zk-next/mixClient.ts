@@ -1,3 +1,4 @@
+import {decodeNativeClip} from "./nativeClip";
 import {audibleTracks,groupGainDb,type Group,type GroupMixer} from "./groupMixer.ts";
 import {MAX_TRACKS,MAX_PROJECT_BYTES,MAX_PCM_BYTES} from "./studioLimits.ts";
 import type {TrackFx} from "./track-fx.worklet.js";
@@ -19,15 +20,18 @@ export async function renderStudioMix(tracks:StudioTrack[],master:MasterTarget="
   const entries:(MixTrack & {eq?:TrackEq;compressor?:TrackCompressor;fx?:TrackFx;automation?:GainPoint[]})[]=[];let bytes=0;
   for(const t of active){
     if(!Number.isFinite(t.offset)||t.offset<0||t.offset>300)throw new Error("Desplazamiento inválido.");
-    const b=await context.decodeAudioData(await t.blob.arrayBuffer());
-    const n=Math.min(2,b.numberOfChannels);
-    const range=clipRange(t,b.duration,b.sampleRate);
-    bytes+=(range.last-range.first)*n*4;
-    if(Math.round(t.offset*b.sampleRate)+range.last-range.first>totalFrames)throw new Error("La duración del audio no coincide con el proyecto.");
-    if(bytes>MAX_PCM_BYTES||range.length+t.offset>300.00003)throw new Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
-    const channels=Array.from({length:n},(_,i)=>b.getChannelData(i).slice(range.first,range.last));
-    applyClipFades(channels,b.sampleRate,t.fadeIn,t.fadeOut);
-    entries.push({take:{sampleRate:b.sampleRate,channels},gainDb:t.gainDb+groupGainDb(t,groups),pan:t.pan,eq:t.eq,compressor:t.compressor,fx:t.fx,automation:t.automation,offsetFrames:Math.round(t.offset*b.sampleRate)});
+    let take=await decodeNativeClip(t.blob,t,MAX_PCM_BYTES-bytes);
+    if(!take){
+      const b=await context.decodeAudioData(await t.blob.arrayBuffer()),n=Math.min(2,b.numberOfChannels),range=clipRange(t,b.duration,b.sampleRate);
+      if((range.last-range.first)*n*4>MAX_PCM_BYTES-bytes)throw Error("La mezcla supera 128 MiB de entrada PCM.");
+      take={sampleRate:b.sampleRate,channels:Array.from({length:n},(_,i)=>b.getChannelData(i).slice(range.first,range.last))};
+    }
+    const frames=take.channels[0].length,rate=take.sampleRate,offsetFrames=Math.round(t.offset*rate);
+    bytes+=frames*take.channels.length*4;
+    if(offsetFrames+frames>totalFrames)throw Error("La duración del audio no coincide con el proyecto.");
+    if(bytes>MAX_PCM_BYTES||frames/rate+t.offset>300.00003)throw Error("La mezcla supera 5 minutos o 128 MiB de entrada PCM.");
+    applyClipFades(take.channels,rate,t.fadeIn,t.fadeOut);
+    entries.push({take,gainDb:t.gainDb+groupGainDb(t,groups),pan:t.pan,eq:t.eq,compressor:t.compressor,fx:t.fx,automation:t.automation,offsetFrames});
   }
   const worker=new Worker(new URL("./mix.worker.ts",import.meta.url),{type:"module"});
   return new Promise((resolve,reject)=>{
