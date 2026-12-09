@@ -1,3 +1,4 @@
+import {wordProsody} from "./lyricProsody.ts";
 export const LYRIC_STYLES=["Trap","Reggaetón","Rap","Drill","Lo-fi","Pop","R&B","Afrobeat","Dancehall","House","Reggaetón clásico","Dembow","Trap latino","Fusión urbana con guitarra"] as const;
 export const LYRIC_MOODS=["Superación","Romántico","Melancólico","Fiesta","Reflexivo"] as const;
 export type LyricStyle=typeof LYRIC_STYLES[number];export type LyricMood=typeof LYRIC_MOODS[number];
@@ -20,7 +21,10 @@ export function rhymeIdeas(word:string):string[]{
  const text=word.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zñ]/g,"");
  const bank=["caminar","bailar","soñar","cantar","volar","brillar","mirar","despertar","respirar","corazón","canción","ilusión","razón","dirección","pasión","emoción","distancia","constancia","elegancia","fragancia","vida","salida","herida","medida","perdida","encendida","verdad","ciudad","libertad","claridad","realidad","amistad","calma","alma","palma","mañana","ventana","campana","cercana","noche","coche","broche","cielo","suelo","vuelo","hielo","desvelo","fuego","juego","luego","miedo","ruido","latido","olvido","sentido","perdido","destino","camino","vino","divino","instante","adelante","constante","distante","suerte","fuerte","muerte","verte","luz","cruz"];
  if(text.length<2)return [];
+ const target=wordProsody(word);if(!target)return [];
  const normalized=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
- const suffix=text.slice(-3),short=text.slice(-2);
- return bank.filter(w=>normalized(w)!==text&&normalized(w).endsWith(suffix)).concat(bank.filter(w=>normalized(w)!==text&&!normalized(w).endsWith(suffix)&&normalized(w).endsWith(short))).slice(0,12);
+ return bank.filter(w=>normalized(w)!==text).map(w=>({w,p:wordProsody(w)}))
+ .filter(x=>x.p&&(x.p.consonant===target.consonant||x.p.assonant===target.assonant))
+ .sort((a,b)=>Number(b.p!.consonant===target.consonant)-Number(a.p!.consonant===target.consonant))
+ .map(x=>x.w).slice(0,12);
 }
