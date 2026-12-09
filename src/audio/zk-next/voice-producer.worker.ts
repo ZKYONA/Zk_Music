@@ -68,8 +68,15 @@ self.onmessage=async(e:MessageEvent<{mode:ProductionMode;voices:Source[];backing
   if(mode==="voice"&&e.data.flow!==false){const adapted=adaptFlow(patterns,vocalActivity(voices,duration),rhythm.phase,duration);patterns=adapted.patterns;flowReport=adapted.report;}
   const blank=():PcmTake=>({sampleRate:48000,channels:[new Float32Array(frames),new Float32Array(frames)]});
   if(beatTracks===3)stems={drums:blank(),bass:blank(),instruments:blank()};else beat=blank();
-  function place(target:PcmTake,rendered:PcmTake,at:number){const n=Math.min(rendered.channels[0].length,frames-at);for(let c=0;c<2;c++)for(let i=0;i<n;i++){const g=Math.min(1,i/240,(n-i-1)/240);target.channels[c][at+i]=rendered.channels[c][i]*g;}}
-  for(let bar=0;bar<patterns.length;bar++){const at=Math.round((rhythm.phase+bar*240/rhythm.bpm)*48000);if(at>=frames)break;if(stems){const parts=renderPatternStems(patterns[bar],banks,drums);for(const role of BEAT_STEMS)place(stems[role],parts[role],at);}else place(beat!,renderPattern(patterns[bar],banks,drums),at);}
+  function place(target:PcmTake,rendered:PcmTake,at:number){const n=Math.min(rendered.channels[0].length,frames-at);for(let c=0;c<2;c++)for(let i=0;i<n;i++)target.channels[c][at+i]+=rendered.channels[c][i];}
+  for(let bar=0;bar<patterns.length;bar++){const at=Math.round((rhythm.phase+bar*240/rhythm.bpm)*48000);if(at>=frames)break;if(stems){const parts=renderPatternStems(patterns[bar],banks,drums,{linearTail:true});for(const role of BEAT_STEMS)place(stems[role],parts[role],at);}else place(beat!,renderPattern(patterns[bar],banks,drums,undefined,{linearTail:true}),at);}
+  // Apply one ending fade and a shared safety gain after overlapping tails.
+  // Never normalize stems independently: that would alter their balance.
+  const targets=stems?BEAT_STEMS.map(role=>stems![role]):[beat!];
+  let peak=0;
+  for(let c=0;c<2;c++)for(let i=0;i<frames;i++){let sum=0;for(const t of targets){const x=t.channels[c][i];if(!Number.isFinite(x))throw Error("Audio instrumental inválido.");sum+=x;peak=Math.max(peak,Math.abs(x));}peak=Math.max(peak,Math.abs(sum));}
+  const gain=peak>.88?.88/peak:1,fade=Math.min(frames,Math.round(.04*48000));
+  for(const t of targets)for(const c of t.channels)for(let i=0;i<frames;i++)c[i]*=gain*Math.min(1,(frames-1-i)/Math.max(1,fade-1));
  }
  const amount=e.data.duckDb??2;
  if(processed.length&&amount>0){const sources=processed.map((take,i)=>({take,offset:voices[i].offset}));if(stems){for(const role of BEAT_STEMS){const d=duckBacking(stems[role],sources,amount);stems[role]=d.take;duckDb=Math.max(duckDb,d.reductionDb);}}else{const d=duckBacking(beat!,sources,amount);beat=d.take;duckDb=d.reductionDb;}}
