@@ -1,3 +1,4 @@
+import {compareVocalFragments,type CompCandidate,type CompComparison} from "./compComparison";
 import type {PcmTake} from "./pcm";
 import {readPcmWav} from "./wavReader";
 import {COMP_MAX_SOURCE_BYTES,COMP_MAX_SEGMENTS,type CompSegment} from "./vocalComp";
@@ -19,4 +20,19 @@ export async function composeVocalTakes(blobs:Blob[],segments:CompSegment[],fade
   worker.onerror=()=>finish(Error("Falló el procesador de comping."));worker.onmessageerror=()=>finish(Error("Falló la comunicación de comping."));
   try{worker.postMessage({sources,segments,fadeMs},sources.flatMap(s=>s.channels.map(c=>c.buffer as ArrayBuffer)));}catch(e){finish(e instanceof Error?e:Error(String(e)));}
  });
+}
+
+/** Small comparison of two selected phrases; decoding is bounded by the
+ * same source budget as comping. No new WAV or project is written. */
+export async function compareVocalTakes(blobs:[Blob,Blob],ranges:[CompCandidate,CompCandidate]):Promise<CompComparison>{
+ if(blobs[0]===blobs[1])throw Error("Elige dos grabaciones distintas.");
+ if(blobs.reduce((n,b)=>n+b.size,0)>COMP_MAX_SOURCE_BYTES*.75)throw Error("Las tomas superan el límite de memoria.");
+ const sources:PcmTake[]=[];let bytes=0;
+ for(const blob of blobs){
+  const pcm=readPcmWav(await blob.arrayBuffer());
+  if(!pcm||pcm.channels.length!==1)throw Error("La comparación requiere WAV mono.");
+  bytes+=pcm.channels[0].byteLength;if(bytes>COMP_MAX_SOURCE_BYTES)throw Error("Las tomas superan el límite de memoria.");
+  sources.push(pcm);
+ }
+ return compareVocalFragments([sources[0],sources[1]],ranges);
 }
