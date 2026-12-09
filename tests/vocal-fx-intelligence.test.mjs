@@ -4,3 +4,11 @@ test("editable genre and tempo settings with bounded EQ and unchanged input",()=
 test("bright signal is not boosted; silence gets no wet effects",()=>{const bright=planVocalFx(take(8000),"trap","dark",140,"melodic",true);assert.ok(bright.eq.high<0);assert.equal(bright.eq.mid,0);const silent=planVocalFx(take(220,0),"rnb","romantic",90,"melodic",true);assert.equal(silent.measured,false);assert.equal(silent.fx.reverb,0);assert.equal(silent.fx.echo,0);assert.equal(silent.fx.wetDuck,0);assert.equal(silent.compressor,undefined);});
 
 test("phrase echo is selected only for suitable lead vocals with pauses",()=>{const a=take(220);a.channels[0].fill(0,24000);const lead=planVocalFx(a,"rnb","romantic",90,"melodic",true);assert.equal(lead.fx.phraseEcho,.24);assert.equal(planVocalFx(a,"rnb","romantic",90,"melodic",false).fx.phraseEcho,0);assert.equal(planVocalFx(take(220),"rnb","romantic",90,"melodic",true).fx.phraseEcho,0);assert.equal(planVocalFx(a,"dembow","energetic",150,"rap",true).fx.phraseEcho,0);});
+
+test("automatic wet tone is bounded, genre-aware and disabled on unmeasured vocals",()=>{
+ const a=take(220),rap=planVocalFx(a,"dembow","energetic",150,"rap",true),ambient=planVocalFx(a,"rnb","romantic",90,"melodic",true);
+ assert.equal(rap.fx.wetTone,.75);assert.equal(ambient.fx.wetTone,.45);
+ assert.equal(planVocalFx(a,"rnb","romantic",90,"melodic",false).fx.wetTone,.55);
+ assert.equal(planVocalFx(take(220,0),"rnb","romantic",90,"melodic",true).fx.wetTone,0);
+ assert.ok(validFx(rap.fx)&&validFx(ambient.fx));
+});
