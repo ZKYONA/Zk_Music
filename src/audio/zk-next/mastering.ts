@@ -1,11 +1,52 @@
 import type {PcmTake} from "./pcm";
 export type MasterTarget="off"|"balanced"|"dynamic"|"loud";
 export const MASTER_TARGETS={balanced:-14,dynamic:-16,loud:-11} as const;
-export interface MasterReport {inputLufs:number|null;outputLufs:number|null;gainDb:number;peakLimited:boolean;estimatedPeakDbtp:number;targetLufs:number;limiterReductionDb:number}
+export interface MasterReport {inputLufs:number|null;outputLufs:number|null;gainDb:number;peakLimited:boolean;estimatedPeakDbtp:number;targetLufs:number;limiterReductionDb:number;stereo?:StereoSafety}
 function validate(take:PcmTake){
   if(take.sampleRate!==48000||take.channels.length<1||take.channels.length>2||!take.channels.every(c=>c.length===take.channels[0].length))throw new Error("Master requiere PCM mono/estéreo a 48 kHz.");
 }
 function db(x:number){return 20*Math.log10(Math.max(x,1e-12));}
+export interface StereoSafety{monoLossDb:number|null;lowMonoLossDb:number|null;badWindowPercent:number;activeWindows:number}
+/** Relative mono fold-down energy, plus a low-frequency proxy and active
+ * 100 ms cancellation windows. No automatic widening or phase correction.
+ * Mono or quiet material is reported without inventing stereo information. */
+export function measureStereoSafety(take:PcmTake):StereoSafety{
+ validate(take);
+ const neutral:StereoSafety={monoLossDb:null,lowMonoLossDb:null,badWindowPercent:0,activeWindows:0};
+ if(take.channels.length!==2)return neutral;
+ const [l,r]=take.channels,n=l.length,hop=4800,alpha=1-Math.exp(-2*Math.PI*120/48000);
+ let lp=0,rp=0;
+ const blocks:{energy:number;mono:number;low:number;lowMono:number;count:number}[]=[];
+ for(let first=0;first<n;first+=hop){
+  const last=Math.min(first+hop,n);let energy=0,mono=0,low=0,lowMono=0;
+  for(let i=first;i<last;i++){
+   const a=Number.isFinite(l[i])?l[i]:0,b=Number.isFinite(r[i])?r[i]:0;
+   lp+=alpha*(a-lp);rp+=alpha*(b-rp);
+   energy+=(a*a+b*b)*.5;mono+=((a+b)*.5)**2;
+   low+=(lp*lp+rp*rp)*.5;lowMono+=((lp+rp)*.5)**2;
+  }
+  blocks.push({energy,mono,low,lowMono,count:last-first});
+ }
+ if(!blocks.length)return neutral;
+ const peak=Math.max(...blocks.map(b=>b.energy/b.count)),threshold=Math.max(1e-7,peak*.01);
+ const active=blocks.filter(b=>b.count>=2400&&b.energy/b.count>=threshold);
+ if(!active.length)return neutral;
+ const loss=(mono:number,energy:number)=>10*Math.log10(Math.max(1e-12,Math.min(1,mono/energy)));
+ let energy=0,mono=0,low=0,lowMono=0,bad=0;
+ for(const b of active){energy+=b.energy;mono+=b.mono;low+=b.low;lowMono+=b.lowMono;if(loss(b.mono,b.energy)<-6)bad++;}
+ return {monoLossDb:loss(mono,energy),lowMonoLossDb:low>=energy*.03?loss(lowMono,low):null,badWindowPercent:100*bad/active.length,activeWindows:active.length};
+}
+/** Avoid selecting a technically louder candidate that introduces material
+ * mono cancellation. Reports from older versions remain compatible. */
+export function stereoSafetyAccepts(before:StereoSafety|undefined,after:StereoSafety|undefined):boolean{
+ if(!before&&!after)return true;
+ if(!after)return false;
+ const valid=(s:StereoSafety)=>[s.monoLossDb,s.lowMonoLossDb].every(v=>v===null||Number.isFinite(v)&&v<=.001&&v>=-120.001)&&Number.isFinite(s.badWindowPercent)&&s.badWindowPercent>=0&&s.badWindowPercent<=100&&Number.isInteger(s.activeWindows)&&s.activeWindows>=0;
+ if(!valid(after)||before&&!valid(before))return false;
+ const worse=(a:number|null|undefined,b:number|null,limit:number)=>a!=null&&b===null||b!==null&&b<limit&&(a==null||b<a-1);
+ return !worse(before?.monoLossDb,after.monoLossDb,-4.5)&&!worse(before?.lowMonoLossDb,after.lowMonoLossDb,-3)&&!(after.badWindowPercent>15&&after.badWindowPercent>(before?.badWindowPercent??0)+5);
+}
+
 /** K-weighted integrated loudness with 400 ms blocks, 100 ms hops, absolute and relative gating.
  * Fixed 48 kHz, mono/stereo only. No certification against a reference meter.
  */
@@ -120,7 +161,7 @@ export function masterMix(take:PcmTake,target:Exclude<MasterTarget,"off">):Maste
       gainDb=preGain+guard;finalPeak=shapedPeak*10**(guard/20);
     }else{const g=10**(gainDb/20);for(const ch of take.channels)for(let i=0;i<ch.length;i++)ch[i]*=g;finalPeak=peak*g;}
   }else{const g=10**(gainDb/20);for(const ch of take.channels)for(let i=0;i<ch.length;i++)ch[i]*=g;finalPeak=peak*g;}
-  return {inputLufs,outputLufs:integratedLufs(take),gainDb,peakLimited:wanted>maxGain+.01,estimatedPeakDbtp:db(finalPeak),targetLufs:desired,limiterReductionDb};
+  return {inputLufs,outputLufs:integratedLufs(take),gainDb,peakLimited:wanted>maxGain+.01,estimatedPeakDbtp:db(finalPeak),targetLufs:desired,limiterReductionDb,stereo:measureStereoSafety(take)};
 }
 
 /** Technical checks, not a musical-quality score. */
@@ -128,6 +169,7 @@ export function reviewMaster(report:MasterReport):{status:"ready"|"review"|"unme
  if(report.outputLufs===null)return {status:"unmeasurable",gap:null,message:"Audio demasiado breve o silencioso para medir sonoridad integrada. Revisa la grabación."};
  const gap=report.targetLufs-report.outputLufs;
  if(report.estimatedPeakDbtp>-.95)return {status:"review",gap,message:"Pico estimado por encima del techo. Revisa el master antes de exportar."};
+ if(report.stereo&&((report.stereo.monoLossDb??0)<-4.5||(report.stereo.lowMonoLossDb??0)<-3||report.stereo.badWindowPercent>15))return {status:"review",gap,message:"Posible cancelación al escuchar en mono, especialmente si hay graves fuera de fase. Revisa el balance estéreo."};
  if(gap>1)return {status:"review",gap,message:"La mezcla queda por debajo del objetivo. Revisa transitorios y balance; no se fuerza más volumen a costa de la dinámica."};
  if(gap< -1)return {status:"review",gap,message:"Sonoridad por encima del objetivo. Revisa el nivel de entrada."};
  return {status:"ready",gap,message:"Sonoridad cerca del objetivo y techo de picos respetado. Escucha la canción antes de publicarla."};
