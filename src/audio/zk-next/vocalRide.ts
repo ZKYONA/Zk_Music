@@ -35,8 +35,8 @@ export function planVocalRide(take:PcmTake):VocalRidePlan{
  };
  for(const r of selected){
   const gain=10**(-r.cut/20),start=Math.max(0,r.start-ramp),end=Math.min(n,r.end+ramp);
-  add(start,1);add(r.start,gain);add(r.end,gain);add(end,1);
+  add(start,1);add(r.start,gain);add(r.end,gain);if(end>r.end)add(end,1);
  }
- add(n,1);
+ if(points.at(-1)!.position<1)add(n,1);
  return {points,phrases:regions.length,adjusted:selected.length,maxAdjustmentDb:Math.max(...selected.map(r=>r.cut))};
 }
