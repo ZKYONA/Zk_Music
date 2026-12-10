@@ -119,16 +119,20 @@ export type BeatStem=typeof BEAT_STEMS[number];
 export type BeatStemAudio=Record<BeatStem,PcmTake>;
 export interface PatternRenderOptions{linearTail?:boolean;performanceBar?:number}
 export function renderPatternStems(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},options:PatternRenderOptions={}):BeatStemAudio{
- const stems={} as BeatStemAudio;renderPattern(input,banks,drumBanks,stems,options);return stems;
+ const stems={} as BeatStemAudio;renderPatternInternal(input,banks,drumBanks,stems,options,true);return stems;
 }
 export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:DrumBanks={},stems?:BeatStemAudio,options:PatternRenderOptions={}):PcmTake{
+ return renderPatternInternal(input,banks,drumBanks,stems,options,false)!;
+}
+function renderPatternInternal(input:Pattern,banks:InstrumentBanks,drumBanks:DrumBanks,stems:BeatStemAudio|undefined,options:PatternRenderOptions,stemsOnly:boolean):PcmTake|null{
  const p=validatePattern(input),melody=p.melody;
  const sampleRate=48000,step=60/p.bpm/4,baseLength=Math.round(step*16*songBars(p)*sampleRate);
  const linearTail=options.linearTail===true;
  if(linearTail&&(p.bars!==1||p.arrangement))throw Error("Cola lineal requiere un compás independiente.");
  const length=baseLength+(linearTail?Math.round(sampleRate*1.5):0);
- const mixLeft=new Float32Array(length),mixRight=new Float32Array(length);let left:Float32Array=mixLeft,right:Float32Array=mixRight;
  if(stems)for(const role of BEAT_STEMS)stems[role]={sampleRate,channels:[new Float32Array(length),new Float32Array(length)]};
+ const mixLeft=stemsOnly?null:new Float32Array(length),mixRight=stemsOnly?null:new Float32Array(length);
+ let left:Float32Array=mixLeft??stems!.drums.channels[0],right:Float32Array=mixRight??stems!.drums.channels[1];
  function route(role:BeatStem){if(stems){[left,right]=stems[role].channels;}}
  const clipIndex=(i:number)=>p.arrangement||linearTail?(i<length?i:-1):i%length;
  for(const id of [...(melody?.enabled?[melody.instrument,melody.layer]:[]),...(p.harmony?.enabled&&p.harmony.volume>0&&p.harmony.instrument!=="soft"?[p.harmony.instrument]:[])])if(id){const bank=banks[id];if(!bank?.length||bank.length>(id==="custom"?12:24)||bank.some(a=>!Number.isInteger(a.root)||a.root<24||a.root>96||a.velocity!==undefined&&!validVelocityLayer(a.velocity)||a.channels.length<1||a.channels.length>2||!a.channels[0]?.length||a.channels.some(c=>!(c instanceof Float32Array)||c.length!==a.channels[0].length||c.length>sampleRate*8)))throw new Error("No están disponibles las muestras de "+INSTRUMENT_NAMES[id]+".");}
@@ -235,7 +239,26 @@ export function renderPattern(input:Pattern,banks:InstrumentBanks={},drumBanks:D
    }
  }}
  if(p.harmony?.enabled&&p.harmony.volume>0){route("instruments");for(let bar=0;bar<songBars(p);bar++)for(const event of harmonyEvents(p,bar)){const at=Math.round((bar*16+event.step)*step*sampleRate),gate=event.length*step,vel=event.velocity/127;if(p.harmony.instrument==="soft")note(at,event.pitch,"soft",gate,p.harmony.volume*vel);else sampled(at,event.pitch,p.harmony.instrument,gate,p.harmony.volume,vel);}}
- if(stems){left=mixLeft;right=mixRight;for(const role of BEAT_STEMS){const [l,r]=stems[role].channels;for(let i=0;i<length;i++){left[i]+=l[i];right[i]+=r[i];}}}
+ if(stemsOnly){
+  // Match the original Float32 accumulation and arrangement fade exactly,
+  // without materializing two full-length summation buffers.
+  const parts=stems!,fade=p.arrangement?Math.min(length,Math.round(sampleRate*.08)):0;
+  let peak=0;
+  for(let c=0;c<2;c++){
+   const d=parts.drums.channels[c],b=parts.bass.channels[c],m=parts.instruments.channels[c];
+   for(let i=0;i<length;i++){
+    const x=Math.fround(Math.fround(d[i]+b[i])+m[i]),g=fade&&i>=length-fade?(length-i-1)/Math.max(1,fade-1):1;
+    peak=Math.max(peak,Math.abs(Math.fround(x*g)));
+   }
+  }
+  const gain=peak>.88?.88/peak:1;
+  for(const role of BEAT_STEMS)for(const channel of parts[role].channels){
+   if(fade){for(let i=0;i<fade;i++)channel[length-fade+i]*=(fade-i-1)/Math.max(1,fade-1);channel[length-1]=0;}
+   if(gain<1)for(let i=0;i<length;i++)channel[i]*=gain;
+  }
+  return null;
+ }
+ if(stems){left=mixLeft!;right=mixRight!;for(const role of BEAT_STEMS){const [l,r]=stems[role].channels;for(let i=0;i<length;i++){left[i]+=l[i];right[i]+=r[i];}}}
  if(p.arrangement){const fade=Math.min(length,Math.round(sampleRate*.08));for(let i=0;i<fade;i++){const g=(fade-i-1)/Math.max(1,fade-1);left[length-fade+i]*=g;right[length-fade+i]*=g;}left[length-1]=0;right[length-1]=0;if(stems)for(const role of BEAT_STEMS)for(const c of stems[role].channels){for(let i=0;i<fade;i++)c[length-fade+i]*=(fade-i-1)/Math.max(1,fade-1);c[length-1]=0;}}
  let peak=0;for(const c of [left,right])for(const x of c)peak=Math.max(peak,Math.abs(x));
  const gain=peak>.88?.88/peak:1;
