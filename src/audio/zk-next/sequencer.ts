@@ -198,6 +198,8 @@ function renderPatternInternal(input:Pattern,banks:InstrumentBanks,drumBanks:Dru
    const loop=wanted>natural&&sustainedInstrument(id)?findSustainLoop(sample):null,n=loop?wanted:Math.min(natural,wanted);
    const gain=.26*volume/100*expression.gain,pan=Math.max(-.17,Math.min(.17,(midi-64)*.009)),alpha=expressionFilter(expression.cutoff,sampleRate);
    const gesture=planSustainGesture(id,gate,human,rate,loop?loop.end/rate/sampleRate:null,((at+Math.imul(midi,997))%4096)/4096*2*Math.PI,!!link?.outgoing);
+   const sourceL=sample.channels[0],sourceR=sample.channels[1]??sourceL,mono=sourceL===sourceR;
+   const panL=1-Math.max(0,pan),panR=1+Math.min(0,pan);
    let filteredL=0,filteredR=0;
    for(let i=0;i<n;i++){
      const t=i/sampleRate,motion=gesture(t),pos=i*rate+motion.sourceOffset;
@@ -205,11 +207,11 @@ function renderPatternInternal(input:Pattern,banks:InstrumentBanks,drumBanks:Dru
      const envelope=attackGain*attackGain*(3-2*attackGain)*tailGain*tailGain*Math.min(1,(n-i-1)/240)*motion.gain;
      const index=clipIndex(at+i);if(index<0)break;
      // Four-point interpolation reduces roughness when transposing sparse multisamples.
-     const interp=(c:Float32Array)=>loop?sustainSample(c,pos,loop):cubicSample(c,pos);
-     const rawL=interp(sample.channels[0]),rawR=interp(sample.channels[1]??sample.channels[0]);
+     const rawL=loop?sustainSample(sourceL,pos,loop):cubicSample(sourceL,pos);
+     const rawR=mono?rawL:loop?sustainSample(sourceR,pos,loop):cubicSample(sourceR,pos);
      filteredL+=alpha*(rawL-filteredL);filteredR+=alpha*(rawR-filteredR);
-     left[index]+=(rawL+(filteredL-rawL)*blend)*envelope*gain*(1-Math.max(0,pan));
-     right[index]+=(rawR+(filteredR-rawR)*blend)*envelope*gain*(1+Math.min(0,pan));
+     left[index]+=(rawL+(filteredL-rawL)*blend)*envelope*gain*panL;
+     right[index]+=(rawR+(filteredR-rawR)*blend)*envelope*gain*panR;
    }
  }
  for(let bar=0;bar<songBars(p);bar++){const current=scoreBar(p,bar),melody=current.melody,links=planLegato(melody,p.bpm,p.swing);for(let s=0;s<16;s++){
