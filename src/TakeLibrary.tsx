@@ -1,3 +1,5 @@
+import type {TakeQuality} from "./audio/zk-next/takeQuality";
+import {useState} from "react";
 export interface RecordedTake {
   id: string;
   name: string;
@@ -7,14 +9,17 @@ export interface RecordedTake {
   duration: number;
   peaks: number[];
   blob: Blob;
+  quality?:TakeQuality;
 }
 
 interface TakeLibraryProps {
   takes: RecordedTake[];
   onRename: (id: string, name: string) => void;
+  onEdit: (id:string)=>void;
+  editDisabled?:boolean;
   onDownload: (take: RecordedTake) => void;
   onDownloadWav: (take: RecordedTake) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<void>;
 }
 
 function formatTakeTime(timestamp: number): string {
@@ -34,10 +39,14 @@ function formatDuration(seconds: number): string {
 export function TakeLibrary({
   takes,
   onRename,
+  onEdit,
+  editDisabled=false,
   onDownload,
   onDownloadWav,
   onDelete,
 }: TakeLibraryProps) {
+  const [pending,setPending]=useState<string|null>(null);
+  const [deleting,setDeleting]=useState(false);
   if (takes.length === 0) return null;
 
   return (
@@ -84,7 +93,9 @@ export function TakeLibrary({
               </div>
             </div>
 
+            {take.quality&&<details className="creative-assist"><summary>Diagnóstico de toma directa · {take.quality.status==="usable"?"Niveles adecuados":take.quality.status==="review"?"Revisar":"Señal insuficiente"}</summary><small>Pico {take.quality.peakDb.toFixed(1)} dBFS · RMS activo {take.quality.activeRmsDb===null?"No medible":take.quality.activeRmsDb.toFixed(1)+" dBFS"} · Actividad energética {take.quality.activePercent.toFixed(0)}%</small><p className="quality-note">Inicio de baja energía: {take.quality.leadingQuietSeconds.toFixed(2)} s · Final de baja energía: {take.quality.trailingQuietSeconds.toFixed(2)} s{take.quality.levelSpreadDb!==null?" · Variación de nivel activo: "+take.quality.levelSpreadDb.toFixed(1)+" dB":""}.</p>{take.quality.nearClipSamples>0&&<p>Posibles picos saturados: {take.quality.nearClipSamples} muestras cercanas al límite. Revisa la entrada.</p>}{take.quality.invalidSamples>0&&<p>Se detectaron muestras inválidas antes de exportar.</p>}<small>Indicadores técnicos, no una nota artística. Se conserva el audio y no se recortan silencios ni respiraciones.</small></details>}
             <div className="take-actions">
+              <button className="ghost-button" disabled={editDisabled || take.duration<=0} onClick={()=>onEdit(take.id)}>Editar</button>
               <button
                 className="primary-button"
                 onClick={() => onDownloadWav(take)}
@@ -99,12 +110,14 @@ export function TakeLibrary({
               </button>
               <button
                 className="ghost-button danger-button"
-                onClick={() => onDelete(take.id)}
+                disabled={deleting}
+                onClick={() => setPending(take.id)}
                 aria-label={`Eliminar ${take.name}`}
               >
                 Eliminar
               </button>
             </div>
+            {pending===take.id&&<div className="take-delete-confirm" role="group" aria-label="Confirmar eliminación de toma"><p>¿Eliminar esta toma del almacenamiento local? Las copias descargadas no se borran.</p><div className="editor-actions"><button className="ghost-button" disabled={deleting} onClick={()=>setPending(null)}>Cancelar eliminación</button><button className="ghost-button danger-button" disabled={deleting} onClick={async()=>{setDeleting(true);try{await onDelete(take.id);setPending(null);}finally{setDeleting(false);}}}>{deleting?"Eliminando…":"Confirmar eliminación"}</button></div></div>}
           </article>
         ))}
       </div>

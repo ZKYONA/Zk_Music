@@ -1,0 +1,346 @@
+{
+  "repository": "facebookincubator/Meta-open-sound",
+  "revision": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+  "banks": {
+    "piano": [
+      {
+        "root": 48,
+        "velocity": 16,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C3_01.ogg",
+        "file": "INSPiano_Vel01_C3_01.ogg",
+        "size": 132067,
+        "gitBlob": "d2a176656f06c5a16a29f0b0c14fd99d8143e095"
+      },
+      {
+        "root": 48,
+        "velocity": 48,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C3_01.ogg",
+        "file": "INSPiano_Vel02_C3_01.ogg",
+        "size": 156423,
+        "gitBlob": "aa515b6935f32d3526a02acd27f9e53052f8f207"
+      },
+      {
+        "root": 48,
+        "velocity": 80,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel03_C3_01.ogg",
+        "file": "INSPiano_Vel03_C3_01.ogg",
+        "size": 194976,
+        "gitBlob": "242a3e501839bf0e95f9bc3d896a8639f93e4446"
+      },
+      {
+        "root": 48,
+        "velocity": 112,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C3_01.ogg",
+        "file": "INSPiano_Vel04_C3_01.ogg",
+        "size": 217041,
+        "gitBlob": "15bc4c166de0dfeba3dd1bdd00359e7dac90c140"
+      },
+      {
+        "root": 53,
+        "velocity": 16,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_F3_01.ogg",
+        "file": "INSPiano_Vel01_F3_01.ogg",
+        "size": 179243,
+        "gitBlob": "5d276f4b72598ba0ee56a062af63198b3972ae7d"
+      },
+      {
+        "root": 53,
+        "velocity": 48,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_F3_01.ogg",
+        "file": "INSPiano_Vel02_F3_01.ogg",
+        "size": 204479,
+        "gitBlob": "245eb2a594d69a46e8ea8b2fb5dd10d602daeac6"
+      },
+      {
+        "root": 53,
+        "velocity": 80,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel03_F3_01.ogg",
+        "file": "INSPiano_Vel03_F3_01.ogg",
+        "size": 246971,
+        "gitBlob": "d9414fc6419fafabb68adc025f919c8ed0a8ef21"
+      },
+      {
+        "root": 53,
+        "velocity": 112,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_F3_01.ogg",
+        "file": "INSPiano_Vel04_F3_01.ogg",
+        "size": 257719,
+        "gitBlob": "4655a4b3f2cda7febc9accc05e28c143261479d2"
+      },
+      {
+        "root": 60,
+        "velocity": 16,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C4_01.ogg",
+        "file": "INSPiano_Vel01_C4_01.ogg",
+        "size": 104970,
+        "gitBlob": "c2fa9485671980ff892b11e2d82264f53adfeae5"
+      },
+      {
+        "root": 60,
+        "velocity": 48,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C4_01.ogg",
+        "file": "INSPiano_Vel02_C4_01.ogg",
+        "size": 150476,
+        "gitBlob": "bbb0e05eae2d987bcff9c9b0c576325d635b9960"
+      },
+      {
+        "root": 60,
+        "velocity": 80,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel03_C4_01.ogg",
+        "file": "INSPiano_Vel03_C4_01.ogg",
+        "size": 168429,
+        "gitBlob": "f845588d8c3023b85664eda15788541eff25a8cb"
+      },
+      {
+        "root": 60,
+        "velocity": 112,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C4_01.ogg",
+        "file": "INSPiano_Vel04_C4_01.ogg",
+        "size": 204162,
+        "gitBlob": "fde6e757715f25139fde62e16189aba9b859a13d"
+      },
+      {
+        "root": 67,
+        "velocity": 16,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_G4_01.ogg",
+        "file": "INSPiano_Vel01_G4_01.ogg",
+        "size": 122161,
+        "gitBlob": "40726b7211f4d15b873e4d33d91b3a5f8a91abb0"
+      },
+      {
+        "root": 67,
+        "velocity": 48,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_G4_01.ogg",
+        "file": "INSPiano_Vel02_G4_01.ogg",
+        "size": 150807,
+        "gitBlob": "5e2a0e5866049d023b9119787d29e2969d126038"
+      },
+      {
+        "root": 67,
+        "velocity": 80,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel03_G4_01.ogg",
+        "file": "INSPiano_Vel03_G4_01.ogg",
+        "size": 169786,
+        "gitBlob": "a44ee5b581d251dfa7d16aab3a383150cab49331"
+      },
+      {
+        "root": 67,
+        "velocity": 112,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_G4_01.ogg",
+        "file": "INSPiano_Vel04_G4_01.ogg",
+        "size": 192645,
+        "gitBlob": "eecb92eb1a6a1a51dfb3a0aee9bb7ca82895327d"
+      },
+      {
+        "root": 72,
+        "velocity": 16,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C5_01.ogg",
+        "file": "INSPiano_Vel01_C5_01.ogg",
+        "size": 116514,
+        "gitBlob": "a9937f183826e7efb95c622ae036dafba94f32fa"
+      },
+      {
+        "root": 72,
+        "velocity": 48,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C5_01.ogg",
+        "file": "INSPiano_Vel02_C5_01.ogg",
+        "size": 132295,
+        "gitBlob": "3e02bf34cdcb8c40981455c4aa199f9fc4fc2f43"
+      },
+      {
+        "root": 72,
+        "velocity": 80,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel03_C5_01.ogg",
+        "file": "INSPiano_Vel03_C5_01.ogg",
+        "size": 143851,
+        "gitBlob": "832a54ac52c881cceee2afb2fdee5d5dfce8fb9c"
+      },
+      {
+        "root": 72,
+        "velocity": 112,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C5_01.ogg",
+        "file": "INSPiano_Vel04_C5_01.ogg",
+        "size": 172589,
+        "gitBlob": "6241962c648d1ae82f9d66db2df829b8288a12a0"
+      },
+      {
+        "root": 79,
+        "velocity": 16,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_G5_01.ogg",
+        "file": "INSPiano_Vel01_G5_01.ogg",
+        "size": 74635,
+        "gitBlob": "d83696193b291d006b32d1a886c14308088fa086"
+      },
+      {
+        "root": 79,
+        "velocity": 48,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_G5_01.ogg",
+        "file": "INSPiano_Vel02_G5_01.ogg",
+        "size": 82088,
+        "gitBlob": "df0f78967763f3fdb01a738d4bc26b2cb89466a5"
+      },
+      {
+        "root": 79,
+        "velocity": 80,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel03_G5_01.ogg",
+        "file": "INSPiano_Vel03_G5_01.ogg",
+        "size": 120570,
+        "gitBlob": "8b6c177f065bc43fe6cd47b050e33727adf26ebf"
+      },
+      {
+        "root": 79,
+        "velocity": 112,
+        "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_G5_01.ogg",
+        "file": "INSPiano_Vel04_G5_01.ogg",
+        "size": 132727,
+        "gitBlob": "56402e1c7a3fd4d7ac5e3bf7ac8ccaf56d4fd4ef"
+      }
+    ],
+    "guitar": [
+      {
+        "root": 48,
+        "velocity": 24,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel01_C3_01.ogg",
+        "file": "INSGuitarSteel_StringA_Vel01_C3_01.ogg",
+        "size": 115168,
+        "gitBlob": "4a5ea03d3414499faf8fa13e8c69dac6743b7239"
+      },
+      {
+        "root": 48,
+        "velocity": 72,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel02_C3_01.ogg",
+        "file": "INSGuitarSteel_StringA_Vel02_C3_01.ogg",
+        "size": 112325,
+        "gitBlob": "0cc86d5d3f7e10993ef18d8bacdaf4aeda5c81e1"
+      },
+      {
+        "root": 48,
+        "velocity": 112,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel03_C3_01.ogg",
+        "file": "INSGuitarSteel_StringA_Vel03_C3_01.ogg",
+        "size": 103841,
+        "gitBlob": "83f6f7bccc965e963d5ba28b89564d3fc0754e7e"
+      },
+      {
+        "root": 53,
+        "velocity": 24,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel01_F3_01.ogg",
+        "file": "INSGuitarSteel_StringD_Vel01_F3_01.ogg",
+        "size": 49072,
+        "gitBlob": "6495b9239b5eb9ecb64793a5d4e031e48d9a77bb"
+      },
+      {
+        "root": 53,
+        "velocity": 72,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel02_F3_01.ogg",
+        "file": "INSGuitarSteel_StringD_Vel02_F3_01.ogg",
+        "size": 64183,
+        "gitBlob": "f8d0a9097295de2bb957ee9aef11170d26cd396e"
+      },
+      {
+        "root": 53,
+        "velocity": 112,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel03_F3_01.ogg",
+        "file": "INSGuitarSteel_StringD_Vel03_F3_01.ogg",
+        "size": 68547,
+        "gitBlob": "f9452a0bf79b613ac50d7f75edb406d44b1ac40b"
+      },
+      {
+        "root": 60,
+        "velocity": 24,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel01_C4_01.ogg",
+        "file": "INSGuitarSteel_StringB_Vel01_C4_01.ogg",
+        "size": 86522,
+        "gitBlob": "0c678831225d8e251b1908b24ecb2a242a28929b"
+      },
+      {
+        "root": 60,
+        "velocity": 72,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel02_C4_01.ogg",
+        "file": "INSGuitarSteel_StringB_Vel02_C4_01.ogg",
+        "size": 84309,
+        "gitBlob": "53b9f441b20d2261d285ac7e54bd33dd9ef99068"
+      },
+      {
+        "root": 60,
+        "velocity": 112,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel03_C4_01.ogg",
+        "file": "INSGuitarSteel_StringB_Vel03_C4_01.ogg",
+        "size": 94345,
+        "gitBlob": "8812032978ca5c23726b1c7a2db96b25719b5a8a"
+      },
+      {
+        "root": 67,
+        "velocity": 24,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_G4_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel01_G4_01.ogg",
+        "size": 60387,
+        "gitBlob": "3d04ab039b7281f3e5c5791bcedef26084843dd5"
+      },
+      {
+        "root": 67,
+        "velocity": 72,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_G4_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel02_G4_01.ogg",
+        "size": 65922,
+        "gitBlob": "c9a17607a6380bb64207d691a01e0efd55de74ed"
+      },
+      {
+        "root": 67,
+        "velocity": 112,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_G4_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel03_G4_01.ogg",
+        "size": 68577,
+        "gitBlob": "f83e05f90d162712f526cf445adeebfbde4d5d06"
+      },
+      {
+        "root": 72,
+        "velocity": 24,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_C5_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel01_C5_01.ogg",
+        "size": 43855,
+        "gitBlob": "3c04678a407f3089755582697dd0a65429a28fe6"
+      },
+      {
+        "root": 72,
+        "velocity": 72,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_C5_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel02_C5_01.ogg",
+        "size": 42051,
+        "gitBlob": "e025ed0e1e19eed224f9ba3820dbc2d84304fe50"
+      },
+      {
+        "root": 72,
+        "velocity": 112,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_C5_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel03_C5_01.ogg",
+        "size": 54226,
+        "gitBlob": "bc633c9e5bc8f7148184991eec2f7e6cf0526292"
+      },
+      {
+        "root": 79,
+        "velocity": 24,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_G5_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel01_G5_01.ogg",
+        "size": 32022,
+        "gitBlob": "1ab9ed2a56d0a5ad53e7f300df6ef14290c7be9c"
+      },
+      {
+        "root": 79,
+        "velocity": 72,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_G5_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel02_G5_01.ogg",
+        "size": 46503,
+        "gitBlob": "8c9057be0aec3306e030d29368fbc600d28950b6"
+      },
+      {
+        "root": 79,
+        "velocity": 112,
+        "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_G5_01.ogg",
+        "file": "INSGuitarSteel_StringHighE_Vel03_G5_01.ogg",
+        "size": 49366,
+        "gitBlob": "be8efa75a3e9b3e5be26c1aea650ca94ca2eafd3"
+      }
+    ]
+  }
+}

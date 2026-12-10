@@ -1,0 +1,26 @@
+{
+  "name": "ZK Music Studio",
+  "short_name": "ZK Music",
+  "description": "Estudio musical local de grabación, producción y mezcla",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080a0f",
+  "theme_color": "#090b11",
+  "icons": [
+    {
+      "src": "icons/zk-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/zk-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

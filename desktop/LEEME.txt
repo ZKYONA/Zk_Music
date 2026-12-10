@@ -1,0 +1,16 @@
+ZK MUSIC PRO - Desktop Beta 1 (Windows x64)
+
+1. Extrae todo el ZIP en una carpeta, por ejemplo Documentos\ZK Music.
+2. Haz doble clic en "ZK Music PRO.exe". No abras ningun navegador.
+3. En Graba y crea, elige genero y pulsa Grabar y crear cancion.
+   Pulsa Detener y crear cancion; espera el procesamiento y escucha el resultado.
+   Tambien puedes importar voces desde el mezclador.
+
+No necesitas Node.js, Chrome ni un servidor manual. El motor Electron se incluye.
+No muevas el EXE fuera de la carpeta: necesita los archivos que vienen junto a el.
+Guarda y exporta .zkmix para respaldar tus proyectos. La app tiene su propio
+perfil en %APPDATA%\ZK Music PRO; no comparte automaticamente los proyectos
+del navegador anterior. Puedes importar tus respaldos .zkmix.
+IA local opcional: instala Ollama, descarga un modelo compatible y usa el menu IA local.
+La aplicacion no esta firmada. Verifica la procedencia del paquete antes de ejecutarlo.
+Es una beta: requiere pruebas con voces y equipos reales.

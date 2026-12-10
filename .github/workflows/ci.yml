@@ -11,7 +11,7 @@ permissions:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -20,13 +20,131 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.23.5'
 
-      - name: Install
-        run: npm install
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify lockfile unchanged by installation
+        run: git diff --exit-code -- package-lock.json
+
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=high --json > dependency-audit.json
+
+      - name: Preserve resolved dependencies and audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-evidence-${{ github.sha }}
+          path: |
+            package-lock.json
+            dependency-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Type check
         run: npm run check
 
       - name: Build
         run: npm run build
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser recording smoke tests
+        run: npm run test:browser
+
+      - name: Install Firefox and WebKit for compatibility tests
+        run: npx playwright install --with-deps firefox webkit
+
+      - name: Cross-engine studio smoke tests
+        run: npm run test:compat
+
+      - name: Upload browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload real studio interface screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zk-music-interface-${{ github.sha }}
+          path: ui-preview/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload verified production build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zk-music-web-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Package verified local studio
+        if: success()
+        run: npm run package:portable
+
+      - name: Upload local studio package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zk-music-local-${{ github.sha }}
+          path: portable/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-portable:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+          architecture: x64
+
+      - name: Download tested portable web build
+        uses: actions/download-artifact@v4
+        with:
+          name: zk-music-local-${{ github.sha }}
+          path: portable-windows
+
+      - name: Include official Node runtime and license
+        run: node scripts/package-windows.mjs portable-windows
+
+      - name: Install locked browser test dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium on Windows
+        run: npx playwright install chromium
+
+      - name: Test packaged runtime on Windows
+        env:
+          ZK_PORTABLE_ROOT: portable-windows
+        run: npm run test:browser
+
+      - name: Preserve Windows test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload verified self-contained Windows package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zk-music-windows-x64-${{ github.sha }}
+          path: portable-windows/
+          if-no-files-found: error
+          retention-days: 14

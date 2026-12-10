@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {createParallel,setParallel,processParallel} from "../src/audio/zk-next/parallel-vocal.worklet.js";
+test("disabled parallel compression is sample-transparent",()=>{const a=Float32Array.from({length:4096},(_,i)=>.4*Math.sin(i*.2)),b=new Float32Array(a.length);processParallel([a],[b],createParallel(48000));assert.deepEqual(a,b);});
+test("parallel compression blends aligned samples and is chunk invariant",()=>{const a=Float32Array.from({length:16000},(_,i)=>.25*Math.sin(i*.2)),b=new Float32Array(a.length),c=new Float32Array(a.length);const s=createParallel(48000,60);processParallel([a],[b],createParallel(48000,60));for(let i=0;i<a.length;i+=128)processParallel([a.subarray(i,i+128)],[c.subarray(i,i+128)],s);assert.deepEqual(b,c);assert.notDeepEqual(a,b);assert.ok(b.every(Number.isFinite));assert.ok(b.every((x,i)=>x*a[i]>=0));setParallel(s,500);assert.equal(s.target,1);});

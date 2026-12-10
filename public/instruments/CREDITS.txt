@@ -1,0 +1,22 @@
+ZK Music - instrument recordings / Créditos
+Piano: Salamander Grand Piano, Alexander Holm (Yamaha C5), CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+Source MP3 recordings: https://github.com/Tonejs/audio/tree/master/salamander
+Guitar: Lawrence Fritts / University of Iowa Electronic Music Studios, Musical Instrument Samples, via Nicholaus P. Brosowsky's tonejs-instruments.
+Original source: https://theremin.music.uiowa.edu/mis.html
+Flute and harp: Versilian Studios / VSCO 2 Community Edition (CC0) https://versilian-studios.com/vsco-community/
+MP3 distribution for guitar, flute, harp: https://github.com/nbrosowsky/tonejs-instruments
+Distribution sample license: CC BY 3.0 https://github.com/nbrosowsky/tonejs-instruments/blob/master/LICENSE.md
+Original source details: https://github.com/nbrosowsky/tonejs-instruments/blob/master/sample-source-info.txt
+These MP3 files are redistributed unchanged. ZK Music selects nearest recorded note, resamples pitch, truncates/normalizes decoded PCM and applies amplitude envelopes/velocity in render. Credit the relevant recordings and licenses when distributing derived material as required. No endorsement is implied. These assets have separate licenses from the ZK Music code.
+
+Drum recordings:
+TR-808 by Michael Fischer (1994), CC0 repackage: https://github.com/tidalcycles/sounds-tr808-fischer (CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/). bd8/BD5050.WAV, sd8/SD5050.WAV, ch8/CH.WAV, cp8/CP.WAV. Files redistributed unchanged with lowercase names.
+Virtuosity Drums, Versilian Studios and Karoryfer Samples: https://github.com/sfzinstruments/virtuosity_drums (CC0 1.0). Mid mic kick snare-on vl3 rr1/rr2, snare center vl25, closed hi-hat vl3 rr1/rr2. Original FLAC files unchanged, renamed for lookup. The acoustic kit uses the 808 clap. Render uses bounded gain normalization, sample alternation, envelope and optional timing/velocity humanization.
+
+Expanded recorded instruments (16 unchanged MP3 recordings, four roots per instrument):
+Violin and trumpet: Versilian Studios / VSCO 2 Community Edition, CC0, https://versilian-studios.com/vsco-community/
+Electric guitar and saxophone: Karoryfer Samples, https://www.karoryfer.com/karoryfer-samples
+MP3 distribution by Nicholaus P. Brosowsky / tonejs-instruments contributors, CC BY 3.0 https://creativecommons.org/licenses/by/3.0/.
+Source pinned to https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/samples ; original catalog https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt . Files stored unchanged; decode, normalization, transposition and envelope performed locally. Attribution required for redistributed samples; no endorsement implied.
+
+Factory multilayer banks: Meta Piano (upright) and Meta Steel Guitar, Meta Open Sound, CC0 1.0 Universal. Source: https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments. Selected six pitch roots per instrument; four piano and three guitar velocity layers. Original OGG files unchanged; decoded samples trimmed, capped at six seconds and given one shared normalization gain per bank in memory. The engine uses a simplified nearest-pitch/velocity map, not the full upstream SFZ. See factoryBanks.json and licenses/meta-open-sound-CC0.txt.

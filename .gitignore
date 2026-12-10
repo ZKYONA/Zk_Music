@@ -8,3 +8,15 @@ dist/
 !.env.example
 coverage/
 src-tauri/target/
+.test-build/
+*.tsbuildinfo
+playwright-report/
+test-results/
+dependency-audit.json
+portable/
+portable-windows/
+ui-preview/
+
+MCP-Exports/
+
+/public/instruments/factory/
